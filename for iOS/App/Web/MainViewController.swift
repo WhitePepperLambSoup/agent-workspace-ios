@@ -1,0 +1,297 @@
+import UIKit
+import WebKit
+
+/// The app's one screen: the shared web UI served by the engine (Android: WebUiActivity), with a
+/// native start-up screen until the engine answers.
+final class MainViewController: UIViewController {
+    private var webView: WKWebView!
+    private let bridge = WebBridge()
+    private let loadingView = LoadingView()
+    private var statusBarStyle: UIStatusBarStyle = .default
+    private var loadedToken: String?
+
+    override var preferredStatusBarStyle: UIStatusBarStyle { statusBarStyle }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = UIColor(named: "LaunchBackground") ?? .systemBackground
+        bridge.controller = self
+        setUpWebView()
+        setUpLoadingView()
+
+        let engine = EngineController.shared
+        engine.onStateChange = { [weak self] state in self?.engineStateChanged(state) }
+        engineStateChanged(engine.state)
+        if engine.state == .stopped { engine.start() }
+    }
+
+    private func setUpWebView() {
+        let configuration = WKWebViewConfiguration()
+        let content = WKUserContentController()
+        content.addUserScript(bridge.userScript())
+        content.add(PageLogHandler(), name: "pageLog")
+        configuration.userContentController = content
+        configuration.allowsInlineMediaPlayback = true
+        configuration.mediaTypesRequiringUserActionForPlayback = []
+        configuration.websiteDataStore = .default()
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+
+        webView = WKWebView(frame: view.bounds, configuration: configuration)
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        webView.uiDelegate = self
+        webView.navigationDelegate = self
+        webView.isOpaque = false
+        webView.backgroundColor = .clear
+        webView.scrollView.backgroundColor = .clear
+        // The page lays itself out around the notch and home indicator (viewport-fit=cover).
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.allowsBackForwardNavigationGestures = false
+        webView.allowsLinkPreview = false
+        #if DEBUG
+        if #available(iOS 16.4, *) { webView.isInspectable = true }
+        #endif
+        view.addSubview(webView)
+
+        // Android's back button: a swipe in from the left edge asks the page to close its top panel.
+        let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(backSwipe(_:)))
+        edge.edges = .left
+        view.addGestureRecognizer(edge)
+    }
+
+    private func setUpLoadingView() {
+        loadingView.frame = view.bounds
+        loadingView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        loadingView.onRetry = { [weak self] in self?.reconnect() }
+        view.addSubview(loadingView)
+    }
+
+    // MARK: Engine
+
+    private func engineStateChanged(_ state: EngineController.State) {
+        switch state {
+        case .starting, .stopped:
+            loadingView.show(message: UiText.of("正在启动…", "Starting…"), error: nil)
+        case .ready:
+            loadConsole()
+        case .failed:
+            let engine = EngineController.shared
+            loadingView.show(message: UiText.of("引擎没有启动", "The engine did not start"), error: engine.lastError)
+            StartupRecord.update(page: "failed")
+        }
+    }
+
+    private func loadConsole() {
+        guard let url = EngineController.shared.consoleURL else { return }
+        loadedToken = EngineController.shared.token
+        StartupRecord.update(page: "loading")
+        webView.load(URLRequest(url: url))
+    }
+
+    /// Starts the engine if needed, then reloads the page with its current address and token.
+    func reconnect() {
+        let engine = EngineController.shared
+        switch engine.state {
+        case .ready: loadConsole()
+        case .stopped, .failed: engine.start()
+        case .starting: break
+        }
+    }
+
+    @objc private func backSwipe(_ gesture: UIScreenEdgePanGestureRecognizer) {
+        guard gesture.state == .recognized else { return }
+        webView.evaluateJavaScript("window.AgentMobileUi && window.AgentMobileUi.handleBack ? window.AgentMobileUi.handleBack() : false")
+    }
+
+    // MARK: Things the bridge asks for
+
+    func showToast(_ text: String) {
+        ToastView.show(text, in: view)
+    }
+
+    func share(items: [Any], subject: String?) {
+        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        if let subject, !subject.isEmpty { sheet.setValue(subject, forKey: "subject") }
+        sheet.popoverPresentationController?.sourceView = view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.maxY - 80, width: 1, height: 1)
+        topPresenter().present(sheet, animated: true)
+    }
+
+    func setBarsAppearance(dark: Bool, color: String) {
+        statusBarStyle = dark ? .lightContent : .darkContent
+        setNeedsStatusBarAppearanceUpdate()
+        if let parsed = UIColor(hex: color) { view.backgroundColor = parsed }
+    }
+
+    /// Runs a script in the page (native → page events: AgentMobileUi calls and CustomEvents).
+    func evaluate(_ script: String, completion: ((Any?) -> Void)? = nil) {
+        webView.evaluateJavaScript(script) { value, _ in completion?(value) }
+    }
+
+    /// Fires `name` on window with `detail` (Android: dispatchPageEvent).
+    func dispatchPageEvent(_ name: String, detail: Any) {
+        let script = "window.dispatchEvent(new CustomEvent(\(JSON.string(name)), { detail: \(JSON.string(detail)) }));"
+        evaluate(script)
+    }
+
+    func topPresenter() -> UIViewController {
+        var top: UIViewController = self
+        while let presented = top.presentedViewController { top = presented }
+        return top
+    }
+}
+
+// MARK: - Navigation
+
+extension MainViewController: WKNavigationDelegate {
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = navigationAction.request.url, let scheme = url.scheme?.lowercased() else {
+            decisionHandler(.cancel)
+            return
+        }
+        if ["about", "data", "blob"].contains(scheme) {
+            decisionHandler(.allow)
+            return
+        }
+        if let base = EngineController.shared.baseURL, url.absoluteString.hasPrefix(base + "/") || url.absoluteString == base {
+            decisionHandler(.allow)
+            return
+        }
+        // Everything else leaves the app: links to web pages open in the browser.
+        if (scheme == "http" || scheme == "https" || scheme == "mailto" || scheme == "tel"), navigationAction.targetFrame?.isMainFrame != false {
+            UIApplication.shared.open(url)
+        }
+        decisionHandler(.cancel)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        checkPageReady(attempt: 0)
+    }
+
+    private func checkPageReady(attempt: Int) {
+        webView.evaluateJavaScript("typeof window.AgentMobileUi === 'object' && document.readyState === 'complete'") { [weak self] value, _ in
+            guard let self else { return }
+            if (value as? Bool) == true {
+                self.loadingView.hide()
+                StartupRecord.update(page: "ready")
+            } else if attempt < 40 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.checkPageReady(attempt: attempt + 1) }
+            } else {
+                // Show the page anyway; it reports its own errors.
+                self.loadingView.hide()
+                StartupRecord.update(page: "incomplete")
+            }
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        pageLoadFailed(error)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        pageLoadFailed(error)
+    }
+
+    private func pageLoadFailed(_ error: Error) {
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled { return }
+        loadingView.show(message: UiText.of("无法打开界面", "Could not open the app's page"), error: error.localizedDescription)
+        StartupRecord.update(page: "failed", error: error.localizedDescription)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        // iOS ended the page's process (memory); load it again.
+        reconnect()
+    }
+}
+
+// MARK: - Dialogs and the bridge
+
+extension MainViewController: WKUIDelegate {
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+        if prompt == WebBridge.promptMarker {
+            guard frame.isMainFrame, let base = EngineController.shared.baseURL,
+                  frame.request.url?.absoluteString.hasPrefix(base) == true || frame.securityOrigin.host == "127.0.0.1"
+            else {
+                completionHandler(nil)
+                return
+            }
+            bridge.handle(payload: defaultText ?? "") { completionHandler($0) }
+            return
+        }
+        // Secret entry (API keys, PIN): a native field that hides what is typed (Android: onJsPrompt).
+        let secure = defaultText == "__agent_secret__" || defaultText == "__agent_pin__"
+        let alert = UIAlertController(title: nil, message: prompt, preferredStyle: .alert)
+        alert.addTextField { field in
+            field.isSecureTextEntry = secure
+            field.text = secure ? "" : defaultText
+            if defaultText == "__agent_pin__" { field.keyboardType = .numberPad }
+        }
+        alert.addAction(UIAlertAction(title: UiText.of("取消", "Cancel"), style: .cancel) { _ in completionHandler(nil) })
+        alert.addAction(UIAlertAction(title: UiText.of("确定", "OK"), style: .default) { _ in
+            completionHandler(alert.textFields?.first?.text ?? "")
+        })
+        topPresenter().present(alert, animated: true)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: UiText.of("确定", "OK"), style: .default) { _ in completionHandler() })
+        topPresenter().present(alert, animated: true)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: UiText.of("取消", "Cancel"), style: .cancel) { _ in completionHandler(false) })
+        alert.addAction(UIAlertAction(title: UiText.of("确定", "OK"), style: .default) { _ in completionHandler(true) })
+        topPresenter().present(alert, animated: true)
+    }
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        // target=_blank links: open web pages in the browser instead of a new window.
+        if let url = navigationAction.request.url, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
+            if let base = EngineController.shared.baseURL, url.absoluteString.hasPrefix(base) {
+                webView.load(navigationAction.request)
+            } else {
+                UIApplication.shared.open(url)
+            }
+        }
+        return nil
+    }
+}
+
+/// Page errors reported by ios-bridge.js, kept in diagnostics/page-errors.log.
+private final class PageLogHandler: NSObject, WKScriptMessageHandler {
+    private static let limit = 256 * 1024
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any] else { return }
+        let line = "\(ISO8601DateFormatter().string(from: Date())) [\(body["kind"] as? String ?? "?")] \(body["message"] as? String ?? "")\n"
+        NSLog("[page] %@", line)
+        let url = AppPaths.diagnosticsDir.appendingPathComponent("page-errors.log")
+        if let size = try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int, size > Self.limit {
+            try? FileManager.default.removeItem(at: url)
+        }
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(Data(line.utf8))
+            try? handle.close()
+        } else {
+            try? Data(line.utf8).write(to: url)
+        }
+    }
+}
+
+extension UIColor {
+    convenience init?(hex: String) {
+        var text = hex
+        if text.hasPrefix("#") { text.removeFirst() }
+        guard text.count == 6, let value = Int(text, radix: 16) else { return nil }
+        self.init(red: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
+                  blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+    }
+}

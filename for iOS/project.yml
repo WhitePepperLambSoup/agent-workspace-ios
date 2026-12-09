@@ -1,0 +1,64 @@
+# XcodeGen spec for the iOS app. Generate the Xcode project on macOS with:
+#   scripts/prepare_python.sh && python3 scripts/assemble_resources.py && xcodegen generate
+name: AgentWorkspace
+options:
+  bundleIdPrefix: io.github.whitepepperlambsoup
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  developmentLanguage: zh-Hans
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    CLANG_ENABLE_OBJC_ARC: YES
+    DEAD_CODE_STRIPPING: YES
+targets:
+  AgentWorkspace:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes:
+          - "**/*.md"
+          - "Resources/**"
+      - path: App/Resources
+        buildPhase: resources
+      # Engine code (shared core, mobile gateway, iOS adapter; .pyc built in) and the web UI it serves.
+      - path: build/Resources/app
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - framework: Support/Python.xcframework
+        embed: true
+        codeSign: true
+    settings:
+      base:
+        PRODUCT_NAME: AgentWorkspace
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.whitepepperlambsoup.agentworkspace
+        INFOPLIST_FILE: App/Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: App/AgentWorkspace-Bridging-Header.h
+        FRAMEWORK_SEARCH_PATHS: "$(PROJECT_DIR)/Support"
+        HEADER_SEARCH_PATHS: "$(BUILT_PRODUCTS_DIR)/Python.framework/Headers"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGNING_REQUIRED: NO
+        DEVELOPMENT_TEAM: ""
+    # After resources are copied; the helper converts every .so into a signed framework.
+    postBuildScripts:
+      - name: Install Python runtime
+        basedOnDependencyAnalysis: false
+        script: |
+          set -e
+          # Python's helper signs each converted extension module; an unsigned build signs ad hoc.
+          if [ -z "${EXPANDED_CODE_SIGN_IDENTITY:-}" ]; then
+            export EXPANDED_CODE_SIGN_IDENTITY="-"
+            export EXPANDED_CODE_SIGN_IDENTITY_NAME="ad hoc"
+          fi
+          source "$PROJECT_DIR/Support/Python.xcframework/build/utils.sh"
+          rsync -a --delete "$PROJECT_DIR/build/app_packages/" "$CODESIGNING_FOLDER_PATH/app_packages"
+          install_python Support/Python.xcframework app app_packages

@@ -1,0 +1,96 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: for iOS
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Tool versions
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+          python3 --version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Prepare Python runtime and packages
+        run: bash scripts/prepare_python.sh
+
+      - name: Assemble engine and web UI
+        run: python3 scripts/assemble_resources.py
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec project.yml
+
+      - name: Build for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project AgentWorkspace.xcodeproj \
+            -scheme AgentWorkspace \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/dd-sim \
+            | tee build/xcodebuild-sim.log | grep -E "error:|warning: .*Swift|BUILD (SUCCEEDED|FAILED)" || true
+          test -d build/dd-sim/Build/Products/Debug-iphonesimulator/AgentWorkspace.app
+
+      - name: Start in the simulator
+        run: bash scripts/smoke_simulator.sh build/dd-sim/Build/Products/Debug-iphonesimulator/AgentWorkspace.app build/smoke
+
+      - name: Build for devices (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project AgentWorkspace.xcodeproj \
+            -scheme AgentWorkspace \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/dd-device \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee build/xcodebuild-device.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          test -d build/dd-device/Build/Products/Release-iphoneos/AgentWorkspace.app
+
+      - name: Package IPA
+        run: bash scripts/make_unsigned_ipa.sh build/dd-device/Build/Products/Release-iphoneos/AgentWorkspace.app build/AgentWorkspace-unsigned.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: AgentWorkspace-unsigned-ipa
+          path: for iOS/build/AgentWorkspace-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Upload logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            for iOS/build/xcodebuild-*.log
+            for iOS/build/smoke/
+          if-no-files-found: ignore

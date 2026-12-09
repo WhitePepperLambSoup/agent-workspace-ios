@@ -1,0 +1,1207 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="system" data-style="solid" data-accent="teal" data-motion="auto" data-backdrop="aurora">
+<head>
+  <meta charset="utf-8">
+  <!-- Nothing shown in a reply (a picture, a diagram's label or style) can fetch from another host. Everything the page itself shows is on the engine's address, or data: and blob:. -->
+  <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="agent-token" content="__AGENT_TOKEN__">
+  <title>Agent Workspace</title>
+  <!-- No icon to fetch: the WebView asked for /favicon.ico without the token and logged a 401 each start. -->
+  <link rel="icon" href="data:,">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <canvas id="liveBackdrop" aria-hidden="true"></canvas>
+  <!-- Under liquid glass: the conversation's studio behind the app (app/33-studio-backdrop.js). -->
+  <div id="studioBackdrop" class="studio-backdrop" aria-hidden="true" data-ready="false" data-viewing="false" hidden>
+    <div id="studioBackdropStage" class="studio-backdrop-stage"><div id="studioBackdropOverlay" class="studio-overlay" aria-hidden="true"></div></div>
+  </div>
+  <div id="appShell">
+    <header id="mobileHeader">
+      <button id="btnSessions" class="icon-button" type="button" title="会话列表" aria-label="会话列表" aria-expanded="false" aria-controls="sessionDrawer"><span data-icon="panel-left"></span></button>
+      <button id="btnSessionTitle" class="session-title" type="button" aria-controls="sessionDrawer" aria-label="切换会话">
+        <span id="sessionTitleText">正在加载会话...</span>
+        <span class="session-subtitle"><span id="connectionStatus" class="status-indicator" role="status" title="已连接" aria-label="已连接"></span><span id="workspaceTitleText"></span></span>
+      </button>
+      <!-- Native selects stay as the source of truth for navigation state; the drawer drives them. -->
+      <div class="session-navigation" aria-hidden="true">
+        <select id="workspaceSelector" aria-label="选择工作区" tabindex="-1" hidden></select>
+        <select id="sessionSelector" aria-label="选择会话" tabindex="-1"><option value="">正在加载会话...</option></select>
+      </div>
+      <div class="header-right">
+        <!-- Shown while the studio is behind the conversation: the same studio in full (app/33-studio-backdrop.js). -->
+        <button id="btnStudioView" class="icon-button" type="button" title="打开工作室" aria-label="打开工作室" hidden><span data-icon="building-2"></span></button>
+        <button id="btnNewSession" class="icon-button" type="button" title="新建会话" aria-label="新建会话"><span data-icon="square-pen"></span></button>
+        <button id="btnSettings" class="icon-button" type="button" title="菜单" aria-label="菜单" aria-expanded="false" aria-controls="settingsOverlay"><span data-icon="ellipsis"></span></button>
+      </div>
+    </header>
+    <div id="timelineArea">
+      <main id="timelineContainer">
+        <div id="timelineList"><div class="empty-state"><strong></strong></div></div>
+      </main>
+      <button id="btnJumpLatest" class="icon-button" type="button" title="回到最新消息" aria-label="回到最新消息" hidden><span data-icon="arrow-down"></span></button>
+      <!-- What a screen reader says once: a finished reply, an approval to give (70-tasks.js announce). -->
+      <div id="srAnnouncer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+    </div>
+    <div id="bottomDock">
+    <section id="approvalShelf" class="hidden" hidden aria-labelledby="approvalTitle">
+      <div class="approval-header"><span data-icon="shield"></span><strong id="approvalTitle">待审批操作</strong></div>
+      <pre id="approvalDetail"></pre>
+      <label class="approval-scope" for="approvalScopeSelector"><span>授权范围</span><select id="approvalScopeSelector"><option value="once">仅此次</option><option value="session">本会话</option><option value="task">本任务内都允许</option><option value="always" hidden disabled>以后都允许发给这个服务商</option></select></label>
+      <div class="approval-actions"><button id="btnRejectAction" class="button-secondary" type="button">拒绝</button><button id="btnApproveAction" class="button-primary" type="button">批准执行</button></div>
+    </section>
+    <!-- Filled by app.js from the user's quick tasks (Appearance → Edit quick tasks). -->
+    <div id="quickChipsBar" role="group" aria-label="快捷任务"></div>
+    <footer id="inputFooter">
+      <div id="noticeText" role="status" hidden></div>
+      <div id="taskStatusBar" hidden><span id="taskStateLabel"></span><span id="taskProgress" class="task-progress" role="progressbar" aria-label="计划进度" aria-valuemin="0" hidden><span></span></span><button id="btnResumeTask" class="text-action" type="button" hidden><span data-icon="play"></span>恢复任务</button><button id="btnRetryTask" class="text-action" type="button" hidden><span data-icon="refresh-cw"></span>重试任务</button><button id="btnReconnect" class="text-action" type="button" hidden><span data-icon="refresh-cw"></span>重新连接</button></div>
+      <div id="editBanner" class="edit-banner" role="status" hidden><span data-icon="pencil"></span><span>正在编辑之前的消息：发送后会替换它和之后的对话（已改动的文件不会撤销）</span><button id="btnCancelEdit" class="text-action" type="button">取消</button></div>
+      <button id="btnImportNotice" class="text-action import-notice" type="button" hidden><span data-icon="paperclip"></span><span id="importNoticeText"></span></button>
+      <div id="backgroundNotice" class="link-clip background-notice" role="status" hidden><span data-icon="battery-medium"></span><span id="backgroundNoticeText"></span><button id="btnBackgroundFix" class="text-action" type="button">允许后台运行</button><button id="btnBackgroundDismiss" class="icon-button" type="button" title="关闭" aria-label="关闭"><span data-icon="x"></span></button></div>
+      <div id="linkClipNotice" class="link-clip" role="status" hidden><span data-icon="link"></span><span id="linkClipText"></span><button id="btnLinkClipSave" class="text-action" type="button">存入知识库</button><button id="btnLinkClipSkills" class="text-action" type="button" hidden>导入技能包</button><button id="btnLinkClipDismiss" class="icon-button" type="button" title="关闭" aria-label="关闭"><span data-icon="x"></span></button></div>
+      <div id="mentionPopup" class="mention-popup" role="listbox" aria-label="选择" hidden></div>
+      <div class="composer">
+        <div id="attachmentList" aria-live="polite"></div>
+        <div id="attachmentSuggestions" class="attachment-suggestions" role="group" aria-label="对附件常做的事" hidden></div>
+        <input type="file" id="filePickerInput" hidden multiple>
+        <textarea id="promptInput" rows="1" placeholder="给 Agent 布置任务…" aria-label="任务指令"></textarea>
+        <p id="costEstimate" class="cost-estimate" aria-live="polite" hidden></p>
+        <div class="composer-toolbar">
+          <button id="btnAttach" class="icon-button" type="button" title="附加文件" aria-label="附加文件" aria-haspopup="menu" aria-expanded="false"><span data-icon="paperclip"></span></button>
+          <div id="attachMenu" class="attach-menu" role="menu" hidden>
+            <button id="btnAttachCamera" class="menu-row" type="button" role="menuitem"><span data-icon="camera"></span><span>拍照</span></button>
+            <button id="btnAttachPhotos" class="menu-row" type="button" role="menuitem" hidden><span data-icon="image-plus"></span><span>照片</span></button>
+            <button id="btnAttachFiles" class="menu-row" type="button" role="menuitem"><span data-icon="paperclip"></span><span>选择文件</span></button>
+            <button id="btnAttachVoiceNote" class="menu-row" type="button" role="menuitem" hidden><span data-icon="mic"></span><span>录音速记</span></button>
+            <button id="btnVoiceConversation" class="menu-row" type="button" role="menuitem"><span data-icon="mic"></span><span>连续语音对话</span></button>
+          </div>
+          <div class="composer-chips">
+          <button id="modelBar" class="composer-chip" type="button" aria-label="模型与思考" title="模型与思考" aria-haspopup="dialog" aria-expanded="false" aria-controls="modelSheet"><span data-icon="cpu"></span><span id="modelSummary">正在读取模型...</span></button>
+          <button id="btnModeChip" class="composer-chip mode-chip" type="button" aria-label="执行权限" title="执行权限"><span data-icon="shield"></span><span id="executionSummary"></span></button>
+          <button id="btnPlanChip" class="composer-chip plan-chip" type="button" aria-pressed="false" aria-label="计划模式：先给计划，你批准后再动手" title="计划模式：先给计划，你批准后再动手"><span data-icon="list-checks"></span><span class="plan-chip-label">计划</span></button>
+          <button id="btnTeamChip" class="composer-chip team-chip" type="button" aria-pressed="false" aria-label="专家团：几位专家分工回答" title="专家团：几位专家分工回答"><span data-icon="users"></span><span class="team-chip-label">专家团</span></button>
+          <button id="btnKnowledgeChip" class="composer-chip knowledge-chip" type="button" aria-label="本对话使用的知识库" title="本对话使用的知识库" hidden><span data-icon="book-open"></span><span id="knowledgeChipLabel"></span><span id="knowledgeChipBadge" hidden></span></button>
+          </div>
+          <span class="composer-spacer"></span>
+          <button id="btnVoiceInput" class="icon-button" type="button" title="语音输入" aria-label="语音输入" hidden><span data-icon="mic"></span></button>
+          <button id="btnSend" class="send-button" type="button" title="发送" aria-label="发送" disabled><span data-icon="arrow-up"></span></button>
+          <button id="btnStop" class="stop-button" type="button" title="停止任务" aria-label="停止任务" hidden><span data-icon="square"></span></button>
+        </div>
+      </div>
+    </footer>
+    </div>
+  </div>
+  <div id="sessionDrawer" hidden>
+    <button id="sessionDrawerBackdrop" type="button" aria-label="关闭会话列表" tabindex="-1"></button>
+    <aside id="sessionDrawerPanel" role="dialog" aria-modal="true" aria-label="会话列表">
+      <div class="drawer-header">
+        <label class="drawer-search"><span data-icon="search"></span><input id="drawerSearchInput" type="search" autocomplete="off" enterkeyhint="search" placeholder="搜索会话" aria-label="搜索所有会话"></label>
+        <button id="btnDrawerClose" class="icon-button" type="button" title="关闭" aria-label="关闭"><span data-icon="x"></span></button>
+      </div>
+      <div id="drawerBody" class="drawer-body">
+        <div id="drawerSearchView" class="drawer-search-view" hidden>
+          <p id="drawerSearchStatus" class="setting-hint" role="status"></p>
+          <div id="drawerSearchResults" class="search-results"></div>
+        </div>
+        <div class="drawer-section-title"><span>工作区</span><button id="btnDrawerWorkspaces" class="text-action" type="button">管理</button></div>
+        <div id="drawerWorkspaces" class="drawer-workspaces" role="radiogroup" aria-label="工作区"></div>
+        <button id="btnDrawerNewSession" class="drawer-new" type="button"><span data-icon="square-pen"></span>新建会话</button>
+        <div class="drawer-section-title"><span>最近会话</span></div>
+        <div id="drawerSessionList" class="drawer-sessions"></div>
+      </div>
+    </aside>
+  </div>
+  <!-- Quick model sheet: opened from the composer's model chip. The full model page stays in the menu. -->
+  <!-- First use: which model answers. A new install has none (app/27-setup.js). -->
+  <div id="studioSheet" class="studio-sheet" role="dialog" aria-modal="true" aria-labelledby="studioTitle" hidden>
+    <header class="studio-header">
+      <button id="btnStudioClose" class="icon-button" type="button" title="关闭" aria-label="关闭"><span data-icon="x"></span></button>
+      <div class="studio-heading"><h2 id="studioTitle">工作室</h2><p id="studioDescription">AI 和它叫来的专家、子任务在这里干活，动作跟着真实的任务走。</p></div>
+      <button id="btnStudioReset" class="icon-button" type="button" title="重置视角" aria-label="重置视角"><span data-icon="rotate-ccw"></span></button>
+      <button id="btnStudioPause" class="icon-button" type="button" title="暂停动画" aria-label="暂停动画" aria-pressed="false"><span data-icon="pause"></span></button>
+    </header>
+    <!-- Where to look (app/34-campus.js): following the agent to its work, the studio, or a place of the campus. -->
+    <div id="studioPlaces" class="studio-places" role="radiogroup" aria-label="看哪里">
+      <button type="button" role="radio" data-place="follow" aria-checked="true"><span data-icon="crosshair"></span><span id="studioFollowLabel">跟随 AI</span></button>
+      <button type="button" role="radio" data-place="studio" aria-checked="false"><span data-icon="building-2"></span>工作室</button>
+      <button type="button" role="radio" data-place="campus" aria-checked="false"><span data-icon="map"></span>园区</button>
+      <button type="button" role="radio" data-place="library" aria-checked="false"><span data-icon="book-open"></span>图书馆</button>
+      <button type="button" role="radio" data-place="site" aria-checked="false"><span data-icon="construction"></span>工地</button>
+      <button type="button" role="radio" data-place="duty" aria-checked="false"><span data-icon="clock"></span>值班室</button>
+      <button type="button" role="radio" data-place="desk" aria-checked="false"><span data-icon="monitor-smartphone"></span>前台</button>
+    </div>
+    <!-- The building (app/29-team.js): when other conversations have a task at work, each is a floor. -->
+    <div id="studioFloors" class="studio-places studio-floors" role="radiogroup" aria-label="看哪一层" hidden></div>
+    <div id="studioStage" class="studio-stage" data-ready="false">
+      <div id="studioOverlay" class="studio-overlay" aria-hidden="true"></div>
+      <p id="studioUnsupported" class="studio-unsupported" role="status" hidden>这台手机无法显示 3D 工作室（WebGL 不可用）。</p>
+      <p id="studioHint" class="studio-hint" hidden>拖动旋转，双指缩放，点人物看他的任务。</p>
+    </div>
+    <div id="placeStage" class="studio-stage place-stage" data-ready="false" hidden>
+      <div id="placeOverlay" class="studio-overlay" aria-hidden="true"></div>
+      <p id="placeHint" class="studio-hint" hidden></p>
+    </div>
+    <!-- An expert's or a sub-agent's part (app/29-team.js): shown over the studio, the team stays in view. -->
+    <section id="studioPerson" class="studio-person" aria-labelledby="studioPersonName" aria-live="polite" hidden>
+      <div class="studio-person-head"><span class="team-swatch" aria-hidden="true"></span><strong id="studioPersonName"></strong><small id="studioPersonState"></small><button id="btnStudioPersonClose" class="icon-button" type="button" title="关闭" aria-label="关闭"><span data-icon="x"></span></button></div>
+      <p id="studioPersonPart" class="setting-hint" hidden></p>
+      <p id="studioPersonModel" class="setting-hint" hidden></p>
+      <ol id="studioPersonSteps" class="studio-person-steps" hidden></ol>
+      <div class="studio-person-actions"><button id="btnStudioPersonOpen" class="button-secondary" type="button">打开完整记录</button><span id="studioPersonHint" class="setting-hint"></span></div>
+      <p id="studioPersonReport" class="studio-person-report" hidden></p>
+    </section>
+    <!-- What is done in a place (app/34-campus.js): the library searched, a changed file's change at the site. -->
+    <section id="placePanel" class="studio-person place-panel" aria-labelledby="placePanelTitle" hidden>
+      <div class="studio-person-head"><strong id="placePanelTitle"></strong><small id="placePanelDetail"></small><button id="btnPlacePanelClose" class="icon-button" type="button" title="关闭" aria-label="关闭"><span data-icon="x"></span></button></div>
+      <form id="placeSearchForm" class="place-search" hidden><input id="placeSearchInput" type="search" autocomplete="off" spellcheck="false" placeholder="搜索知识库" aria-label="搜索知识库"><button class="button-secondary" type="submit">搜索</button></form>
+      <ol id="placeResults" class="place-results" hidden></ol>
+      <pre id="placeDiff" class="place-diff" hidden></pre>
+      <div id="placeActions" class="studio-person-actions"></div>
+      <p id="placePanelStatus" class="setting-hint" role="status"></p>
+    </section>
+    <ul id="studioRoster" class="studio-roster" aria-label="在场人员"></ul>
+  </div>
+  <div id="setupSheet" hidden>
+    <button id="setupSheetBackdrop" type="button" aria-label="关闭" tabindex="-1"></button>
+    <section id="setupSheetPanel" role="dialog" aria-modal="true" aria-labelledby="setupSheetTitle">
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <div class="model-sheet-header">
+        <span class="model-sheet-icon" data-icon="sparkles"></span>
+        <div class="model-sheet-heading"><h2 id="setupSheetTitle">选择 AI 模型</h2><p id="setupSheetLead" class="setting-hint">先选一个模型，AI 才能回答。以后可以点输入框下面的模型按钮更换。</p></div>
+        <button id="btnSetupClose" class="icon-button" type="button" title="稍后再说" aria-label="稍后再说"><span data-icon="x"></span></button>
+      </div>
+      <div class="setup-choices" role="radiogroup" aria-label="模型在哪里运行">
+        <button id="btnSetupCloud" class="setup-choice" type="button" role="radio" aria-checked="false"><span data-icon="globe"></span><span><strong>云端模型</strong><small>回答快，能力强。需要服务商的 API 密钥，按用量付费。</small></span></button>
+        <button id="btnSetupLocal" class="setup-choice" type="button" role="radio" aria-checked="false"><span data-icon="cpu"></span><span><strong>在手机上运行</strong><small>免费，不联网也能用。回答慢一些，能力也弱一些。</small></span></button>
+      </div>
+      <div id="setupCloud" class="setup-step" hidden>
+        <label for="setupProvider">服务商</label>
+        <select id="setupProvider"></select>
+        <p id="setupProviderNote" class="setting-hint"></p>
+        <a id="setupKeyLink" class="text-action" href="#" target="_blank" rel="noopener noreferrer"><span data-icon="link"></span>去服务商网站获取 API 密钥</a>
+        <label for="setupApiKey">API 密钥</label>
+        <div class="setup-key"><input id="setupApiKey" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴密钥"><button id="btnSetupPaste" class="button-secondary" type="button">粘贴</button></div>
+        <button id="btnSetupSave" class="button-primary" type="button">验证并开始使用</button>
+        <button id="btnSetupMore" class="text-action" type="button">其他服务商或自定义地址<span data-icon="chevron-right"></span></button>
+      </div>
+      <div id="setupLocal" class="setup-step" hidden>
+        <p id="setupLocalModel"></p>
+        <progress id="setupLocalProgress" max="1" hidden></progress>
+        <button id="btnSetupLocalGo" class="button-primary" type="button">下载并使用</button>
+        <button id="btnSetupLocalMore" class="text-action" type="button">选择其他本机模型<span data-icon="chevron-right"></span></button>
+      </div>
+      <p id="setupStatus" class="setting-hint" role="status"></p>
+    </section>
+  </div>
+  <div id="modelSheet" hidden>
+    <button id="modelSheetBackdrop" type="button" aria-label="关闭" tabindex="-1"></button>
+    <section id="modelSheetPanel" role="dialog" aria-modal="true" aria-labelledby="modelSheetTitle" data-top="false">
+      <span class="model-sheet-glow" aria-hidden="true"></span>
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <div class="model-sheet-header">
+        <span class="model-sheet-icon" data-icon="cpu"></span>
+        <div class="model-sheet-heading"><h2 id="modelSheetTitle">模型与思考</h2><button id="modelSheetModel" type="button" aria-expanded="false" aria-controls="modelSheetPicker" title="换一个模型"></button></div>
+        <button id="btnModelSheetMore" class="text-action" type="button">更多设置<span data-icon="chevron-right"></span></button>
+      </div>
+      <div id="modelSheetPicker" class="model-sheet-picker" hidden>
+        <div class="model-sheet-search">
+          <input id="modelSheetSearch" type="search" placeholder="搜索模型" aria-label="搜索模型" autocomplete="off" spellcheck="false">
+          <button id="btnModelSheetRefresh" class="icon-button" type="button" title="从服务商获取模型列表" aria-label="从服务商获取模型列表"><span data-icon="refresh-cw"></span></button>
+        </div>
+        <div id="modelSheetList" class="model-sheet-list" role="listbox" aria-label="模型"></div>
+        <p id="modelSheetListStatus" class="setting-hint" role="status"></p>
+      </div>
+      <div id="modelSheetProfiles" class="model-sheet-profiles" role="radiogroup" aria-label="模型配置" hidden></div>
+      <div id="effortControl" class="effort-control" data-auto="true">
+        <div class="effort-head">
+          <span class="effort-title"><span data-icon="brain"></span><span>思考程度</span></span>
+          <strong id="effortValue" aria-hidden="true"></strong>
+          <button id="btnEffortAuto" class="effort-auto" type="button" aria-pressed="true">自动</button>
+        </div>
+        <div id="effortTrack" class="effort-track" role="slider" tabindex="0" aria-label="思考程度" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
+          <span class="effort-rail" aria-hidden="true"><span id="effortFill" class="effort-fill"></span><span class="effort-aurora"></span></span>
+          <span id="effortStops" class="effort-stops" aria-hidden="true"></span>
+          <span id="effortThumb" class="effort-thumb" aria-hidden="true"></span>
+        </div>
+        <div id="effortLabels" class="effort-labels" aria-hidden="true"></div>
+        <p id="effortSheetHint" class="setting-hint" role="status"></p>
+      </div>
+    </section>
+  </div>
+  <!-- 长辈模式: covers the app while it is on (90-elder.js). -->
+  <section id="elderScreen" class="elder-screen" aria-label="长辈模式" hidden>
+    <header class="elder-head"><strong id="elderToday"></strong></header>
+    <div id="elderTalk" class="elder-talk" aria-live="polite"></div>
+    <section id="elderApproval" class="elder-approval" aria-labelledby="elderApprovalText" hidden>
+      <p id="elderApprovalText"></p>
+      <div class="elder-approval-actions"><button id="elderReject" type="button">不要</button><button id="elderApprove" type="button">可以</button></div>
+    </section>
+    <p id="elderStatus" class="elder-status" role="status"></p>
+    <button id="elderSpeak" class="elder-speak" type="button"><span id="elderSpeakIcon" data-icon="mic"></span><span id="elderSpeakLabel">按一下，说话</span></button>
+    <form id="elderTypeForm" class="elder-type" hidden>
+      <textarea id="elderTypeInput" rows="2" maxlength="2000" placeholder="在这里打字" aria-label="打字提问"></textarea>
+      <div class="elder-type-actions"><button id="elderTypeCancel" type="button">不打了</button><button type="submit">发送</button></div>
+    </form>
+    <div class="elder-tiles">
+      <button id="elderPhoto" type="button"><span data-icon="camera"></span>拍照问问</button>
+      <button id="elderCall" type="button" hidden><span data-icon="phone"></span><span id="elderCallLabel">打给家人</span></button>
+    </div>
+    <button id="elderSos" class="elder-sos" type="button" hidden><span data-icon="circle-alert"></span>求救</button>
+    <div class="elder-foot">
+      <button id="elderTypeToggle" class="elder-link" type="button">打字</button>
+      <button id="elderExit" class="elder-exit" type="button"><span data-icon="log-out"></span>按住两秒退出</button>
+    </div>
+  </section>
+  <div id="settingsOverlay" hidden>
+    <button id="settingsBackdrop" type="button" aria-label="关闭菜单" tabindex="-1"></button>
+    <aside id="settingsSheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="sheet-header"><button id="settingsBackButton" class="icon-button" type="button" title="返回" aria-label="返回" hidden><span data-icon="chevron-left"></span></button><h2 id="settingsTitle">菜单</h2><div id="settingsHeaderActions" class="sheet-actions"></div><button id="settingsCloseButton" class="icon-button" type="button" title="关闭" aria-label="关闭"><span data-icon="x"></span></button></div>
+      <div id="settingsScrollBody">
+      <div id="settingsHome" class="settings-page">
+        <div class="menu-search">
+          <input id="menuSearchInput" type="search" autocomplete="off" spellcheck="false" placeholder="搜索功能与设置" aria-label="搜索功能与设置">
+        </div>
+        <div id="menuSearchResults" class="menu-group" hidden></div>
+        <p id="menuSearchEmpty" class="page-status" role="status" hidden>没有找到相关的功能或设置</p>
+        <section class="menu-section" aria-labelledby="menuSectionConversation">
+          <h3 id="menuSectionConversation" class="menu-section-title">会话</h3>
+          <div class="menu-group">
+            <button id="btnSearchPage" class="menu-row" type="button" data-keywords="历史 查找 聊天记录 history find"><span data-icon="search"></span><span>搜索所有会话</span><span data-icon="chevron-right"></span></button>
+            <button id="btnTasksPage" class="menu-row" type="button" data-keywords="运行中 排队 后台任务 tasks queue"><span data-icon="list-checks"></span><span>任务中心</span><span data-icon="chevron-right"></span></button>
+            <button id="btnSessionPage" class="menu-row" type="button"><span data-icon="pencil"></span><span>会话名称</span><span data-icon="chevron-right"></span></button>
+            <button id="btnExport" class="menu-row" type="button"><span data-icon="share-2"></span><span>导出当前会话</span></button>
+          </div>
+        </section>
+        <section class="menu-section" aria-labelledby="menuSectionWorkspace">
+          <h3 id="menuSectionWorkspace" class="menu-section-title">工作区</h3>
+          <div class="menu-group">
+            <button id="btnWorkspacesPage" class="menu-row" type="button" data-keywords="文件夹 目录 项目 folder project"><span data-icon="layers"></span><span>工作区<small id="menuWorkspaceSummary"></small></span><span data-icon="chevron-right"></span></button>
+            <button id="btnFilesPage" class="menu-row" type="button" data-keywords="文件 编辑 预览 files edit"><span data-icon="folder"></span><span>工作区文件</span><span data-icon="chevron-right"></span></button>
+            <button id="btnAttachmentsPage" class="menu-row" type="button"><span data-icon="paperclip"></span><span>附件收件箱<small id="menuImportSummary"></small></span><span data-icon="chevron-right"></span></button>
+          </div>
+        </section>
+        <section class="menu-section" aria-labelledby="menuSectionModel">
+          <h3 id="menuSectionModel" class="menu-section-title">模型与执行</h3>
+          <div class="menu-group">
+            <button id="btnModelPage" class="menu-row" type="button" data-keywords="API 密钥 服务商 云端 思考 推理 子任务 专家 deepseek openai provider key reasoning model cloud subagent sub-task expert"><span data-icon="cpu"></span><span>模型与思考<small id="menuModelSummary"></small></span><span data-icon="chevron-right"></span></button>
+            <button id="btnPermissionPage" class="menu-row" type="button" data-keywords="审批 批准 授权 自动执行 完全访问 approval autonomy"><span data-icon="shield"></span><span>执行权限<small id="menuPermissionSummary"></small></span><span data-icon="chevron-right"></span></button>
+            <button id="btnTeamPage" class="menu-row" type="button" data-keywords="专家 团队 多个 工作室 3D 审阅 expert team studio review"><span data-icon="users"></span><span>专家团<small>几位专家分工研究，再汇总回答</small></span><span data-icon="chevron-right"></span></button>
+            <button id="btnLocalModelsPage" class="menu-row" type="button" data-keywords="离线 下载模型 下载来源 魔搭 视觉 上下文 线程 内存 性能测试 语音识别 语音输入 麦克风 录音 转写 听写 qwen gguf sensevoice local model offline download modelscope hugging face vision context threads benchmark speech voice microphone dictation transcribe"><span data-icon="hard-drive"></span><span>本地模型</span><span data-icon="chevron-right"></span></button>
+            <button id="btnUsagePage" class="menu-row" type="button" data-keywords="费用 价格 统计 cost price usage"><span data-icon="chart-no-axes-column"></span><span>Token 与费用</span><span data-icon="chevron-right"></span></button>
+            <button id="btnMemoryPage" class="menu-row" type="button" data-keywords="记住 偏好 memory"><span data-icon="brain"></span><span>记忆<small>AI 记住的关于你的信息</small></span><span data-icon="chevron-right"></span></button>
+            <button id="btnKnowledgePage" class="menu-row" type="button" data-keywords="文档 资料 电子书 说明书 检索 引用 RAG pdf knowledge documents"><span data-icon="book-open"></span><span>知识库<small id="menuKnowledgeSummary">让 AI 查阅你的文档</small></span><span data-icon="chevron-right"></span></button>
+          </div>
+        </section>
+        <section class="menu-section" aria-labelledby="menuSectionAutomation">
+          <h3 id="menuSectionAutomation" class="menu-section-title">自动化</h3>
+          <div class="menu-group">
+            <button id="btnSchedulesPage" class="menu-row" type="button" data-keywords="定时 每天 自动运行 schedule"><span data-icon="clock"></span><span>定时任务</span><span data-icon="chevron-right"></span></button>
+            <button id="btnWorkflowsPage" class="menu-row" type="button"><span data-icon="workflow"></span><span>可复用流程</span><span data-icon="chevron-right"></span></button>
+            <button id="btnNotificationRulesPage" class="menu-row" type="button" hidden><span data-icon="bell-ring"></span><span>通知触发<small>收到特定通知时自动处理</small></span><span data-icon="chevron-right"></span></button>
+            <button id="btnEvaluationsPage" class="menu-row" type="button"><span data-icon="clipboard-check"></span><span>任务评测</span><span data-icon="chevron-right"></span></button>
+          </div>
+        </section>
+        <section class="menu-section" aria-labelledby="menuSectionDevice">
+          <h3 id="menuSectionDevice" class="menu-section-title">设备与连接</h3>
+          <div class="menu-group">
+            <button id="btnDoctorPage" class="menu-row" type="button" data-keywords="无障碍 诊断 工具链 浏览器 电池优化 后台运行 闹钟 日历 日程 python git accessibility toolchain battery alarm calendar"><span data-icon="activity"></span><span>设备与工具</span><span data-icon="chevron-right"></span></button>
+            <button id="btnAppCheckPage" class="menu-row" type="button" data-keywords="杀毒 病毒 流氓软件 广告 弹窗 卸载 权限 安全 清理 antivirus virus malware adware popup ads uninstall permission security"><span data-icon="shield-check"></span><span>应用体检<small>找出乱弹窗、乱拿权限的应用</small></span><span data-icon="chevron-right"></span></button>
+            <button id="btnServicesPage" class="menu-row" type="button"><span data-icon="server"></span><span>后台服务<small id="menuServicesSummary">AI 启动的、一直运行的程序</small></span><span data-icon="chevron-right"></span></button>
+            <button id="btnSkillsPage" class="menu-row" type="button" data-keywords="技能包 导入 github 更新 skill skills pack import update"><span data-icon="sparkles"></span><span>技能</span><span data-icon="chevron-right"></span></button>
+            <button id="btnExtensionsPage" class="menu-row" type="button"><span data-icon="puzzle"></span><span>MCP 与扩展</span><span data-icon="chevron-right"></span></button>
+            <button id="btnConnectionsPage" class="menu-row" type="button" data-keywords="电脑 配对 局域网 远程 pc pair remote"><span data-icon="monitor-smartphone"></span><span>设备连接</span><span data-icon="chevron-right"></span></button>
+            <button id="btnOutboxPage" class="menu-row" type="button"><span data-icon="send"></span><span>待发送与接力</span><span data-icon="chevron-right"></span></button>
+            <button id="btnNotificationsPage" class="menu-row" type="button" data-keywords="提醒 推送 notification"><span data-icon="bell"></span><span>通知</span><span data-icon="chevron-right"></span></button>
+          </div>
+        </section>
+        <section class="menu-section" aria-labelledby="menuSectionApp">
+          <h3 id="menuSectionApp" class="menu-section-title">应用</h3>
+          <div class="menu-group">
+            <button id="btnAppearancePage" class="menu-row" type="button" data-keywords="主题 深色 浅色 字体 字号 语言 外观 快捷任务 theme dark font language"><span data-icon="palette"></span><span>界面偏好</span><span data-icon="chevron-right"></span></button>
+            <button id="btnElderPage" class="menu-row" type="button" data-keywords="老人 长辈 关怀 父母 大字 语音 读出来 elder senior parents large voice read aloud"><span data-icon="heart"></span><span>长辈模式<small>大按钮、说话提问、回答读出来</small></span><span data-icon="chevron-right"></span></button>
+            <button id="btnGlobalEntryPage" class="menu-row" type="button" data-keywords="悬浮球 圈选 截屏 截图 提问 快捷设置 桌面快捷方式 floating bubble circle screenshot screen tile shortcut" hidden><span data-icon="sparkles"></span><span>全局入口<small>悬浮球、快捷设置开关、桌面图标快捷方式</small></span><span data-icon="chevron-right"></span></button>
+            <button id="btnBackupPage" class="menu-row" type="button" data-keywords="导出 导入 迁移 换手机 backup restore" hidden><span data-icon="database-backup"></span><span>备份与恢复<small>换手机或重装前保存会话和设置</small></span><span data-icon="chevron-right"></span></button>
+            <button id="btnProviderSettings" class="menu-row" type="button" data-keywords="API 密钥 地址 provider key url" hidden><span data-icon="settings"></span><span>服务商与 API 设置</span><span data-icon="chevron-right"></span></button>
+            <button id="btnAboutPage" class="menu-row" type="button" data-keywords="版本 更新 升级 自动更新 日志 诊断 反馈 问题 bug version update upgrade log logs diagnostics feedback"><span data-icon="info"></span><span>关于与更新<small id="menuAboutSummary">检查更新、导出诊断日志</small></span><span data-icon="chevron-right"></span></button>
+            <button id="btnRefresh" class="menu-row" type="button"><span data-icon="refresh-cw"></span><span>刷新与重连</span></button>
+          </div>
+        </section>
+      </div>
+      <div id="settingsModel" class="settings-page" hidden>
+        <div id="profileSection" class="management-section" hidden>
+          <strong>已保存的模型配置</strong>
+          <p class="setting-hint">在常用的服务商和模型之间一键切换。云端模型之间切换不用重启引擎；切换到或离开本机模型时会重启。API 密钥按服务商地址保存在系统密钥库，配置里不含密钥。</p>
+          <div id="profileList" class="management-list"></div>
+          <div class="page-toolbar"><button id="btnSaveProfile" class="button-secondary" type="button"><span data-icon="save"></span>把当前设置存为配置</button></div>
+          <p id="profileStatus" class="page-status" role="status"></p>
+        </div>
+        <label for="modelInput">模型</label><input id="modelInput" type="text" list="modelOptions" autocomplete="off" spellcheck="false" aria-label="模型"><datalist id="modelOptions"></datalist>
+        <div class="page-toolbar"><button id="btnRefreshModels" class="button-secondary" type="button" hidden><span data-icon="refresh-cw"></span>从服务商获取模型列表</button></div>
+        <p id="modelListStatus" class="page-status" role="status"></p>
+        <label for="effortSelector">思考强度</label><select id="effortSelector" aria-label="思考强度"></select><p id="effortHint" class="setting-hint"></p>
+        <label class="toggle-row" for="contextSummaryToggle"><span id="contextSummaryLabel">自动摘要压缩上下文</span><input id="contextSummaryToggle" type="checkbox"></label>
+        <p id="contextSummaryHint" class="setting-hint">临近容量时由当前模型（或下面设的摘要模型）总结较早记录。会额外调用模型，可能产生 Token 费用；摘要可能遗漏细节，原始会话仍保留。</p>
+        <div id="modelRolesSection" class="management-section">
+          <strong>按用途分配模型</strong>
+          <p class="setting-hint">手机操控、摘要压缩和子任务可以用同一服务商下更便宜的模型，普通对话仍用上面的主模型。留空就跟主模型一样；在对话或操控小窗里临时选的模型优先。使用本机模型时不适用。</p>
+          <label for="phoneModelInput">手机操控</label><input id="phoneModelInput" type="text" list="modelOptions" autocomplete="off" spellcheck="false" placeholder="跟主模型一样">
+          <label for="summaryModelInput">摘要压缩</label><input id="summaryModelInput" type="text" list="modelOptions" autocomplete="off" spellcheck="false" placeholder="跟主模型一样">
+          <label for="subagentModelInput">子任务和专家</label><input id="subagentModelInput" type="text" list="modelOptions" autocomplete="off" spellcheck="false" placeholder="跟主模型一样">
+          <label for="subagentEffortSelector">子任务和专家的思考强度</label><select id="subagentEffortSelector"></select>
+          <p class="setting-hint">「跟主任务一样」时，和发起它们的任务用同样的思考强度。子任务的模型不支持某个强度时，按「自动」。</p>
+          <div class="page-toolbar"><button id="btnSaveModelRoles" class="button-secondary" type="button"><span data-icon="save"></span>保存用途分配</button></div>
+          <p id="modelRolesStatus" class="page-status" role="status"></p>
+        </div>
+        <div id="taskLimitsSection" class="management-section">
+          <strong>单个任务上限</strong>
+          <p class="setting-hint">一个任务（连同它分出的子任务）花到上限就停下，并说明是哪项到了。费用按「Token 与费用」页的单价计算，没有单价的模型只按 Token 计。留空或填 0 表示不限。</p>
+          <label for="taskCostLimitInput">费用（美元）</label><input id="taskCostLimitInput" type="number" inputmode="decimal" min="0" max="1000" step="0.01" placeholder="不限">
+          <label for="taskTokenLimitInput">Token（万）</label><input id="taskTokenLimitInput" type="number" inputmode="numeric" min="0" max="100000" step="1" placeholder="不限">
+          <div class="page-toolbar"><button id="btnSaveTaskLimits" class="button-secondary" type="button"><span data-icon="save"></span>保存上限</button></div>
+          <p id="taskLimitsStatus" class="page-status" role="status"></p>
+        </div>
+        <div id="providerExtrasSection" class="management-section">
+          <strong>网关与备用 Key</strong>
+          <p class="setting-hint">走网关或代理需要额外请求头时填在这里；同一服务商有多个 Key 时，一个被限流或失效会自动换下一个。都按当前服务商地址加密保存在手机里，保存后不再显示内容，重启引擎后生效。</p>
+          <p id="providerExtrasState" class="setting-hint"></p>
+          <label for="providerHeaders">自定义请求头（每行一个，例如 X-Team: abc）</label>
+          <textarea id="providerHeaders" rows="2" autocomplete="off" spellcheck="false"></textarea>
+          <label for="providerKeys">备用 API Key（每行一个）</label>
+          <textarea id="providerKeys" rows="2" autocomplete="off" spellcheck="false"></textarea>
+          <div class="page-toolbar"><button id="btnSaveProviderExtras" class="button-secondary" type="button"><span data-icon="save"></span>保存（会替换之前的设置）</button></div>
+          <p id="providerExtrasStatus" class="page-status" role="status"></p>
+        </div>
+      </div>
+      <div id="settingsAttachments" class="settings-page" hidden>
+        <div class="page-toolbar"><button id="btnPickImportFiles" class="icon-button" type="button" title="选择多个文件" aria-label="选择多个文件"><span data-icon="paperclip"></span></button><strong>附件收件箱</strong><button id="btnRefreshImports" class="icon-button" type="button" title="刷新收件箱" aria-label="刷新收件箱"><span data-icon="refresh-cw"></span></button></div>
+        <div id="shareTargetControls" hidden><label for="shareTargetSession">目标会话</label><select id="shareTargetSession" aria-label="附件目标会话"></select></div>
+        <p id="shareInboxStatus" class="page-status" role="status"></p>
+        <div id="shareInboxList" class="import-list"></div>
+        <div id="shareImportActions" class="page-toolbar" hidden><button id="btnImportShares" class="button-primary" type="button" aria-label="添加到对话"><span data-icon="plus"></span>添加到对话</button><button id="btnDiscardShares" class="icon-button" type="button" title="丢弃所选附件" aria-label="丢弃所选附件"><span data-icon="trash-2"></span></button></div>
+        <div id="browserUploadList" class="import-list"></div>
+      </div>
+      <div id="settingsPermission" class="settings-page" hidden>
+        <label for="autonomySelector">执行模式</label><select id="autonomySelector" aria-label="执行模式"><option value="workspace">工作区</option><option value="yolo">YOLO</option><option value="full_access">完全访问</option></select><p id="autonomyHint" class="setting-hint"></p>
+        <div class="management-section">
+          <strong>个人信息和断网</strong>
+          <p class="setting-hint">用云端模型时才会用到。本机模型回答的消息不出手机；需要先在「本机模型」里下载一个。</p>
+          <label for="privacyNumbersRoute">消息里有身份证号、银行卡号时</label>
+          <select id="privacyNumbersRoute"><option value="ask">每次问我</option><option value="local">用本机模型回答</option><option value="mask">遮盖后发送</option></select>
+          <label for="privacyOfflineRoute">没有网络时发消息</label>
+          <select id="privacyOfflineRoute"><option value="ask">每次问我</option><option value="wait">联网后自动发送</option><option value="local">用本机模型回答</option></select>
+        </div>
+        <div id="trustedProviders" class="management-section" hidden>
+          <strong>不再询问就发送的服务商</strong>
+          <p class="setting-hint">发给这些服务商时不再每个对话询问。取消后，下次发送会先问你。</p>
+          <div id="trustedProviderList" class="management-list"></div>
+        </div>
+      </div>
+      <div id="settingsTeam" class="settings-page" hidden>
+        <p class="setting-hint">开启后，AI 当队长：把问题拆给几位专家同时研究，需要时再请一位专家审阅，最后汇总回答并写明分歧。比普通对话多花几倍的时间和费用，适合需要多方面判断的问题。手机上的专家只查资料、读文件和网页，不改文件、不运行命令。需要云端模型。</p>
+        <label class="toggle-row" for="teamOnToggle"><span>发消息时使用专家团</span><input id="teamOnToggle" type="checkbox"></label>
+        <div class="page-toolbar"><button id="btnOpenStudio" class="button-secondary" type="button"><span data-icon="building-2"></span>打开工作室</button></div>
+        <label for="teamModeSelect">组队方式</label>
+        <select id="teamModeSelect"><option value="auto">自动组队</option><option value="fixed">固定成员</option></select>
+        <p id="teamModeHint" class="setting-hint"></p>
+        <div id="teamFixedSection" hidden>
+          <div id="teamMembers" class="team-members"></div>
+          <input id="teamSearch" type="search" autocomplete="off" spellcheck="false" placeholder="搜索专家" aria-label="搜索专家">
+          <div id="teamLibrary" class="team-library"></div>
+        </div>
+        <label class="toggle-row" for="teamReviewToggle"><span>审阅成稿</span><input id="teamReviewToggle" type="checkbox"></label>
+        <p class="setting-hint">答案数字多、结论有分歧或事关重大决定时，队长先写成稿，请一位专家逐个复算、挑错，再给你最终答案。关掉会更快、更省。</p>
+        <div class="management-row team-model-row"><span id="teamModelSummary"></span><button id="btnTeamModel" class="button-secondary" type="button">更改</button></div>
+        <label for="teamKnowledgeMode">专家查哪个知识库</label>
+        <select id="teamKnowledgeMode"><option value="shared">都用这个对话的知识库</option><option value="separate">给某些专家单独指定</option></select>
+        <p class="setting-hint">共用时，每位专家查这个对话选用的知识库。单独指定后，那位专家只查你给他的知识库，其他专家照旧。</p>
+        <div id="teamKnowledgeSection" hidden>
+          <div id="teamKnowledgeList" class="management-list"></div>
+          <label for="teamKnowledgeExpert">专家</label><select id="teamKnowledgeExpert"></select>
+          <label for="teamKnowledgeBase">知识库</label><select id="teamKnowledgeBase"></select>
+          <div class="page-toolbar"><button id="btnAddTeamKnowledge" class="button-secondary" type="button"><span data-icon="plus"></span>指定</button></div>
+        </div>
+        <div class="management-section">
+          <strong>自定义专家</strong>
+          <p class="setting-hint">写上名称和他负责什么、怎么做，固定成员里就能选他。</p>
+          <div id="teamCustomList" class="management-list"></div>
+          <label for="teamCustomName">名称</label><input id="teamCustomName" type="text" maxlength="24" autocomplete="off">
+          <label for="teamCustomBrief">负责什么、怎么做</label><textarea id="teamCustomBrief" rows="3" maxlength="1200" placeholder="例如：熟悉中国劳动法，回答时引用具体条款。"></textarea>
+          <div class="page-toolbar"><button id="btnAddCustomExpert" class="button-secondary" type="button"><span data-icon="plus"></span>添加专家</button></div>
+          <p id="teamStatus" class="page-status" role="status"></p>
+        </div>
+      </div>
+      <div id="settingsAppearance" class="settings-page" hidden>
+        <label id="styleLabel">视觉风格</label>
+        <div id="stylePicker" class="style-options" role="radiogroup" aria-labelledby="styleLabel">
+          <button class="style-option" type="button" role="radio" data-style-option="solid" aria-checked="true"><span class="style-preview" aria-hidden="true"></span>标准</button>
+          <button class="style-option" type="button" role="radio" data-style-option="glass" aria-checked="false"><span class="style-preview glass" aria-hidden="true"></span>液态玻璃</button>
+        </div>
+        <p class="setting-hint">液态玻璃让顶栏、输入区和菜单变成会折射光线的玻璃，内容从下方经过时会在边缘弯曲。在较旧的手机上更耗电。</p>
+        <div class="glass-only">
+          <label id="backdropLabel">背景</label>
+          <div id="backdropPicker" class="backdrop-picker" role="radiogroup" aria-labelledby="backdropLabel">
+            <button class="backdrop-option" type="button" role="radio" data-backdrop-option="aurora" aria-checked="false"><span class="backdrop-swatch wallpaper" data-wallpaper="aurora" aria-hidden="true"></span>极光</button>
+            <button class="backdrop-option" type="button" role="radio" data-backdrop-option="sunset" aria-checked="false"><span class="backdrop-swatch wallpaper" data-wallpaper="sunset" aria-hidden="true"></span>晚霞</button>
+            <button class="backdrop-option" type="button" role="radio" data-backdrop-option="ocean" aria-checked="false"><span class="backdrop-swatch wallpaper" data-wallpaper="ocean" aria-hidden="true"></span>深海</button>
+            <button class="backdrop-option" type="button" role="radio" data-backdrop-option="meadow" aria-checked="false"><span class="backdrop-swatch wallpaper" data-wallpaper="meadow" aria-hidden="true"></span>林间</button>
+            <button class="backdrop-option" type="button" role="radio" data-backdrop-option="sand" aria-checked="false"><span class="backdrop-swatch wallpaper" data-wallpaper="sand" aria-hidden="true"></span>沙丘</button>
+            <button class="backdrop-option" type="button" role="radio" data-backdrop-option="dusk" aria-checked="false"><span class="backdrop-swatch wallpaper" data-wallpaper="dusk" aria-hidden="true"></span>暮光</button>
+            <button class="backdrop-option" type="button" role="radio" data-backdrop-option="graphite" aria-checked="false"><span class="backdrop-swatch wallpaper" data-wallpaper="graphite" aria-hidden="true"></span>石墨</button>
+            <button class="backdrop-option" type="button" role="radio" data-backdrop-option="plain" aria-checked="false"><span class="backdrop-swatch wallpaper" data-wallpaper="plain" aria-hidden="true"></span>纯色</button>
+            <button class="backdrop-option" type="button" role="radio" data-backdrop-option="custom" aria-checked="false"><span id="customWallpaperSwatch" class="backdrop-swatch custom" aria-hidden="true"><span data-icon="image-plus"></span></span>自定义</button>
+          </div>
+          <div id="customWallpaperActions" class="wallpaper-actions" hidden>
+            <button id="btnChangeWallpaper" class="button-secondary" type="button">更换图片</button>
+            <button id="btnRemoveWallpaper" class="button-secondary" type="button">移除壁纸</button>
+          </div>
+          <input id="wallpaperInput" type="file" accept="image/*" hidden>
+          <p class="setting-hint">玻璃要在下方有颜色或内容时才看得出来。自定义壁纸只保存在这台手机上。</p>
+          <label class="toggle-row" for="studioBackdropToggle"><span>工作室当背景<small id="studioBackdropHint"></small></span><input id="studioBackdropToggle" type="checkbox"></label>
+          <label class="toggle-row" for="liveBackdropToggle"><span>动态背景<small id="liveBackdropHint"></small></span><input id="liveBackdropToggle" type="checkbox"></label>
+        </div>
+        <label id="accentLabel">主题色</label>
+        <div id="accentPicker" class="accent-picker" role="radiogroup" aria-labelledby="accentLabel">
+          <button class="accent-swatch" type="button" role="radio" data-accent-option="teal" aria-label="青绿" title="青绿" style="--swatch: #0f766e"></button>
+          <button class="accent-swatch" type="button" role="radio" data-accent-option="blue" aria-label="海蓝" title="海蓝" style="--swatch: #2563eb"></button>
+          <button class="accent-swatch" type="button" role="radio" data-accent-option="violet" aria-label="紫罗兰" title="紫罗兰" style="--swatch: #7c3aed"></button>
+          <button class="accent-swatch" type="button" role="radio" data-accent-option="amber" aria-label="琥珀" title="琥珀" style="--swatch: #b45309"></button>
+          <button class="accent-swatch" type="button" role="radio" data-accent-option="rose" aria-label="玫瑰" title="玫瑰" style="--swatch: #e11d48"></button>
+        </div>
+        <label for="languageSelector">语言</label><select id="languageSelector" aria-label="语言"><option value="auto">跟随系统</option><option value="zh">简体中文</option><option value="zh-Hant">繁體中文</option><option value="en">English</option><option value="ja">日本語</option><option value="ko">한국어</option></select>
+        <p class="setting-hint">切换语言后界面会重新载入；对话内容与模型回复不会被翻译。</p>
+        <label for="themeSelector">外观</label><select id="themeSelector" aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select>
+        <label for="motionSelector">动画</label><select id="motionSelector" aria-label="动画"><option value="auto">跟随系统</option><option value="full">完整</option><option value="reduced">精简</option><option value="off">关闭</option></select>
+        <label for="textSizeSelector">文字大小</label><select id="textSizeSelector" aria-label="文字大小"><option value="small">紧凑</option><option value="normal">标准</option><option value="large">较大</option></select>
+        <label class="toggle-row" for="quickActionsToggle"><span>快捷任务</span><input id="quickActionsToggle" type="checkbox" checked></label>
+        <button id="btnQuickTasksPage" class="menu-row" type="button"><span data-icon="zap"></span><span>编辑快捷任务<small>自定义输入框上方的快捷按钮</small></span><span data-icon="chevron-right"></span></button>
+        <label class="toggle-row" for="hapticsToggle"><span>触觉反馈</span><input id="hapticsToggle" type="checkbox" checked></label>
+        <div id="appLockSection" class="management-section" hidden>
+          <strong>应用锁</strong>
+          <label class="toggle-row" for="appLockToggle"><span>打开应用时验证指纹、面容或锁屏密码</span><input id="appLockToggle" type="checkbox"></label>
+          <label for="appLockDelay">离开多久后需要解锁</label>
+          <select id="appLockDelay"><option value="0">每次都要</option><option value="1">1 分钟</option><option value="5">5 分钟</option></select>
+          <p id="appLockHint" class="setting-hint">对话、记忆和 API 设置都存在这台手机上。开启后，重新打开应用或从后台回来时需要解锁；悬浮球、圈选提问这些快捷入口不受影响。</p>
+        </div>
+      </div>
+      <div id="settingsBackup" class="settings-page" hidden>
+        <p class="setting-hint">备份包含全部会话、记忆、定时任务与流程、内置工作区的文件，以及模型和界面设置。不包含 API 密钥、已下载的本机模型和开发工具链；放在手机公共文件夹里的工作区本来就在你的文件中，也不会重复打包。</p>
+        <div class="management-section management-form">
+          <strong>备份口令（可选）</strong>
+          <input id="backupPassphrase" type="password" maxlength="200" autocomplete="new-password" placeholder="不填就不加密" aria-label="备份口令">
+          <input id="backupPassphraseAgain" type="password" maxlength="200" autocomplete="new-password" placeholder="再输入一次" aria-label="再输入一次备份口令">
+          <p class="setting-hint">设了口令，备份会加密成 .awbackup 文件，别人拿到也打不开；恢复时要输入同一个口令。口令不会保存在任何地方，忘了就无法恢复。</p>
+        </div>
+        <button id="btnCreateBackup" class="menu-row" type="button"><span data-icon="download"></span><span>创建备份<small>保存为一个文件，位置由你选择</small></span><span data-icon="chevron-right"></span></button>
+        <button id="btnRestoreBackup" class="menu-row" type="button"><span data-icon="upload"></span><span>从备份恢复<small>用备份替换这台手机上的数据，引擎会重启</small></span><span data-icon="chevron-right"></span></button>
+        <p id="backupStatus" class="page-status" role="status"></p>
+        <p class="setting-hint">恢复前的数据会在手机里保留一份，直到下次恢复时被替换。恢复后请到模型设置里重新填写 API 密钥。</p>
+      </div>
+      <div id="settingsNotificationRules" class="settings-page" hidden>
+        <p class="setting-hint">收到指定应用的通知时，让 AI 按你写的要求处理，比如“快递短信来了就记下取件码”。只读取你选定应用的通知，其他通知不会被读取；通知内容只交给这次触发的任务，不会另外保存。</p>
+        <label class="toggle-row" for="notificationRulesToggle"><span>根据通知自动处理</span><input id="notificationRulesToggle" type="checkbox"></label>
+        <button id="btnNotificationAccess" class="menu-row" type="button"><span data-icon="shield"></span><span>通知使用权<small id="notificationAccessState"></small></span><span data-icon="chevron-right"></span></button>
+        <p id="notificationRulesStatus" class="page-status" role="status"></p>
+        <div id="notificationRuleList" class="management-list"></div>
+        <form id="notificationRuleForm" class="management-form">
+          <strong class="form-title">添加规则</strong>
+          <label for="notificationRuleApp">应用</label><select id="notificationRuleApp" required></select>
+          <label for="notificationRuleKeywords">关键词（可选，用逗号分隔，包含其中任意一个才触发）</label><input id="notificationRuleKeywords" maxlength="300" autocomplete="off">
+          <label for="notificationRulePrompt">要做什么</label><textarea id="notificationRulePrompt" rows="3" maxlength="2000" required placeholder="例如：把通知里的取件码和快递柜位置追加到工作区的 快递.md"></textarea>
+          <label class="toggle-row" for="notificationRuleConfirm"><span>每次运行前先问我</span><input id="notificationRuleConfirm" type="checkbox" checked></label>
+          <p class="setting-hint">任务在当前会话里运行，使用当前的模型。执行权限和平时一样，需要批准的操作仍会先问你。每条规则至少间隔 30 秒，每天最多运行 30 次。</p>
+          <div class="page-toolbar"><button class="button-primary" type="submit"><span data-icon="plus"></span>添加</button></div>
+        </form>
+        <div class="management-section"><strong>最近触发</strong><div id="notificationRuleLog" class="management-list"></div></div>
+        <div id="notificationDigestSection" class="management-section">
+          <strong>通知摘要</strong>
+          <p class="setting-hint">打开后，手机收到的通知会记在手机上（48 小时后自动删除；验证码不记录；不让 AI 碰的应用不记录），AI 可以把它们整理成“要处理、可稍后、广告”，并把取件码、航班车次、会议变更、账单这类信息单独列出来。整理时通知内容会交给当前模型，用手机上的本地模型就完全不出手机。</p>
+          <label class="toggle-row" for="notificationDigestToggle"><span>记录通知用于摘要</span><input id="notificationDigestToggle" type="checkbox"></label>
+          <div class="page-toolbar">
+            <button id="btnDigestNow" class="button-secondary" type="button"><span data-icon="list-checks"></span>现在整理一次</button>
+            <button id="btnDigestSchedule" class="button-secondary" type="button"><span data-icon="clock"></span>每 2 小时自动整理</button>
+          </div>
+          <p id="notificationDigestStatus" class="page-status" role="status"></p>
+        </div>
+      </div>
+      <div id="settingsElder" class="settings-page" hidden>
+        <p class="setting-hint">长辈模式把整个界面换成一个大大的「说话」按钮：按一下说出想问的事，AI 用简短的话回答，并读出来。设提醒、问手机怎么用，也都直接说。另有「拍照问问」和「打给家人」两个按钮。适合家里的老人用，最好由家人先在这里设置好。</p>
+        <div class="management-section">
+          <strong>家人</strong>
+          <label for="elderFamilyName">称呼</label><input id="elderFamilyName" type="text" maxlength="12" placeholder="例如：儿子、女儿" autocomplete="off">
+          <label for="elderFamilyPhone">电话</label><input id="elderFamilyPhone" type="tel" maxlength="20" placeholder="点「打给家人」时拨这个号码" autocomplete="off">
+          <p class="setting-hint">电话只存在这台手机上，不会发给 AI。称呼会告诉 AI，遇到像是骗局的事时，它会提醒先问家人。</p>
+          <p class="setting-hint">设了电话后，长辈界面会有「求救」按钮：按下后写好一条给家人的短信，由长辈自己按发送。</p>
+          <button id="btnElderLocation" class="menu-row" type="button" hidden><span data-icon="globe"></span><span>求救短信带上位置<small id="elderLocationState"></small></span><span data-icon="chevron-right"></span></button>
+        </div>
+        <label class="toggle-row" for="elderReadAloud"><span>自动读出回答</span><input id="elderReadAloud" type="checkbox" checked></label>
+        <label class="toggle-row" for="elderSlowSpeech"><span>读得慢一点</span><input id="elderSlowSpeech" type="checkbox" checked></label>
+        <div class="management-section">
+          <strong>退出密码</strong>
+          <p class="setting-hint">设了以后，退出长辈模式要输入这个数字密码，免得误操作退出。可以不设。</p>
+          <input id="elderPin" type="password" inputmode="numeric" maxlength="6" placeholder="4 到 6 位数字" aria-label="退出密码" autocomplete="off">
+          <div class="page-toolbar"><button id="btnElderPinSave" class="button-secondary" type="button">设置密码</button><button id="btnElderPinRemove" class="button-secondary" type="button" hidden>去掉密码</button></div>
+        </div>
+        <p id="elderSettingsStatus" class="page-status" role="status"></p>
+        <p class="setting-hint">进入后不再向长辈询问任何事：AI 直接回答、查询，也会直接替长辈操作手机。付款和转账任何时候都不会做；AI 读到的内容里像有人在指使它（常见于骗局）时，它会停下不做。银行、支付类应用建议加到「设备与工具 → 不让 AI 操作的应用」里。</p>
+        <button id="btnElderStart" class="button-primary elder-start" type="button"><span data-icon="heart"></span>进入长辈模式</button>
+      </div>
+      <div id="settingsAppCheck" class="settings-page" hidden>
+        <button id="btnAppCheckRefresh" data-header-action class="icon-button" type="button" aria-label="重新检查" title="重新检查"><span data-icon="refresh-cw"></span></button>
+        <p class="setting-hint">看看你自己装的应用拿了哪些大权限（读屏幕、读通知、设备管理器等），是不是从应用商店装的，有没有桌面图标，会不会自己弹出来。这不是病毒扫描，只看系统给出的事实，要不要处理由你决定。卸载时会弹出系统的确认框。</p>
+        <p id="appCheckStatus" class="page-status" role="status"></p>
+        <div id="appCheckList" class="app-check-list"></div>
+        <details id="appCheckOthers" class="management-section" hidden><summary id="appCheckOthersTitle">其他应用</summary><div id="appCheckOtherList" class="app-check-list"></div></details>
+        <label class="toggle-row app-check-watch" for="appCheckInstalls"><span>新装应用有风险时提醒我</span><input id="appCheckInstalls" type="checkbox" checked></label>
+        <p class="setting-hint">大约每 30 分钟看一次：新装的应用拿到大权限，或已有的应用新拿到设备管理器、无障碍这类权限时，发一条通知，点开就是这一页。</p>
+        <label class="toggle-row app-check-watch" for="appCheckWatch"><span>记录弹窗来源</span><input id="appCheckWatch" type="checkbox"></label>
+        <p class="setting-hint">打开后，会记下哪个应用在你没点它时自己跳到前台，或用悬浮窗盖住大半个屏幕。只记应用和时间，保存 7 天，不离开这台手机；关闭时清除。需要开着本应用的无障碍服务。</p>
+        <p id="appCheckWatchStatus" class="page-status" role="status"></p>
+        <button id="btnAppCheckAsk" class="button-secondary" type="button"><span data-icon="sparkles"></span>让 AI 帮我处理</button>
+      </div>
+      <div id="settingsGlobalEntry" class="settings-page" hidden>
+        <p class="setting-hint">在手机的任何地方都能快速开一个新对话。</p>
+        <label class="toggle-row" for="floatingBallToggle"><span>悬浮球</span><input id="floatingBallToggle" type="checkbox"></label>
+        <p class="setting-hint">在其他应用上方显示一个小圆球：点一下展开操作手机、新对话、语音提问、圈选提问（圈出屏幕上想问的部分）和录音速记；拖动可以移到屏幕两侧，拖到底部的 × 上就隐藏它。需要允许“显示在其他应用上层”。「操作手机」在当前应用上弹出小窗，直接告诉 AI 要做什么，它用无障碍服务替你点按、输入和滑动；系统设置等页面会隐藏悬浮球，可以先在别处呼出小窗，再让 AI 打开设置去做。圈选提问每次会请你允许截取屏幕；在“设备与工具”里开启无障碍服务后就不再询问。</p>
+        <button id="btnAddQuickTile" class="menu-row" type="button" hidden><span data-icon="plus"></span><span>添加到快捷设置<small>下拉通知栏就能点“问 Agent”</small></span><span data-icon="chevron-right"></span></button>
+        <p class="setting-hint">也可以下拉通知栏，进入快捷开关的编辑页面，把“问 Agent”拖进去。</p>
+        <p class="setting-hint">长按桌面上的 Agent Workspace 图标，可以直接选“新对话”“语音提问”或“拍照提问”。</p>
+        <div id="widgetPinSection" hidden>
+          <button id="btnPinWidgetAsk" class="menu-row" type="button" data-widget="ask"><span data-icon="plus"></span><span>添加“快捷提问”小组件<small>像搜索框一样随时提问，也能语音或拍照</small></span><span data-icon="chevron-right"></span></button>
+          <button id="btnPinWidgetTasks" class="menu-row" type="button" data-widget="tasks"><span data-icon="plus"></span><span>添加“任务动态”小组件<small>正在执行和等待批准的任务</small></span><span data-icon="chevron-right"></span></button>
+          <button id="btnPinWidgetQuickTasks" class="menu-row" type="button" data-widget="quick_tasks"><span data-icon="plus"></span><span>添加“常用任务”小组件<small>一键开始你的常用任务</small></span><span data-icon="chevron-right"></span></button>
+            <button id="btnPinWidgetStudio" class="menu-row" type="button" data-widget="studio"><span data-icon="plus"></span><span>添加“工作室”小组件<small>在桌面上看 3D 工作室里 AI 正在做什么</small></span><span data-icon="chevron-right"></span></button>
+            <label class="toggle-row" for="studioWidgetMotionToggle"><span>工作室小组件动态画面<small id="studioWidgetMotionHint">任务进行时，小组件里的画面循环播放，会多用一点电；关掉后只显示静止画面。没有任务时总是静止的。</small></span><input id="studioWidgetMotionToggle" type="checkbox"></label>
+        </div>
+        <p class="setting-hint">也可以长按桌面空白处，在“小组件”里找到 Agent Workspace。</p>
+        <div id="externalEntrySection" class="management-section" hidden>
+          <strong>其他应用发起任务</strong>
+          <p class="setting-hint">有应用发起任务时会先弹窗让你确认，并显示来源和内容。选“以后都允许这个应用”后，它会列在下面，不再询问；要操作手机的任务每次都问。发起的任务和平时一样，需要确认的操作仍会询问。</p>
+          <div id="externalEntryList" class="management-list"></div>
+          <p class="setting-hint">用法：发送 Intent，动作 <code>com.agentworkspace.mobile.action.RUN_TASK</code>，目标 Activity <code>com.agentworkspace.mobile/.entry.ExternalTaskActivity</code>，附加文本 <code>prompt</code>（要做的事）；要操作手机再加布尔值 <code>phone_control</code> = true。</p>
+        </div>
+        <p id="globalEntryStatus" class="page-status" role="status"></p>
+      </div>
+      <div id="settingsServices" class="settings-page" hidden>
+        <p class="setting-hint">AI 可以启动需要一直运行的程序，比如本地网页服务或机器人。任务结束后它们继续运行，直到你在这里停止，或者引擎停止。勾选“随引擎启动”的服务会在引擎重启后自动重新运行。</p>
+        <label class="toggle-row" for="servicesKeepAwakeToggle"><span>息屏后继续运行</span><input id="servicesKeepAwakeToggle" type="checkbox"></label>
+        <p class="setting-hint">有服务运行时让手机在息屏后不休眠，更耗电。不开启时，息屏一段时间后服务会暂停，亮屏后继续。</p>
+        <p id="servicesStatus" class="page-status" role="status"></p>
+        <div id="servicesList" class="management-list"></div>
+      </div>
+      <div id="settingsMemory" class="settings-page" hidden>
+        <label class="toggle-row" for="memoryEnabledToggle"><span>在对话中使用记忆</span><input id="memoryEnabledToggle" type="checkbox"></label>
+        <label class="toggle-row" for="memoryAutoToggle"><span>允许 AI 自动记住有用的信息</span><input id="memoryAutoToggle" type="checkbox"></label>
+        <p id="memoryHint" class="setting-hint"></p>
+        <form id="memoryForm" class="management-form">
+          <label id="memoryFormLabel" for="memoryContent">添加一条记忆</label>
+          <textarea id="memoryContent" rows="2" maxlength="200" required placeholder="例如：我在杭州工作，回答请尽量简洁"></textarea>
+          <div class="page-toolbar"><span id="memoryCounter"></span><select id="memoryTopic" aria-label="主题"><option value="">自动分类</option><option value="profile">个人信息</option><option value="preferences">偏好习惯</option><option value="work">工作</option><option value="life">生活</option><option value="people">家人朋友</option><option value="projects">项目</option><option value="other">其他</option></select><button id="btnCancelMemoryEdit" class="button-secondary" type="button" hidden>取消</button><button id="btnSaveMemory" class="button-primary" type="submit"><span data-icon="plus"></span><span id="memorySubmitLabel">添加</span></button></div>
+        </form>
+        <p id="memoryStatus" class="page-status" role="status"></p>
+        <div class="memory-browse"><input id="memorySearch" type="search" placeholder="搜索记忆" aria-label="搜索记忆" autocomplete="off"><div id="memoryTopics" class="memory-topics" role="group" aria-label="按主题查看"></div></div>
+        <div id="memoryList" class="management-list"></div>
+        <div class="page-toolbar"><button id="btnClearMemory" class="button-secondary" type="button"><span data-icon="trash-2"></span>清空全部记忆</button></div>
+        <div id="appNotesSection" class="management-section">
+          <strong>应用经验</strong>
+          <label class="toggle-row" for="appNotesToggle"><span>记下在各应用里的操作经验</span><input id="appNotesToggle" type="checkbox"></label>
+          <p class="setting-hint">AI 操作手机时，手机会记下在每个应用里点哪些按钮能打开页面、哪些点了没反应；AI 也可以记几句某个应用怎么用。之后的任务再进入这个应用时会先看到这些。只保存在这台手机上，不记录输入的文字和带长串数字的内容。</p>
+          <p id="appNotesStatus" class="page-status" role="status"></p>
+          <div id="appNotesList" class="management-list"></div>
+        </div>
+      </div>
+      <div id="settingsConversationKnowledge" class="settings-page" hidden>
+        <p class="setting-hint">选择这个对话要查阅的知识库。也可以直接在对话里说，比如“这个对话只用学习知识库”。</p>
+        <div id="conversationKnowledgeList"></div>
+        <p id="conversationKnowledgeStatus" class="page-status" role="status"></p>
+        <div class="page-toolbar"><button id="btnConversationKnowledgeDefault" class="button-secondary" type="button"><span data-icon="rotate-ccw"></span>恢复默认</button><button id="btnConversationKnowledgeManage" class="text-action" type="button">管理知识库</button></div>
+      </div>
+      <div id="settingsKnowledge" class="settings-page" hidden>
+        <p class="setting-hint">把说明书、合同、笔记、电子书等文档加进来，聊天时 AI 会从中找相关段落回答，并注明出自哪份文档、第几页。文档只保存在这台手机上，按关键词检索，不消耗额度；下载一个模型后还能按意思检索。</p>
+        <label class="toggle-row" for="knowledgeEnabledToggle"><span>在对话中使用知识库</span><input id="knowledgeEnabledToggle" type="checkbox"></label>
+        <label class="toggle-row" for="knowledgeAutoToggle"><span>提问时自动附上相关段落</span><input id="knowledgeAutoToggle" type="checkbox"></label>
+        <p class="setting-hint">开启后，每次提问会先在知识库里找，找到相关段落就随问题一起发给模型；关闭后只在 AI 主动搜索时使用。</p>
+        <section id="knowledgeSemanticSection" class="management-section">
+          <label class="toggle-row" for="knowledgeSemanticToggle"><span>按意思检索</span><input id="knowledgeSemanticToggle" type="checkbox"></label>
+          <p class="setting-hint">换了说法也能找到相关段落，比如问“退租要提前多久说”，能找到“提前 30 日书面通知”。需要下载一个 334 MB 的模型，在手机上计算，文档不上传。</p>
+          <p id="knowledgeSemanticStatus" class="page-status" role="status"></p>
+          <div class="page-toolbar"><button id="btnKnowledgeSemanticDownload" class="button-secondary" type="button" hidden><span data-icon="download"></span>下载模型（334 MB）</button><button id="btnKnowledgeSemanticRemove" class="text-action" type="button" hidden>移除模型</button></div>
+        </section>
+        <section id="knowledgeBasesSection" class="management-section" aria-labelledby="knowledgeBasesTitle">
+          <strong id="knowledgeBasesTitle">分类知识库</strong>
+          <p class="setting-hint">把文档分到不同的知识库，比如“工作”“学习”。每个对话可以选用其中几个：点输入框旁的“知识库”按钮，或在对话里直接说“这个对话只用学习知识库”。</p>
+          <div id="knowledgeBaseList" class="management-list"></div>
+          <div class="page-toolbar"><button id="btnKnowledgeBaseCreate" class="button-secondary" type="button"><span data-icon="plus"></span>新建知识库</button></div>
+        </section>
+        <div class="page-toolbar knowledge-toolbar"><button id="btnKnowledgeAdd" class="button-primary" type="button"><span data-icon="upload"></span><span id="knowledgeAddLabel">添加文档</span></button><button id="btnKnowledgeLink" class="button-secondary" type="button" aria-controls="knowledgeUrlForm"><span data-icon="link"></span>网页</button><select id="knowledgeFilter" aria-label="查看哪个知识库" hidden></select><span id="knowledgeCounter"></span></div>
+        <form id="knowledgeUrlForm" class="management-form" hidden>
+          <label for="knowledgeUrlInput">网页地址</label>
+          <input id="knowledgeUrlInput" type="text" inputmode="url" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="https://…（也可以粘贴分享来的整段文字）">
+          <p class="setting-hint">保存的是网页现在的内容，之后网页更新不会自动同步。</p>
+          <div class="page-toolbar"><button id="btnKnowledgeUrlSave" class="button-primary" type="submit"><span data-icon="save"></span>保存网页</button><button id="btnKnowledgeUrlCancel" class="text-action" type="button">取消</button></div>
+        </form>
+        <input id="knowledgeFileInput" type="file" multiple hidden>
+        <p id="knowledgeStatus" class="page-status" role="status"></p>
+        <div id="knowledgeList" class="management-list"></div>
+        <form id="knowledgeSearchForm" class="management-form">
+          <label for="knowledgeQuery">试着搜一下</label>
+          <input id="knowledgeQuery" type="search" maxlength="500" autocomplete="off" placeholder="输入关键词，看看能找到哪些段落">
+          <div class="page-toolbar"><button id="btnKnowledgeSearch" class="button-secondary" type="submit"><span data-icon="search"></span>搜索</button></div>
+        </form>
+        <div id="knowledgeResults" class="management-list"></div>
+        <details id="knowledgeSynonymsSection" class="management-section">
+          <summary>同义词</summary>
+          <p id="knowledgeSynonymsHint" class="setting-hint"></p>
+          <label for="knowledgeSynonyms">我的同义词</label>
+          <textarea id="knowledgeSynonyms" rows="4" maxlength="20000" placeholder="例如：咖啡机 磨豆机"></textarea>
+          <div class="page-toolbar"><button id="btnSaveKnowledgeSynonyms" class="button-secondary" type="button"><span data-icon="save"></span>保存同义词</button></div>
+        </details>
+        <p class="setting-hint">支持 PDF（扫描件用手机上的文字识别读取）、Word（.docx）、Excel（.xlsx）、EPUB、网页、Markdown 和文本文件。单个文件最大 100 MiB，最多 300 份。也可以在对话里说“把 xx.pdf 加入知识库”。</p>
+      </div>
+      <div id="settingsQuickTasks" class="settings-page" hidden>
+        <p class="setting-hint">点一下快捷任务，会把提示词填进输入框，或直接发送。最多 8 个，可调整顺序。</p>
+        <div id="quickTaskList" class="management-list"></div>
+        <div class="page-toolbar">
+          <button id="btnAddQuickTask" class="button-secondary" type="button"><span data-icon="plus"></span>添加</button>
+          <button id="btnResetQuickTasks" class="button-secondary" type="button"><span data-icon="rotate-ccw"></span>恢复默认</button>
+        </div>
+        <form id="quickTaskForm" class="management-form" hidden>
+          <strong id="quickTaskFormTitle" class="form-title">添加快捷任务</strong>
+          <label for="quickTaskTitle">名称</label><input id="quickTaskTitle" maxlength="20" required autocomplete="off">
+          <label for="quickTaskDetail">说明（可选）</label><input id="quickTaskDetail" maxlength="40" autocomplete="off">
+          <label for="quickTaskPrompt">提示词</label><textarea id="quickTaskPrompt" rows="4" maxlength="4000" required></textarea>
+          <label id="quickTaskIconLabel">图标</label><div id="quickTaskIcons" class="icon-picker" role="radiogroup" aria-labelledby="quickTaskIconLabel"></div>
+          <label class="toggle-row" for="quickTaskSend"><span>点了直接发送（不填入输入框）</span><input id="quickTaskSend" type="checkbox"></label>
+          <div class="page-toolbar"><button class="button-primary" type="submit"><span data-icon="save"></span>保存</button><button id="btnCancelQuickTask" class="button-secondary" type="button">取消</button></div>
+        </form>
+        <p id="quickTaskStatus" class="page-status" role="status"></p>
+      </div>
+      <div id="settingsSearch" class="settings-page" hidden>
+        <label for="sessionSearchInput">搜索关键词</label><input id="sessionSearchInput" type="search" autocomplete="off" aria-label="搜索所有会话">
+        <p id="searchStatus" class="setting-hint" role="status">输入关键词搜索</p>
+        <div id="searchResults" class="search-results"></div>
+      </div>
+      <div id="settingsTasks" class="settings-page" hidden>
+        <button id="btnTasksRefresh" data-header-action class="icon-button" type="button" title="刷新任务" aria-label="刷新任务"><span data-icon="refresh-cw"></span></button>
+        <p id="taskCenterStatus" class="page-status" role="status"></p>
+        <div id="taskCenterList" class="task-center-list"></div>
+      </div>
+      <div id="settingsWorkspaces" class="settings-page" hidden>
+        <button id="btnWorkspacesRefresh" data-header-action class="icon-button" type="button" title="刷新工作区" aria-label="刷新工作区"><span data-icon="refresh-cw"></span></button>
+        <p id="workspacesStatus" class="page-status" role="status"></p>
+        <button id="btnBrowseWorkspaceSystem" class="menu-row" type="button" hidden><span data-icon="folder-open"></span><span>在系统文件浏览器中查看当前工作区</span><span data-icon="chevron-right"></span></button>
+        <p id="workspaceDocumentsHint" class="setting-hint" hidden>系统文件浏览器的「Agent Workspace」入口可浏览工作区和附件，按文件名搜索并读取。编辑请使用应用内文件页或公共文件夹。引擎停止后，请打开 Agent 启动引擎再重试。</p>
+        <div id="workspacesList" class="management-list"></div>
+        <form id="workspaceCreateForm" class="management-form">
+          <strong class="form-title">新建工作区</strong>
+          <label for="workspaceNameInput">名称</label><input id="workspaceNameInput" type="text" maxlength="100" autocomplete="off" required>
+          <label for="workspaceFolderInput">文件夹</label><div class="workspace-folder-row"><input id="workspaceFolderInput" type="text" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="/storage/emulated/0/Documents/AgentWorkspace/项目" required><button id="btnPickWorkspaceFolder" class="icon-button" type="button" title="选择文件夹" aria-label="选择文件夹" hidden><span data-icon="folder-open"></span></button></div>
+          <button id="btnSuggestWorkspaceFolder" class="text-action" type="button" hidden>使用公共文档目录</button>
+          <p id="workspacePublicFolderHint" class="setting-hint" hidden>推荐 Documents/AgentWorkspace 下的独立项目文件夹，便于用手机文件管理器查找、编辑和分享。此建议仅填写新建表单。</p>
+          <label class="toggle-row" for="workspaceCreateDirectory"><span>创建此文件夹</span><input id="workspaceCreateDirectory" type="checkbox"></label>
+          <p id="workspaceStorageStatus" class="page-status" role="status" hidden></p>
+          <button id="btnWorkspaceStorageSettings" class="menu-row" type="button" hidden><span data-icon="shield"></span><span>文件访问授权</span><span data-icon="chevron-right"></span></button>
+          <button id="btnCreateWorkspace" class="button-primary apply-button" type="submit" disabled><span data-icon="circle-plus"></span>创建工作区</button>
+        </form>
+      </div>
+      <div id="settingsFiles" class="settings-page" hidden>
+        <div class="page-toolbar"><button id="btnFileParent" class="icon-button" type="button" title="上级目录" aria-label="上级目录" disabled><span data-icon="chevron-left"></span></button><span id="workspaceFilePath">工作区</span><button id="btnNewFolder" class="icon-button" type="button" title="新建文件夹" aria-label="新建文件夹"><span data-icon="plus"></span></button><button id="btnFileHistory" class="icon-button" type="button" title="最近改动" aria-label="最近改动"><span data-icon="history"></span></button><button id="btnFilesRefresh" class="icon-button" type="button" title="刷新文件" aria-label="刷新文件"><span data-icon="refresh-cw"></span></button></div>
+        <p id="workspaceFilesStatus" class="page-status" role="status"></p>
+        <section id="homeToolsSection" class="home-tools" aria-labelledby="homeToolsTitle" hidden>
+          <h3 id="homeToolsTitle">桌面小工具</h3>
+          <div id="homeToolsList" class="home-tools-list"></div>
+          <p id="homeToolsStatus" class="page-status" role="status"></p>
+        </section>
+        <div id="workspaceFilesList" class="workspace-files-list"></div>
+        <section id="fileHistoryPanel" class="file-history" aria-labelledby="fileHistoryTitle" hidden>
+          <div class="page-toolbar"><button id="btnFileHistoryClose" class="icon-button" type="button" title="返回" aria-label="返回"><span data-icon="chevron-left"></span></button><strong id="fileHistoryTitle">最近改动</strong></div>
+          <p class="setting-hint">AI 或你改动、删除文件之前，会先存一份旧内容，保留 30 天。还原时，现在的内容也会先存一份。</p>
+          <p id="fileHistoryStatus" class="page-status" role="status"></p>
+          <div id="fileHistoryList" class="file-history-list"></div>
+        </section>
+        <div id="fileEditorPanel" hidden>
+          <div class="page-toolbar file-editor-toolbar">
+            <span id="fileEditorMeta"></span>
+            <div class="file-view-toggle" role="group" aria-label="文件视图">
+              <button id="btnFileSource" class="icon-button" type="button" title="源文件" aria-label="源文件" aria-pressed="true" hidden><span data-icon="file-text"></span></button>
+              <button id="btnFilePreview" class="icon-button" type="button" title="预览文件" aria-label="预览文件" aria-pressed="false" hidden><span data-icon="eye"></span></button>
+              <button id="btnFileInteractive" class="icon-button" type="button" title="交互预览" aria-label="交互预览" hidden><span data-icon="play"></span></button>
+              <button id="btnFileHomeTool" class="icon-button" type="button" title="添加到桌面" aria-label="添加到桌面" hidden><span data-icon="app-window"></span></button>
+            </div>
+            <button id="btnFileToKnowledge" class="icon-button" type="button" title="加入知识库" aria-label="加入知识库" hidden><span data-icon="book-open"></span></button>
+            <button id="btnFileVersions" class="icon-button" type="button" title="历史版本" aria-label="历史版本"><span data-icon="history"></span></button>
+            <button id="btnReloadFile" class="icon-button" type="button" title="重新读取文件" aria-label="重新读取文件"><span data-icon="refresh-cw"></span></button>
+            <button id="btnDiscardFileDraft" class="icon-button" type="button" title="放弃文件草稿" aria-label="放弃文件草稿" hidden><span data-icon="trash-2"></span></button>
+            <button id="btnSaveFile" class="icon-button" type="button" title="保存文件" aria-label="保存文件" disabled><span data-icon="save"></span></button>
+          </div>
+          <p id="fileEditorStatus" class="page-status" role="status"></p>
+          <textarea id="fileContentInput" class="file-content-input" aria-label="文件内容" spellcheck="false" readonly></textarea>
+          <div id="filePreviewPanel" class="file-preview-panel" aria-label="文件预览" hidden></div>
+        </div>
+      </div>
+      <div id="settingsSession" class="settings-page" hidden>
+        <label for="sessionTitleInput">会话名称</label><input id="sessionTitleInput" type="text" maxlength="200" autocomplete="off" aria-label="会话名称">
+        <button id="btnRenameSession" class="button-primary apply-button" type="button" disabled><span data-icon="check"></span>保存名称</button>
+        <p id="sessionRenameStatus" class="page-status" role="status"></p>
+        <details id="relayToComputer" class="management-section" hidden>
+          <summary>在电脑上继续</summary>
+          <p class="setting-hint">把这段对话的文字和图片发到电脑，在电脑上新建一个对话接着做。</p>
+          <label for="relayComputer">电脑</label><select id="relayComputer"></select>
+          <label for="relayPrompt">让电脑接着做什么（可选）</label><textarea id="relayPrompt" rows="2" maxlength="20000"></textarea>
+          <button id="btnRelayToComputer" class="button-primary apply-button" type="button"><span data-icon="monitor-smartphone"></span>在电脑上继续</button>
+          <div id="relayConfirm" class="management-form confirm-panel" role="alertdialog" hidden>
+            <strong id="relayConfirmTitle" class="form-title"></strong>
+            <p id="relayConfirmText" class="setting-hint"></p>
+            <div id="relayConfirmActions" class="page-toolbar"></div>
+          </div>
+          <p id="relayStatus" class="page-status" role="status"></p>
+        </details>
+        <button id="btnArchiveSession" class="button-secondary apply-button" type="button"><span data-icon="archive"></span>归档会话</button>
+        <button id="btnDeleteSession" class="button-secondary apply-button danger-button" type="button"><span data-icon="trash-2"></span>删除会话</button>
+        <p class="setting-hint">归档只是从列表隐藏，可随时恢复；删除会彻底清除这段对话的聊天记录、任务和图片，无法恢复。在工作区里生成的文件不受影响。</p>
+      </div>
+      <div id="settingsNotifications" class="settings-page" hidden>
+        <label class="toggle-row" for="taskNotificationsToggle"><span>任务完成通知</span><input id="taskNotificationsToggle" type="checkbox" disabled></label>
+        <p id="notificationPermissionStatus" class="page-status" role="status"></p>
+        <button id="btnNotificationSettings" class="menu-row" type="button" disabled><span data-icon="settings"></span><span>系统通知设置</span><span data-icon="chevron-right"></span></button>
+      </div>
+      <div id="settingsUsage" class="settings-page" hidden>
+        <div class="usage-filters"><label for="usageScopeSelector">范围<select id="usageScopeSelector" aria-label="用量范围"><option value="session">当前会话</option><option value="workspace">整个工作区</option></select></label><label for="usageDaysSelector">时间<select id="usageDaysSelector" aria-label="用量时间"><option value="">全部</option><option value="7">最近 7 天</option><option value="30">最近 30 天</option></select></label><button id="btnUsageRefresh" class="icon-button" type="button" title="刷新用量" aria-label="刷新用量"><span data-icon="refresh-cw"></span></button></div>
+        <p id="usageStatus" class="page-status" role="status"></p>
+        <dl id="usageSummary" class="usage-summary"></dl>
+        <div id="usageModelsList" class="usage-models-list"></div>
+        <button id="btnPricingPage" class="menu-row" type="button"><span data-icon="settings"></span><span>模型费率</span><span data-icon="chevron-right"></span></button>
+      </div>
+      <div id="settingsPricing" class="settings-page" hidden>
+        <label for="pricingModelInput">模型</label><input id="pricingModelInput" type="text" list="pricingModelOptions" autocomplete="off" spellcheck="false" maxlength="200" aria-label="费率模型"><datalist id="pricingModelOptions"></datalist>
+        <label for="pricingInputRate">输入费率（USD / 百万 Token）</label><input id="pricingInputRate" type="number" min="0" step="any" inputmode="decimal" aria-label="输入费率">
+        <label for="pricingOutputRate">输出费率（USD / 百万 Token）</label><input id="pricingOutputRate" type="number" min="0" step="any" inputmode="decimal" aria-label="输出费率">
+        <label for="pricingCachedRate">缓存输入费率（USD / 百万 Token）</label><input id="pricingCachedRate" type="number" min="0" step="any" inputmode="decimal" aria-label="缓存输入费率">
+        <p id="pricingSource" class="setting-hint"></p>
+        <button id="btnSavePricing" class="button-primary apply-button" type="button" disabled>保存费率</button>
+        <p id="pricingStatus" class="page-status" role="status"></p>
+      </div>
+      <div id="settingsDoctor" class="settings-page" hidden>
+        <button id="btnDoctorRefresh" data-header-action class="icon-button" type="button" aria-label="刷新诊断" title="刷新诊断"><span data-icon="refresh-cw"></span></button>
+        <p id="doctorStatus" class="page-status" role="status"></p><dl id="doctorSummary" class="usage-summary"></dl>
+        <button id="btnAccessibilitySettings" class="menu-row" type="button"><span data-icon="shield"></span><span>系统无障碍设置</span><span data-icon="chevron-right"></span></button>
+        <div id="accessibilityRepair" hidden>
+          <p id="accessibilityRepairHint" class="setting-hint"></p>
+          <div class="page-toolbar"><button id="btnRepairAccessibility" class="button-secondary" type="button"><span data-icon="rotate-ccw"></span><span id="repairAccessibilityLabel">重新启用无障碍</span></button></div>
+        </div>
+        <div id="backgroundScreenSection" class="management-section">
+          <strong>后台操作（实验）</strong>
+          <label class="toggle-row" for="backgroundScreenToggle"><span>在后台屏幕上操作手机</span><input id="backgroundScreenToggle" type="checkbox"></label>
+          <p class="setting-hint">打开后，对话里的手机任务在一块看不见的后台屏幕上进行，你可以同时正常使用手机；从操作手机小窗发起的任务仍在前台。需要 Shizuku。同一个应用不能同时在前台和后台使用；后台应用发出的声音会从手机外放。</p>
+          <details class="setting-hint background-screen-notice">
+            <summary>安全说明</summary>
+            <p>开启后，对话里的手机任务会在一块你看不到的屏幕上进行。</p>
+            <p>这需要 Shizuku 给本应用授予更高的系统权限。只在你自己的手机上开启，只给你信任的应用授权 Shizuku。</p>
+            <p>后台的每一步仍按原来的规则执行：需要审批的操作照样先问你；付款、转账一律不做；你设为禁止的应用，AI 不会读取或操作。</p>
+            <p>可以随时在这里查看后台屏幕、把应用移到前台，或关闭后台操作。</p>
+            <p>不使用时，建议在 Shizuku 里停止服务，并关闭开发者选项中的无线调试。</p>
+            <p>如果你没有开启过后台操作，却发现它是开着的，请立即关闭，并在 Shizuku 里撤销本应用的授权。</p>
+          </details>
+          <p id="backgroundScreenStatus" class="page-status" role="status"></p>
+          <details id="backgroundSetup" class="setup-steps" hidden>
+            <summary>设置步骤</summary>
+            <ol id="backgroundSetupList"></ol>
+          </details>
+          <div class="page-toolbar"><button id="btnBackgroundLook" class="button-secondary" type="button" hidden>查看后台屏幕</button><button id="btnBackgroundToFront" class="button-secondary" type="button" hidden>把后台应用移到前台</button></div>
+          <img id="backgroundScreenPicture" class="background-screen-picture" alt="后台屏幕的画面" hidden>
+        </div>
+        <label class="toggle-row" for="liveScreenToggle"><span>实时画面</span><input id="liveScreenToggle" type="checkbox"></label>
+        <p class="setting-hint">AI 操作手机时直接看当前画面：截图更快，画面在动（视频、动画）也能截到，Android 10 及以下也能截图。开启时系统会请你允许录制屏幕，状态栏会显示录屏标志；画面只留在手机上供 AI 截图用，半小时不用会自动关闭。</p>
+        <label class="toggle-row" for="systemPaused"><span>暂停手机操作</span><input id="systemPaused" type="checkbox"></label>
+        <div id="blockedAppsSection" class="management-section" hidden>
+          <strong>不让 AI 操作的应用</strong>
+          <p class="setting-hint">这些应用在前台时，AI 不会读取屏幕，也不会点按、输入或滑动（比如银行、支付类应用）。</p>
+          <div id="blockedAppsList" class="management-list"></div>
+          <button id="btnAddBlockedApp" class="button-secondary" type="button"><span data-icon="plus"></span>添加应用</button>
+          <div id="blockedAppPicker" class="blocked-app-picker" hidden>
+            <input id="blockedAppSearch" type="search" placeholder="搜索应用" aria-label="搜索应用" autocomplete="off">
+            <div id="blockedAppChoices" class="management-list blocked-app-choices"></div>
+          </div>
+        </div>
+        <form id="hostedLimitsSection" class="management-section management-form">
+          <strong>托管上限</strong>
+          <p class="setting-hint">托管模式、定时任务和自动触发里操作手机时不会逐步问你，到达任一上限就停下，并告诉你做到了哪一步。付款、转账和支付密码在任何模式下都由你自己完成。</p>
+          <label for="hostedMaxSteps">最多步数</label><input id="hostedMaxSteps" type="number" min="5" max="300" step="1" inputmode="numeric">
+          <label for="hostedMaxMinutes">最长时间（分钟）</label><input id="hostedMaxMinutes" type="number" min="1" max="240" step="1" inputmode="numeric">
+          <button class="button-secondary" type="submit"><span data-icon="save"></span>保存上限</button>
+          <p id="hostedLimitsStatus" class="page-status" role="status"></p>
+        </form>
+        <div class="page-toolbar"><button id="btnTakeover" class="button-secondary" type="button"><span data-icon="hand"></span>接管手机</button><button id="btnObserveScreen" class="icon-button" type="button" aria-label="读取当前屏幕" title="读取当前屏幕"><span data-icon="eye"></span></button></div>
+        <pre id="systemObservation" class="management-output" hidden></pre><div id="doctorTools" class="management-list"></div>
+        <div id="browserSection" class="management-section" hidden>
+          <strong>内置浏览器</strong>
+          <p class="setting-hint">AI 用它打开网页、点按钮、填表和截图。打开网页和点击需要你批准，只读取当前页面不用。它的登录状态与应用界面分开保存。</p>
+          <div class="page-toolbar"><button id="btnBrowserTest" class="button-secondary" type="button"><span data-icon="globe"></span>测试浏览器</button><button id="btnBrowserClear" class="button-secondary" type="button"><span data-icon="trash-2"></span>清除浏览数据</button></div>
+          <p id="browserStatus" class="page-status" role="status"></p>
+        </div>
+        <div id="clockCalendarSection" class="management-section" hidden>
+          <strong>闹钟与日历</strong>
+          <p class="setting-hint">说“明早 7 点叫我”或“20 分钟后提醒我”，AI 会在系统时钟里设好闹钟或计时，不需要授权。查看和添加日程需要允许访问日历；在「工作区」执行模式下，添加日程前会先请你确认。</p>
+          <button id="btnCalendarAccess" class="menu-row" type="button"><span data-icon="calendar"></span><span>日历<small id="calendarAccessState"></small></span><span data-icon="chevron-right"></span></button>
+        </div>
+        <div id="personalInfoSection" class="management-section" hidden>
+          <strong>联系人、位置与系统开关</strong>
+          <p class="setting-hint">允许后，AI 可以按名字查联系人的电话、查看手机当前位置。短信只会在短信应用里替你写好，由你自己点发送。音量、亮度、勿扰和媒体播放可以让 AI 调整（需要你确认）；Wi‑Fi 和蓝牙只能由你在弹出的面板里开关。</p>
+          <button id="btnContactsAccess" class="menu-row" type="button"><span data-icon="user-round"></span><span>联系人<small id="contactsAccessState"></small></span><span data-icon="chevron-right"></span></button>
+          <button id="btnLocationAccess" class="menu-row" type="button"><span data-icon="globe"></span><span>位置<small id="locationAccessState"></small></span><span data-icon="chevron-right"></span></button>
+        </div>
+        <div class="management-section">
+          <strong>可选开发工具链</strong><p id="toolchainStatus" class="page-status" role="status"></p><dl id="toolchainSummary" class="usage-summary"></dl>
+          <p class="setting-hint">安装 Git、Python（带 pip、numpy、matplotlib）、Node 和 Python 语言服务，图表里可以写中文。下载约 100 MB，安装后需重启引擎。</p>
+          <div class="page-toolbar"><button id="btnToolchainInstall" class="button-secondary" type="button">安装工具链</button><button id="btnToolchainProbe" class="button-secondary" type="button">验证工具</button><button id="btnToolchainCancel" class="button-secondary" type="button" hidden>取消下载</button><button id="btnToolchainRemove" class="button-secondary" type="button" hidden>移除工具链</button></div>
+          <button id="btnToolchainRestart" class="button-primary apply-button" type="button">重启引擎并应用</button>
+        </div>
+        <div class="management-section">
+          <strong>后台运行</strong><dl id="backgroundSummary" class="usage-summary"></dl>
+          <p class="setting-hint">系统仍可能暂停后台进程。中断的操作需要检查状态后恢复。</p>
+          <p id="backgroundSteps" class="setting-hint" hidden></p>
+          <button id="btnAllowBackground" class="menu-row" type="button"><span data-icon="battery-medium"></span><span>允许后台运行</span><span data-icon="chevron-right"></span></button>
+          <button id="btnAutoStartSettings" class="menu-row" type="button"><span data-icon="settings"></span><span id="autoStartLabel">应用启动管理</span><span data-icon="chevron-right"></span></button>
+          <button id="btnBatterySettings" class="menu-row" type="button"><span data-icon="activity"></span><span>电池优化设置</span><span data-icon="chevron-right"></span></button>
+          <button id="btnBackgroundSettings" class="menu-row" type="button"><span data-icon="settings"></span><span>应用后台设置</span><span data-icon="chevron-right"></span></button>
+        </div>
+        <div id="gpuReportSection" class="management-section" hidden>
+          <strong>GPU 兼容报告</strong>
+          <p class="setting-hint">本机模型的 GPU 加速目前只在高通 Adreno 7xx/8xx 上启用，其他 GPU 用 CPU。把报告发到项目的 GitHub Issues，可以帮忙补全兼容表。报告只有手机型号、芯片、GPU 和测速结果，不含账号、对话或文件。</p>
+          <dl id="gpuReportSummary" class="usage-summary"></dl>
+          <p id="gpuReportStatus" class="page-status" role="status"></p>
+          <div class="page-toolbar"><button id="btnGpuReport" class="button-secondary" type="button"><span data-icon="cpu"></span>生成报告</button><button id="btnGpuReportCopy" class="button-secondary" type="button" hidden><span data-icon="copy"></span>复制报告</button><button id="btnGpuReportIssues" class="button-secondary" type="button" hidden><span data-icon="link"></span>打开 Issues 页面</button></div>
+        </div>
+      </div>
+      <div id="settingsAbout" class="settings-page" hidden>
+        <div class="management-section">
+          <strong>版本与更新</strong>
+          <p id="updateStatus" class="page-status" role="status"></p>
+          <button id="btnCheckUpdates" class="menu-row" type="button"><span data-icon="download"></span><span>检查更新</span><span data-icon="chevron-right"></span></button>
+          <label class="toggle-row" for="autoUpdateToggle"><span>自动检查新版本<small>每次打开应用时，以及大约每 12 小时</small></span><input id="autoUpdateToggle" type="checkbox"></label>
+          <p class="setting-hint">关闭后不会在后台检查，仍可随时手动检查。从 GitHub 发布页下载，安装前会校验 SHA-256 和签名；安装需要你在系统安装界面确认。</p>
+        </div>
+        <div class="management-section">
+          <strong>诊断日志</strong>
+          <p class="setting-hint">引擎出错、卡住或连不上时，把日志发给开发者排查。访问令牌和 API 密钥会自动隐藏；日志里可能有任务内容片段，请只发给信任的人。</p>
+          <button id="btnShareDiagnostics" class="menu-row" type="button"><span data-icon="share-2"></span><span>导出诊断日志</span><span data-icon="chevron-right"></span></button>
+          <p id="diagnosticsStatus" class="page-status" role="status"></p>
+        </div>
+      </div>
+      <div id="settingsSkills" class="settings-page" hidden>
+        <button id="btnSkillsCheckUpdates" data-header-action class="icon-button" type="button" aria-label="检查技能更新" title="检查技能更新"><span data-icon="refresh-cw"></span></button>
+        <p id="skillsStatus" class="page-status" role="status"></p>
+        <p class="setting-hint">技能是写给 AI 的做事说明（比如「每天签到」怎么一步步做）。AI 只看到每个技能的名字和用途，遇到对应的请求时才读取全文。技能本身不能执行任何操作，AI 的每一步仍按你的确认规则执行。</p>
+        <div id="skillsOfficial" class="management-section">
+          <strong>官方技能</strong>
+          <p id="skillsOfficialStatus" class="setting-hint">读取中...</p>
+          <div id="skillsOfficialList" class="management-list"></div>
+          <button id="btnSkillsOfficial" class="button-primary" type="button" hidden><span data-icon="download"></span><span id="skillsOfficialAction">安装官方技能</span></button>
+        </div>
+        <div id="skillsList" class="management-list"></div>
+        <details id="skillsImportSection" class="management-section">
+          <summary>导入其他技能（非官方，未经测试）</summary>
+          <p class="setting-hint">别人仓库或文件里的技能没有经过本项目测试，可能写得不好，也可能引导 AI 做你不想做的事。只导入你信任的来源，安装前先看清每个技能的说明。</p>
+          <form id="skillsImportForm" class="management-form">
+            <label for="skillsGithubInput">从 GitHub 导入</label>
+            <input id="skillsGithubInput" maxlength="300" autocomplete="off" spellcheck="false" placeholder="owner/repo 或 github.com 链接">
+            <div class="page-toolbar"><button id="btnSkillsFetch" class="button-secondary" type="submit"><span data-icon="download"></span>获取</button><button id="btnSkillsFile" class="button-secondary" type="button"><span data-icon="upload"></span>从文件导入</button><button id="btnSkillsPasteCode" class="button-secondary" type="button"><span data-icon="clipboard-check"></span>粘贴分享码</button></div>
+            <input id="skillsFileInput" type="file" accept=".zip,.tgz,.gz,.md,application/zip" hidden>
+            <p class="setting-hint">优先使用仓库最新的 Release（附带的 .skillpack.zip，或源码包）；没有 Release 时用默认分支。文件可以是 zip、tar.gz 或单个 SKILL.md。</p>
+          </form>
+        </details>
+        <div id="skillsPreview" class="management-section" hidden>
+          <strong id="skillsPreviewTitle"></strong>
+          <p id="skillsPreviewSource" class="setting-hint"></p>
+          <div id="skillsPreviewList" class="management-list"></div>
+          <div class="page-toolbar"><button id="btnSkillsInstall" class="button-primary" type="button"><span data-icon="check"></span>安装</button><button id="btnSkillsCancel" class="button-secondary" type="button">取消</button></div>
+        </div>
+      </div>
+      <div id="settingsExtensions" class="settings-page" hidden>
+        <button id="btnExtensionsRefresh" data-header-action class="icon-button" type="button" aria-label="刷新扩展" title="刷新扩展"><span data-icon="refresh-cw"></span></button>
+        <p id="extensionsStatus" class="page-status" role="status"></p><div id="extensionsList" class="management-list"></div>
+        <button id="btnExtensionsRestart" class="button-primary apply-button" type="button" hidden><span data-icon="refresh-cw"></span>应用并重启引擎</button>
+      </div>
+      <div id="settingsSchedules" class="settings-page" hidden>
+        <p id="schedulesStatus" class="page-status" role="status"></p><div id="schedulesList" class="management-list"></div>
+        <div class="management-section">
+          <strong>每日早报</strong>
+          <p class="setting-hint">每天早上 8 点，在单独的「每日早报」对话里给你一份简报：今明两天的日程、所在城市的天气、昨天录音速记的要点、你提过的待办，最后说今天最该先做的事。完成后有通知。</p>
+          <button id="btnBriefingPreset" class="button-secondary" type="button"><span data-icon="sparkles"></span>添加每日早报</button>
+        </div>
+        <form id="scheduleForm" class="management-form">
+          <strong class="form-title">新建定时任务</strong>
+          <label for="scheduleTitle">任务名称</label><input id="scheduleTitle" maxlength="100" required>
+          <label for="schedulePrompt">任务指令</label><textarea id="schedulePrompt" rows="3" maxlength="16384" required></textarea>
+          <label for="scheduleDue">执行时间</label><input id="scheduleDue" type="datetime-local" required>
+          <label for="scheduleRepeat">重复</label><select id="scheduleRepeat"><option value="">仅一次</option><option value="3600">每小时</option><option value="86400">每天</option><option value="604800">每周</option></select>
+          <label class="toggle-row" for="schedulePhoneControl"><span>到点时操作手机（如打开应用签到）</span><input id="schedulePhoneControl" type="checkbox"></label>
+          <p class="setting-hint">到点时手机需要是解锁状态（息屏但没锁会自动亮屏）；锁着屏就跳过这一次。操作时不再逐步确认。</p>
+          <button id="btnSaveSchedule" class="button-primary apply-button" type="submit"><span data-icon="plus"></span>创建定时任务</button>
+        </form>
+        <div id="triggersSection" class="management-section">
+          <strong>自动触发</strong>
+          <p class="setting-hint">在这些时候自动执行一段指令或一个可复用流程，结果发到当前对话。同一个触发在冷却时间内只运行一次。</p>
+          <div id="triggersList" class="management-list"></div>
+          <form id="triggerForm" class="management-form">
+            <label for="triggerKind">什么时候</label>
+            <select id="triggerKind"><option value="charging">开始充电时</option><option value="wifi">连上 Wi‑Fi 时</option><option value="app_open">打开某个应用时</option><option value="battery_low">电量低于某个值时</option><option value="headset">连上耳机或蓝牙音频设备时</option><option value="unlock">解锁手机时</option><option value="calendar">日程开始前</option></select>
+            <label for="triggerValue" id="triggerValueLabel">Wi‑Fi 名称（留空表示任意网络）</label>
+            <input id="triggerValue" type="text" maxlength="200" autocomplete="off" list="triggerApps"><datalist id="triggerApps"></datalist>
+            <label for="triggerWorkflow">做什么</label>
+            <select id="triggerWorkflow"><option value="">执行下面的指令</option></select>
+            <textarea id="triggerPrompt" rows="2" maxlength="4000" placeholder="例如：汇总一下今天的通知"></textarea>
+            <label class="toggle-row" for="triggerPhone"><span>需要操作手机</span><input id="triggerPhone" type="checkbox"></label>
+            <label for="triggerCooldown" id="triggerCooldownLabel">冷却时间</label>
+            <select id="triggerCooldown"><option value="10">10 分钟</option><option value="30" selected>30 分钟</option><option value="60">1 小时</option><option value="240">4 小时</option><option value="1440">1 天</option></select>
+            <button class="button-secondary" type="submit"><span data-icon="plus"></span>添加自动触发</button>
+          </form>
+          <p id="triggersStatus" class="page-status" role="status"></p>
+        </div>
+      </div>
+      <div id="settingsConnections" class="settings-page" hidden>
+        <p id="connectionsStatus" class="page-status" role="status"></p><div id="connectionsList" class="management-list"></div>
+        <div id="nearbyComputers" class="management-form" hidden>
+          <strong class="form-title">附近的电脑</strong>
+          <p class="setting-hint">列出同一网络里打开了「允许手机连接这台电脑」的电脑。点一台会填好地址，再输入电脑上显示的配对码。</p>
+          <button id="btnFindComputers" class="button-secondary" type="button"><span data-icon="search"></span>查找附近的电脑</button>
+          <div id="nearbyList" class="management-list"></div>
+        </div>
+        <form id="pairCodeForm" class="management-form">
+          <strong class="form-title">连接电脑</strong>
+          <p class="setting-hint">在电脑版 Agent Workspace 打开「设置 → 手机连接」，打开「允许手机连接这台电脑」，再点「显示配对二维码」。然后拍下二维码，或在下面填电脑的地址和配对码。</p>
+          <div class="page-toolbar"><button id="btnScanPairing" class="button-secondary" type="button"><span data-icon="camera"></span>拍二维码</button><button id="btnPickPairing" class="button-secondary" type="button"><span data-icon="image-plus"></span>从图片识别</button></div>
+          <label for="pairAddress">电脑地址或配对链接</label><input id="pairAddress" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="http://192.168.1.5:8765">
+          <label for="pairCode">配对码</label><input id="pairCode" maxlength="12" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="ABCD-EFGH">
+          <label for="pairFingerprint">证书指纹（HTTPS 地址才需要）</label><input id="pairFingerprint" autocomplete="off" spellcheck="false" autocapitalize="off">
+          <p id="pairCompare" class="setting-hint" hidden></p>
+          <label for="pairDeviceName">这台手机在电脑上显示的名字</label><input id="pairDeviceName" maxlength="60" autocomplete="off">
+          <p id="pairTarget" class="setting-hint" hidden></p>
+          <button id="btnPairCode" class="button-primary apply-button" type="submit"><span data-icon="monitor-smartphone"></span>配对</button>
+        </form>
+        <details id="tokenPairing" class="management-section">
+          <summary>配对新设备（填地址和令牌）</summary>
+          <p class="setting-hint">电脑上「生成令牌」后，或连接其他运行 Agent Workspace Serve 的设备时使用。</p>
+          <form id="connectionForm" class="management-form">
+            <label for="connectionName">设备名称</label><input id="connectionName" maxlength="100" required autocomplete="off">
+            <label for="connectionUrl">Serve API 地址</label><input id="connectionUrl" type="url" placeholder="https://" required autocomplete="off" spellcheck="false">
+            <label for="connectionToken">设备令牌</label><input id="connectionToken" type="password" required autocomplete="off">
+            <label for="connectionFingerprint">证书指纹（可选，HTTPS 自签证书时填写）</label><input id="connectionFingerprint" autocomplete="off" spellcheck="false" autocapitalize="off">
+            <label class="toggle-row" for="connectionAllowLan"><span>允许私有局域网 HTTP</span><input id="connectionAllowLan" type="checkbox"></label>
+            <button id="btnPairHost" class="button-primary apply-button" type="submit"><span data-icon="link"></span>配对设备</button>
+          </form>
+        </details>
+      </div>
+      <!-- One paired computer (device link, docs/DEVICE_LINK_V2.md in the Android source). -->
+      <div id="settingsComputer" class="settings-page" hidden>
+        <button id="btnComputerRefresh" data-header-action class="icon-button" type="button" aria-label="刷新电脑" title="刷新电脑"><span data-icon="refresh-cw"></span></button>
+        <p id="computerStatus" class="page-status" role="status"></p>
+        <div id="computerConfirm" class="management-form confirm-panel" role="alertdialog" hidden>
+          <strong id="computerConfirmTitle" class="form-title"></strong>
+          <p id="computerConfirmText" class="setting-hint"></p>
+          <div id="computerConfirmActions" class="page-toolbar"></div>
+        </div>
+        <div id="computerSummary" class="management-list"></div>
+        <section id="computerApprovals" class="management-form" hidden>
+          <strong class="form-title">等你审批</strong>
+          <p class="setting-hint">电脑上的任务要做这些操作，在这里允许或拒绝，和在电脑上点一样。每次只放行这一个操作。</p>
+          <div id="computerApprovalList" class="management-list"></div>
+        </section>
+        <section id="computerJobs" class="management-form" hidden>
+          <strong class="form-title">电脑交来的任务</strong>
+          <div id="computerJobList" class="management-list"></div>
+          <label for="computerJobsSetting">电脑想在这台手机上做事时</label>
+          <select id="computerJobsSetting"><option value="ask">每次询问</option><option value="auto">自动接受</option><option value="off">不接受</option></select>
+          <p class="setting-hint">由手机自己的 AI 执行，手机的保护规则照常生效：银行卡号、身份证号、验证码、卸载应用等仍会拦下，删除文件和发消息仍逐条询问。</p>
+        </section>
+        <div id="remoteSessionPanel" class="management-form">
+          <strong class="form-title">交任务给电脑</strong>
+          <label for="remoteSessionSelector">电脑上的对话</label><select id="remoteSessionSelector"></select>
+          <p id="remoteWorkspace" class="page-status"></p><p id="remoteAutonomy" class="setting-hint" hidden></p>
+          <label for="handoffPrompt">接力指令</label><textarea id="handoffPrompt" rows="3" maxlength="65536"></textarea>
+          <label class="toggle-row" for="handoffContext"><span>附带当前会话最近对话</span><input id="handoffContext" type="checkbox"></label>
+          <div id="handoffTeamRow" hidden>
+            <label class="toggle-row" for="handoffTeam"><span>交给电脑的专家团</span><input id="handoffTeam" type="checkbox"></label>
+            <p class="setting-hint">电脑上的 AI 当队长，需要时请几位专家分头做、一起核对。比普通任务慢，也更费 Token。</p>
+          </div>
+          <div class="page-toolbar"><button id="btnUseDraft" class="button-secondary" type="button">使用当前草稿</button><button id="btnQueueHandoff" class="button-primary" type="button"><span data-icon="send"></span>发送到此设备</button></div>
+          <button id="btnReadRemote" class="menu-row" type="button"><span data-icon="file-text"></span><span>查看远程对话</span><span data-icon="chevron-right"></span></button><pre id="remoteHistory" class="management-output" hidden></pre>
+        </div>
+        <section id="computerRunning" class="management-form" hidden>
+          <strong class="form-title">正在运行</strong>
+          <div id="computerRunningList" class="management-list"></div>
+        </section>
+        <section id="computerCode" class="management-form" hidden>
+          <strong class="form-title">代码改动</strong>
+          <p class="setting-hint">电脑上打开的文件夹里还没提交的改动。可以逐行写评论，交给电脑上的 AI 去改。</p>
+          <button id="btnComputerCode" class="menu-row" type="button"><span data-icon="git-branch"></span><span>查看代码改动</span><span data-icon="chevron-right"></span></button>
+        </section>
+        <section id="computerInbox" class="management-form">
+          <strong class="form-title">收件箱</strong>
+          <p class="setting-hint">电脑上任务的结果、定时任务的结果，以及电脑发到这台手机的文件、文字和对话。收到的文件放在工作区的「来自电脑」文件夹。</p>
+          <div id="computerInboxList" class="management-list"></div>
+        </section>
+        <section id="computerFiles" class="management-form" hidden>
+          <strong class="form-title">发文件到电脑</strong>
+          <p class="setting-hint">文件放进电脑上打开的文件夹里的「来自手机」。也可以在其他应用里分享到「发到电脑」。</p>
+          <div class="page-toolbar"><button id="btnComputerPickFiles" class="button-secondary" type="button"><span data-icon="paperclip"></span>选文件</button><button id="btnComputerPickPhotos" class="button-secondary" type="button"><span data-icon="image-plus"></span>选照片</button><button id="btnComputerCamera" class="button-secondary" type="button"><span data-icon="camera"></span>拍照</button></div>
+          <div id="computerOutgoing" class="management-list"></div>
+          <label for="computerInstruction">让电脑处理（可选）</label><textarea id="computerInstruction" rows="2" maxlength="20000" placeholder="例如：把这几张发票整理成表格"></textarea>
+          <label class="toggle-row" for="computerToKnowledge"><span>同时加入电脑的知识库</span><input id="computerToKnowledge" type="checkbox"></label>
+          <button id="btnComputerSendFiles" class="button-primary apply-button" type="button" disabled><span data-icon="upload"></span>发送到电脑</button>
+          <details id="computerBrowse" class="management-section">
+            <summary>浏览电脑上的文件</summary>
+            <p id="computerPath" class="page-status"></p>
+            <div id="computerFileList" class="management-list"></div>
+          </details>
+        </section>
+        <section id="computerText" class="management-form" hidden>
+          <strong class="form-title">发文字</strong>
+          <textarea id="computerTextInput" rows="3" maxlength="65536" aria-label="发给电脑的文字"></textarea>
+          <div class="page-toolbar"><button id="btnComputerPaste" class="button-secondary" type="button"><span data-icon="clipboard-check"></span>粘贴剪贴板</button><button id="btnComputerSendText" class="button-primary" type="button"><span data-icon="send"></span>发送</button></div>
+        </section>
+        <section id="computerKnowledge" class="management-form" hidden>
+          <strong class="form-title">知识库同步</strong>
+          <p class="setting-hint">对应起来的两个知识库互相补齐对方没有的文档，按内容去重，之后每 6 小时自动同步一次。删除文档不会同步。</p>
+          <div id="computerKnowledgePairs" class="management-list"></div>
+          <label for="computerKbComputer">电脑的知识库</label><select id="computerKbComputer"></select>
+          <label for="computerKbPhone">手机的知识库</label><select id="computerKbPhone"></select>
+          <div class="page-toolbar"><button id="btnComputerKbAdd" class="button-secondary" type="button"><span data-icon="link"></span>对应起来</button><button id="btnComputerKbSync" class="button-primary" type="button"><span data-icon="refresh-cw"></span>现在同步</button></div>
+          <p id="computerKbResult" class="page-status"></p>
+        </section>
+        <section id="computerDevice" class="management-form">
+          <strong class="form-title">设备</strong>
+          <dl id="computerFacts" class="usage-summary"></dl>
+          <div id="computerAddresses" class="management-list"></div>
+          <details id="computerActivityDetails" class="management-section"><summary>这台手机的记录</summary><div id="computerActivity" class="management-list"></div></details>
+          <details id="computerRemoteActivity" class="management-section" hidden><summary>电脑上的记录</summary><div id="computerRemoteActivityList" class="management-list"></div></details>
+          <button id="btnComputerRemove" class="button-secondary apply-button danger-button" type="button"><span data-icon="trash-2"></span>移除这台电脑</button>
+        </section>
+      </div>
+      <!-- A paired computer's code changes and reviews (feature code_review, the desktop's docs/DEVICE_LINK_API.md). -->
+      <div id="settingsCodeReview" class="settings-page" hidden>
+        <button id="btnCodeReviewRefresh" data-header-action class="icon-button" type="button" aria-label="刷新代码改动" title="刷新代码改动"><span data-icon="refresh-cw"></span></button>
+        <p id="codeReviewStatus" class="page-status" role="status"></p>
+        <section class="management-form">
+          <strong class="form-title">未提交的改动</strong>
+          <p id="codeChangesSummary" class="setting-hint"></p>
+          <div id="codeChangesList" class="management-list"></div>
+          <button id="btnFreezeReview" class="button-primary apply-button" type="button"><span data-icon="message-square-plus"></span>开始审查</button>
+          <p id="codeFreezeHint" class="setting-hint"></p>
+        </section>
+        <section class="management-form">
+          <strong class="form-title">审查记录</strong>
+          <div id="codeReviewList" class="management-list"></div>
+        </section>
+      </div>
+      <div id="settingsCodeDiff" class="settings-page" hidden>
+        <p id="codeDiffStatus" class="page-status" role="status"></p>
+        <p id="codeDiffHint" class="setting-hint"></p>
+        <div id="codeDiffBody" class="code-diff"></div>
+      </div>
+      <div id="settingsOutbox" class="settings-page" hidden>
+        <button id="btnOutboxRefresh" data-header-action class="icon-button" type="button" aria-label="刷新待发送" title="刷新待发送"><span data-icon="refresh-cw"></span></button>
+        <p id="outboxStatus" class="page-status" role="status"></p><div id="outboxList" class="management-list"></div>
+      </div>
+      <div id="settingsWorkflows" class="settings-page" hidden>
+        <div id="shortcutsSection" class="management-section">
+          <strong>快捷操作</strong>
+          <p class="setting-hint">AI 操作手机做完的事可以存成快捷操作：以后不用 AI，按记下的步骤直接做。可以改步骤、定时运行，或在「定时任务」里设成自动触发。</p>
+          <div id="shortcutsList" class="management-list"></div>
+          <!-- 「演示一遍」 (app/87-shortcuts.js): the user's own taps in another app, recorded as a shortcut. -->
+          <button id="btnDemonstrate" class="button-secondary" type="button"><span data-icon="hand"></span>演示一遍</button>
+          <p class="setting-hint">点「演示一遍」后回到桌面，你自己在别的应用里做一遍（比如打开某个应用查东西），手机记下你点了哪些按钮、往哪滑动，做完点屏幕上方的「完成」。你输入的文字和密码框不会记录，保存前可以改每一步。</p>
+          <button id="btnImportShortcut" class="button-secondary" type="button"><span data-icon="download"></span>导入分享码</button>
+          <p id="shortcutsStatus" class="page-status" role="status"></p>
+          <p id="shareFingerprint" class="setting-hint" hidden></p>
+        </div>
+        <p id="workflowsStatus" class="page-status" role="status"></p><div id="workflowsList" class="management-list"></div>
+        <form id="workflowForm" class="management-form">
+          <strong class="form-title">保存流程</strong>
+          <label for="workflowName">流程名称</label><input id="workflowName" maxlength="100" required>
+          <label for="workflowMode">执行方式</label><select id="workflowMode"><option value="goal">模型执行指令</option><option value="replay">按已审核步骤回放</option></select>
+          <label for="workflowPrompt">流程指令</label><textarea id="workflowPrompt" rows="3" maxlength="16384" required></textarea>
+          <div id="workflowReplayEditor" hidden><p class="setting-hint">每步检查当前界面和执行结果；找不到目标或结果不明时会停止。</p><div id="workflowStepEditor"></div><button id="btnAddWorkflowStep" class="button-secondary" type="button"><span data-icon="plus"></span>添加步骤</button></div>
+          <label for="workflowPackage">前置应用包名</label><input id="workflowPackage" autocomplete="off" spellcheck="false" placeholder="com.android.settings">
+          <label for="workflowExpectedPackage">目标应用包名</label><input id="workflowExpectedPackage" autocomplete="off" spellcheck="false">
+          <label for="workflowExpectedText">目标页面文字</label><input id="workflowExpectedText" maxlength="500">
+          <button id="btnSaveWorkflow" class="button-primary apply-button" type="submit"><span data-icon="save"></span>保存流程</button>
+        </form>
+        <details class="management-section"><summary>导入流程或已审核操作记录</summary><form id="workflowImportForm" class="management-form"><label for="workflowImportMode">导入内容</label><select id="workflowImportMode"><option value="workflow">已导出的流程</option><option value="record">已确认执行的操作记录</option></select><label for="workflowImportData">粘贴 JSON 内容</label><textarea id="workflowImportData" rows="5" maxlength="262144" required spellcheck="false"></textarea><label class="toggle-row" for="workflowReviewed"><span>我已核对操作内容</span><input id="workflowReviewed" type="checkbox" required></label><button class="button-secondary" type="submit">导入并保存</button></form></details>
+        <div id="workflowRuns" class="management-list"></div>
+      </div>
+      <div id="settingsEvaluations" class="settings-page" hidden>
+        <div class="page-toolbar"><button id="btnEvaluationExport" class="button-secondary" type="button">导出实测结果</button><button id="btnEvaluationPlan" class="button-secondary" type="button">导出固定评测计划</button></div>
+        <p id="evaluationsStatus" class="page-status" role="status"></p><dl id="evaluationSummary" class="usage-summary"></dl><div id="evaluationCases" class="management-list"></div><div id="evaluationRuns" class="management-list"></div>
+      </div>
+      <div id="settingsLocalModels" class="settings-page" hidden>
+        <p id="localModelsStatus" class="page-status" role="status"></p>
+        <p class="setting-hint">推荐先下载 Qwen3.5 0.8B Q4。本机推理支持文字与工具调用；Qwen3.5 图片理解需配套视觉组件。模型按需下载，校验完成后才能使用。</p>
+        <div class="page-toolbar"><button id="btnProbeLocalModel" class="button-secondary" type="button"><span data-icon="activity"></span>检查本地引擎</button><button id="btnUnloadLocalModel" class="button-secondary" type="button">释放模型内存</button><button id="btnRestoreCloudModel" class="button-secondary" type="button">恢复原模型配置</button></div><p id="localModelControlStatus" class="page-status" role="status"></p><div id="localModelList" class="management-list"></div>
+        <details id="localAdvanced" class="management-section"><summary>高级设置</summary>
+          <dl id="localModelSummary" class="usage-summary"></dl>
+          <label for="localDeviceModelSelector">本机性能设置模型</label><select id="localDeviceModelSelector" aria-label="本机性能设置模型" disabled></select>
+          <label for="localContextSelector">本机上下文大小</label><select id="localContextSelector" aria-label="本机上下文大小"><option value="0">自动（按本机与模型决定）</option><option value="4096">4,096 Token</option><option value="8192">8,192 Token</option><option value="16384">16,384 Token</option><option value="32768">32,768 Token</option><option value="65536">65,536 Token</option><option value="131072">131,072 Token</option><option value="262144">262,144 Token</option><option value="custom">自定义 Token 数</option></select>
+          <div id="localContextCustomRow" hidden><label for="localContextCustomInput">自定义上下文 Token 数</label><input id="localContextCustomInput" type="number" min="512" max="262144" step="1" inputmode="numeric" value="8192" aria-label="自定义上下文 Token 数"></div>
+          <label for="localMemorySelector">本机内存模式</label><select id="localMemorySelector" aria-label="本机内存模式"><option value="balanced">平衡</option><option value="extended">扩展（使用系统可用交换内存）</option></select>
+          <label for="localThreadsInput">CPU 线程数（0 为自动）</label><input id="localThreadsInput" type="number" min="0" max="64" step="1" inputmode="numeric" value="0">
+          <label for="localTimeoutInput">单次生成超时秒数（0 为自动）</label><input id="localTimeoutInput" type="number" min="0" max="7200" step="1" inputmode="numeric" value="0">
+          <label for="localAcceleratorSelector">推理设备</label><select id="localAcceleratorSelector" aria-label="推理设备" aria-describedby="localAcceleratorStatus" disabled><option value="auto">自动（支持时用 GPU，测试中）</option><option value="cpu">仅 CPU</option></select>
+          <p id="localAcceleratorStatus" class="setting-hint" role="status"></p>
+          <button id="btnRetryLocalGpu" class="button-secondary" type="button" hidden>重新尝试 GPU</button>
+          <p class="setting-hint">自动值按可用于模型的内存（含系统可立即回收的部分）、模型上限和已测速度推荐。手动上下文保留所选容量，内存估算作为建议；实际分配失败会明确提示。扩展模式可使用系统剩余交换内存。</p>
+          <p id="localContextHint" class="setting-hint">上下文按本机可用内存与模型上限决定。更改后会重启引擎。</p>
+          <dl id="localDeviceRecommendation" class="usage-summary"></dl><button id="btnUseLocalRecommendation" class="button-secondary" type="button" aria-describedby="localDeviceStatus" disabled>填入推荐值</button>
+          <details class="management-section"><summary>设备性能测试</summary>
+            <p class="setting-hint">使用所选容量分配上下文，以一段固定任务文本测试输入处理与最多 64 个输出 Token，最长 90 秒。结果只供参考，不会修改设置；分配容量与实际测试输入长度会分别显示。</p>
+            <div class="page-toolbar"><button id="btnStartLocalBenchmark" class="button-secondary" type="button" aria-describedby="localDeviceStatus" disabled>开始设备测试</button><button id="btnCancelLocalBenchmark" class="button-secondary" type="button" disabled>取消测试</button></div>
+            <dl id="localDeviceBenchmark" class="usage-summary"></dl>
+          </details>
+          <p id="localDeviceStatus" class="page-status" role="status"></p>
+          <label for="modelDownloadSource">模型下载来源</label>
+          <select id="modelDownloadSource">
+            <option value="auto">自动（推荐）</option>
+            <option value="modelscope">ModelScope 魔搭（国内 CDN）</option>
+            <option value="huggingface">Hugging Face</option>
+          </select>
+          <p class="setting-hint">自动：先连 ModelScope 魔搭，连不上再换 Hugging Face。各来源是同一份文件，下载完都按固定的 SHA-256 校验；暂停后换来源会接着下载。</p>
+        </details>
+        <div id="speechSection" class="management-section">
+          <strong>离线语音识别</strong>
+          <p class="setting-hint">下载语音模型后，输入框的麦克风按钮直接在手机上识别，不需要联网，录音不会上传也不会保存。AI 也能把工作区里的录音、视频转成文字。模型为 SenseVoice Small（FunAudioLLM，FunASR 模型协议），支持中文、英文、日语、韩语和粤语。</p>
+          <label id="offlineVoiceRow" class="toggle-row" for="offlineVoiceToggle"><span>语音输入使用离线识别</span><input id="offlineVoiceToggle" type="checkbox"></label>
+          <p id="offlineVoiceStatus" class="page-status" role="status"></p>
+          <div id="speechModelList" class="management-list"></div>
+        </div>
+      </div>
+      <p id="settingsError" class="settings-error" role="alert" hidden></p>
+      <div id="settingsActions" hidden><button id="btnApplySettings" class="button-primary apply-button" type="button">应用设置</button></div>
+      </div>
+    </aside>
+  </div>
+  <div id="sessionSheet" class="action-sheet" role="dialog" aria-modal="true" aria-labelledby="sessionSheetTitle" hidden>
+    <div class="action-sheet-panel">
+      <strong id="sessionSheetTitle"></strong>
+      <div id="sessionSheetActions" class="action-sheet-list"></div>
+      <div id="sessionSheetTags" class="session-tags-editor" hidden>
+        <div id="sessionTagChips" class="memory-topics"></div>
+        <div class="session-tag-input"><input id="sessionTagInput" type="text" maxlength="16" placeholder="新标签，例如：工作" aria-label="新标签" autocomplete="off"><button id="btnAddSessionTag" class="button-secondary" type="button">添加</button></div>
+      </div>
+      <p id="sessionSheetStatus" class="page-status" role="status"></p>
+    </div>
+  </div>
+  <script src="/static/storage-carry.js"></script>
+  <script src="/static/compat.js"></script>
+  <script src="/static/mobile-vendor.js"></script>
+  <script src="/static/i18n-zh-hant.js"></script>
+<script src="/static/i18n-extra.js"></script>
+<script src="/static/i18n.js"></script>
+  <script src="/static/motion.js"></script>
+  <script src="/static/app.js"></script>
+  <script src="/static/management.js"></script>
+  <script src="/static/liquid-glass.js"></script>
+</body>
+</html>

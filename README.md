@@ -1,0 +1,121 @@
+[简体中文](#agent-workspace-ios-版) | [English](#agent-workspace-for-ios)
+
+# Agent Workspace iOS 版
+
+> 安卓版：[agent-workspace-android](https://github.com/WhitePepperLambSoup/agent-workspace-android)　电脑版：[agent-workspace-desktop](https://github.com/WhitePepperLambSoup/agent-workspace-desktop)（Windows）
+
+在 iPhone 和 iPad 上运行的 AI Agent，是安卓版的 iOS 移植。界面和 Agent 引擎与安卓版是同一套代码：应用内嵌 Python 3.12 运行引擎，界面由引擎在本机提供，Swift 部分负责系统能力（钥匙串、分享、剪贴板、通知等）。
+
+**目前处于早期开发阶段**，功能在逐批移植，还没有正式版本。
+
+## 安装
+
+每次推送都会由 GitHub Actions 在云端 Mac 上构建，并在 iOS 模拟器里启动检查。构建产物是未签名的 IPA：
+
+1. 打开 [Actions](https://github.com/WhitePepperLambSoup/agent-workspace-ios/actions) 里最近一次成功的 `iOS` 工作流运行，下载 `AgentWorkspace-unsigned-ipa`，解压得到 `AgentWorkspace-unsigned.ipa`。
+2. 用 [Sideloadly](https://sideloadly.io/) 或 [AltStore](https://altstore.io/) 以你自己的 Apple ID 签名并安装。
+3. 在 iPhone 的「设置 → 通用 → VPN 与设备管理」里信任你的开发者证书；iOS 16 及以上还要在「设置 → 隐私与安全性」里打开「开发者模式」。
+
+免费 Apple ID 签名的应用 7 天后需要重新签名（Sideloadly / AltStore 可以自动续签），同一账号最多同时装 3 个这样的应用。
+
+- 需要 iOS 17.0 及以上。
+- 首次使用需要填写模型服务（DeepSeek、OpenAI 兼容接口、Anthropic、Gemini、局域网里的 Ollama 等）和 API 密钥；密钥保存在系统钥匙串里，只留在这台设备上。
+
+## 移植进度
+
+| 部分 | 状态 |
+| --- | --- |
+| 内嵌 Python 引擎、本机界面、云端模型对话 | 已完成，待真机验证 |
+| 模型设置、服务商配置切换、密钥保存 | 已完成，待真机验证 |
+| 工作区文件（预览、分享、另存）、导入照片和文件 | 进行中 |
+| 通知、日历、闹钟、朗读、语音输入 | 计划中 |
+| 快捷指令、小组件、后台继续任务 | 计划中 |
+| 连接电脑版、PDF 与文字识别、应用内浏览器 | 计划中 |
+| 本地模型 | 计划中 |
+
+### iOS 上做不到的部分
+
+iOS 不允许应用做下面这些事，所以 iOS 版不会有：
+
+- 用无障碍服务操作其他应用、悬浮球、后台屏幕；
+- 读取其他应用的通知、应用体检；
+- Linux 工具链和终端（iOS 应用不能启动其他进程）。
+
+## 自己构建
+
+需要 macOS、Xcode 26、Python 3.12 和 [XcodeGen](https://github.com/yonaskolb/XcodeGen)：
+
+```sh
+cd "for iOS"
+scripts/prepare_python.sh          # 下载 Python 运行时（BeeWare Python-Apple-support）和依赖
+python3.12 scripts/assemble_resources.py
+xcodegen generate --spec project.yml
+open AgentWorkspace.xcodeproj
+```
+
+完整步骤见 [.github/workflows/ios.yml](.github/workflows/ios.yml)。
+
+## 许可
+
+[Apache-2.0](LICENSE)
+
+---
+
+# Agent Workspace for iOS
+
+> Android: [agent-workspace-android](https://github.com/WhitePepperLambSoup/agent-workspace-android) · Desktop: [agent-workspace-desktop](https://github.com/WhitePepperLambSoup/agent-workspace-desktop) (Windows)
+
+An AI agent for iPhone and iPad, ported from the Android app. The interface and the agent engine are the same code as on Android: the app embeds Python 3.12 to run the engine, the engine serves the interface on the device, and the Swift layer provides the system features (Keychain, sharing, clipboard, notifications and so on).
+
+**This is an early work in progress.** Features are being ported in batches and there is no release yet.
+
+## Install
+
+GitHub Actions builds every push on a cloud Mac and starts the app in the iOS Simulator as a check. The build output is an unsigned IPA:
+
+1. Open the latest successful `iOS` workflow run under [Actions](https://github.com/WhitePepperLambSoup/agent-workspace-ios/actions), download `AgentWorkspace-unsigned-ipa` and unzip it.
+2. Sign and install `AgentWorkspace-unsigned.ipa` with your own Apple ID using [Sideloadly](https://sideloadly.io/) or [AltStore](https://altstore.io/).
+3. Trust your developer certificate under Settings → General → VPN & Device Management; on iOS 16 and later, also turn on Developer Mode under Settings → Privacy & Security.
+
+Apps signed with a free Apple ID must be signed again after 7 days (Sideloadly and AltStore can do it automatically), and one account can have at most 3 such apps installed.
+
+- Requires iOS 17.0 or later.
+- On first use, enter a model provider (DeepSeek, OpenAI-compatible endpoints, Anthropic, Gemini, Ollama on your network and others) and its API key. Keys are kept in the system Keychain and stay on the device.
+
+## Porting status
+
+| Part | Status |
+| --- | --- |
+| Embedded Python engine, on-device interface, chat with cloud models | Done, not yet checked on a device |
+| Model settings, provider profiles, key storage | Done, not yet checked on a device |
+| Workspace files (preview, share, save), importing photos and files | In progress |
+| Notifications, calendar, alarms, read aloud, voice input | Planned |
+| Shortcuts, widgets, continuing tasks in the background | Planned |
+| Desktop link, PDF and text recognition, in-app browser | Planned |
+| On-device models | Planned |
+
+### What iOS does not allow
+
+iOS does not let apps do the following, so the iOS version will not have them:
+
+- operating other apps through accessibility, the floating ball, the background screen;
+- reading other apps' notifications, the app check;
+- the Linux toolchain and terminal (iOS apps cannot start other processes).
+
+## Build it yourself
+
+You need macOS, Xcode 26, Python 3.12 and [XcodeGen](https://github.com/yonaskolb/XcodeGen):
+
+```sh
+cd "for iOS"
+scripts/prepare_python.sh          # downloads the Python runtime (BeeWare Python-Apple-support) and dependencies
+python3.12 scripts/assemble_resources.py
+xcodegen generate --spec project.yml
+open AgentWorkspace.xcodeproj
+```
+
+See [.github/workflows/ios.yml](.github/workflows/ios.yml) for the full steps.
+
+## License
+
+[Apache-2.0](LICENSE)

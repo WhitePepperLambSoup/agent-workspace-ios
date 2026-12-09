@@ -1,0 +1,167 @@
+{
+  "schema_version": 2,
+  "architectures": {
+    "aarch64": {
+      "revision": "alpine-3.22.6-toolchain-20261101-2",
+      "architecture": "aarch64",
+      "minimum_free_bytes": 883151647,
+      "artifacts": [
+        {
+          "id": "rootfs",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/aarch64/alpine-minirootfs-3.22.6-aarch64.tar.gz",
+          "size": 3969729,
+          "sha256": "821565fa8f3953eefd12497b166b4b50add2f7c57fb312e75862f5867e06fefe",
+          "kind": "rootfs",
+          "license": "Alpine distribution: per-component licenses in this catalog",
+          "source": "https://alpinelinux.org/releases/"
+        },
+        {
+          "id": "pyright",
+          "url": "https://registry.npmjs.org/pyright/-/pyright-1.1.414.tgz",
+          "size": 4226827,
+          "sha256": "bf5f473f6167c0d14175492c3263d783b4489a6956e1c06c18e15228e3a3fa42",
+          "kind": "npm",
+          "prefix": "opt/pyright",
+          "strip_prefix": "package",
+          "license": "MIT",
+          "source": "https://github.com/microsoft/pyright/tree/1.1.414",
+          "integrity": "sha512-FPZZb51jepDX4eP7TEYDeNFtmE3WgwkkEcJpvH3/QmUSsj0EAy3LXu+xB4T/FWDejtsXlCfFr/rbWFjwuwuXww=="
+        }
+      ],
+      "alpine": {
+        "branch": "v3.22",
+        "repositories": [
+          "main",
+          "community"
+        ],
+        "mirrors": [
+          "https://dl-cdn.alpinelinux.org/alpine",
+          "https://mirrors.tuna.tsinghua.edu.cn/alpine",
+          "https://mirrors.aliyun.com/alpine"
+        ],
+        "packages": [
+          "musl",
+          "busybox",
+          "busybox-binsh",
+          "zlib",
+          "libcrypto3",
+          "libssl3",
+          "ca-certificates-bundle",
+          "git",
+          "python3",
+          "py3-pip",
+          "py3-cryptography",
+          "py3-httpx",
+          "py3-jsonschema",
+          "py3-pypdf",
+          "py3-tomli-w",
+          "py3-websockets",
+          "py3-matplotlib",
+          "font-droid-nonlatin",
+          "nodejs",
+          "npm",
+          "icu-data-full",
+          "tmux",
+          "openssh-client-default",
+          "openssh-sftp-server"
+        ],
+        "estimated_bytes": 92754081,
+        "license": "Each package's license comes from Alpine's signed index and is kept in the installed manifest",
+        "source": "https://gitlab.alpinelinux.org/alpine/aports/-/tree/3.22-stable"
+      },
+      "executables": {
+        "shell": "bin/sh",
+        "git": "usr/bin/git",
+        "python": "usr/bin/python3",
+        "node": "usr/bin/node",
+        "pyright": "opt/pyright/index.js",
+        "tmux": "usr/bin/tmux",
+        "ssh": "usr/bin/ssh",
+        "scp": "usr/bin/scp",
+        "sftp": "usr/bin/sftp",
+        "ssh-keygen": "usr/bin/ssh-keygen"
+      }
+    },
+    "x86_64": {
+      "revision": "alpine-3.22.6-toolchain-20261101-2",
+      "architecture": "x86_64",
+      "minimum_free_bytes": 950662749,
+      "artifacts": [
+        {
+          "id": "rootfs",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-minirootfs-3.22.6-x86_64.tar.gz",
+          "size": 3646244,
+          "sha256": "27694aaa55fd7a9e3ef596e0ad4eb66802308bb20172b17030cd5f4d8ae9bac2",
+          "kind": "rootfs",
+          "license": "Alpine distribution: per-component licenses in this catalog",
+          "source": "https://alpinelinux.org/releases/"
+        },
+        {
+          "id": "pyright",
+          "url": "https://registry.npmjs.org/pyright/-/pyright-1.1.414.tgz",
+          "size": 4226827,
+          "sha256": "bf5f473f6167c0d14175492c3263d783b4489a6956e1c06c18e15228e3a3fa42",
+          "kind": "npm",
+          "prefix": "opt/pyright",
+          "strip_prefix": "package",
+          "license": "MIT",
+          "source": "https://github.com/microsoft/pyright/tree/1.1.414",
+          "integrity": "sha512-FPZZb51jepDX4eP7TEYDeNFtmE3WgwkkEcJpvH3/QmUSsj0EAy3LXu+xB4T/FWDejtsXlCfFr/rbWFjwuwuXww=="
+        }
+      ],
+      "alpine": {
+        "branch": "v3.22",
+        "repositories": [
+          "main",
+          "community"
+        ],
+        "mirrors": [
+          "https://dl-cdn.alpinelinux.org/alpine",
+          "https://mirrors.tuna.tsinghua.edu.cn/alpine",
+          "https://mirrors.aliyun.com/alpine"
+        ],
+        "packages": [
+          "musl",
+          "busybox",
+          "busybox-binsh",
+          "zlib",
+          "libcrypto3",
+          "libssl3",
+          "ca-certificates-bundle",
+          "git",
+          "python3",
+          "py3-pip",
+          "py3-cryptography",
+          "py3-httpx",
+          "py3-jsonschema",
+          "py3-pypdf",
+          "py3-tomli-w",
+          "py3-websockets",
+          "py3-matplotlib",
+          "font-droid-nonlatin",
+          "nodejs",
+          "npm",
+          "icu-data-full",
+          "tmux",
+          "openssh-client-default",
+          "openssh-sftp-server"
+        ],
+        "estimated_bytes": 101720482,
+        "license": "Each package's license comes from Alpine's signed index and is kept in the installed manifest",
+        "source": "https://gitlab.alpinelinux.org/alpine/aports/-/tree/3.22-stable"
+      },
+      "executables": {
+        "shell": "bin/sh",
+        "git": "usr/bin/git",
+        "python": "usr/bin/python3",
+        "node": "usr/bin/node",
+        "pyright": "opt/pyright/index.js",
+        "tmux": "usr/bin/tmux",
+        "ssh": "usr/bin/ssh",
+        "scp": "usr/bin/scp",
+        "sftp": "usr/bin/sftp",
+        "ssh-keygen": "usr/bin/ssh-keygen"
+      }
+    }
+  }
+}

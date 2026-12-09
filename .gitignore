@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# iOS build output: the Python runtime download, assembled resources, the generated project
+for iOS/build/
+for iOS/Support/
+for iOS/*.xcodeproj/
+for iOS/*.xcworkspace/
+xcuserdata/
+DerivedData/
+*.ipa
+
+# Local state and secrets
+*.db
+*.db-shm
+*.db-wal
+*.log
+.env
+.env.*
+keys.json
+
+# IDE and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
