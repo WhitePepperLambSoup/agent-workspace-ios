@@ -1,0 +1,111 @@
+/* The page's glass style on iOS (GlassStyle.swift adds this sheet after the page's own and sets the
+   classes on <html>):
+     ios-glass                 always on iOS
+     ios-27                    iOS 27 or later
+     ios-reduce-transparency   Settings > Accessibility > Display & Text Size > Reduce Transparency
+
+   iOS 26 and 27 draw their controls in Liquid Glass. WebKit cannot bend the backdrop the way
+   liquid-glass.js does on Android (SVG filters inside backdrop-filter are Chromium only), so here
+   the glass is a clear, saturated frost with a light rim along the top edge and a soft shade at
+   the bottom, close to the system's regular glass. Controls over the conversation are clearer;
+   panels that hold long text keep a heavier frost.
+
+   Blur values are written out: WebKit ignores var() inside -webkit-backdrop-filter (18.2 and
+   later), and iOS 17 knows only the prefixed property. Each rule names an id inside :is() so it
+   outweighs the page's own glass rules, which do the same. */
+
+:root.ios-glass[data-style="glass"] {
+  --ios-glass-control: rgba(250, 252, 252, .46);
+  --ios-glass-top: rgba(255, 255, 255, .62);
+  --ios-glass-bottom: rgba(255, 255, 255, .16);
+  --ios-glass-ring: transparent;
+  --ios-glass-press: rgba(255, 255, 255, .66);
+}
+:root.ios-glass[data-style="glass"][data-theme="dark"] {
+  --ios-glass-control: rgba(30, 36, 36, .42);
+  --ios-glass-top: rgba(255, 255, 255, .2);
+  --ios-glass-bottom: rgba(255, 255, 255, .05);
+  --ios-glass-press: rgba(255, 255, 255, .16);
+}
+@media (prefers-color-scheme: dark) {
+  :root.ios-glass[data-style="glass"][data-theme="system"] {
+    --ios-glass-control: rgba(30, 36, 36, .42);
+    --ios-glass-top: rgba(255, 255, 255, .2);
+    --ios-glass-bottom: rgba(255, 255, 255, .05);
+    --ios-glass-press: rgba(255, 255, 255, .16);
+  }
+}
+
+/* iOS 27 sets glass apart with a darker edge and brighter highlights. */
+:root.ios-glass.ios-27[data-style="glass"] { --ios-glass-ring: rgba(15, 23, 42, .14); --ios-glass-top: rgba(255, 255, 255, .78); }
+:root.ios-glass.ios-27[data-style="glass"][data-theme="dark"] { --ios-glass-ring: rgba(0, 0, 0, .5); --ios-glass-top: rgba(255, 255, 255, .28); }
+@media (prefers-color-scheme: dark) {
+  :root.ios-glass.ios-27[data-style="glass"][data-theme="system"] { --ios-glass-ring: rgba(0, 0, 0, .5); --ios-glass-top: rgba(255, 255, 255, .28); }
+}
+
+/* Controls floating over the conversation. */
+:root.ios-glass[data-style="glass"] :is(#mobileHeader, #btnJumpLatest, #taskStatusBar, .chip) {
+  background-color: var(--ios-glass-control);
+  -webkit-backdrop-filter: blur(14px) saturate(185%) brightness(1.05);
+  backdrop-filter: blur(14px) saturate(185%) brightness(1.05);
+}
+:root.ios-glass[data-style="glass"] :is(#inputFooter .composer) {
+  -webkit-backdrop-filter: blur(18px) saturate(180%) brightness(1.04);
+  backdrop-filter: blur(18px) saturate(180%) brightness(1.04);
+}
+/* Panels holding long text. */
+:root.ios-glass[data-style="glass"] :is(#sessionDrawerPanel, #settingsSheet, #modelSheetPanel, #approvalShelf) {
+  -webkit-backdrop-filter: blur(30px) saturate(170%);
+  backdrop-filter: blur(30px) saturate(170%);
+}
+/* The edge: light along the top, a faint second line at the bottom, the iOS 27 ring, the shadow. */
+:root.ios-glass[data-style="glass"] :is(#mobileHeader, #inputFooter .composer, #btnJumpLatest, #taskStatusBar, .chip,
+  #sessionDrawerPanel, #settingsSheet, #modelSheetPanel, #approvalShelf) {
+  box-shadow: 0 0 0 .5px var(--ios-glass-ring), inset 0 1px 0 var(--ios-glass-top), inset 0 -1px 0 var(--ios-glass-bottom),
+    inset 0 -12px 18px -16px rgba(0, 0, 0, .12), var(--glass-shadow);
+}
+:root.ios-glass[data-style="glass"] :is(#inputFooter .composer:focus-within) {
+  box-shadow: var(--focus-ring), inset 0 1px 0 var(--ios-glass-top), var(--glass-shadow);
+}
+
+/* Touch: glass controls swell a little and brighten while held, then settle back. */
+:root.ios-glass[data-style="glass"] :is(#btnJumpLatest, .chip) {
+  transition: transform .42s cubic-bezier(.34, 1.56, .64, 1), background-color .2s ease;
+}
+:root.ios-glass[data-style="glass"] :is(#btnJumpLatest, .chip):active:not(:disabled) {
+  transform: scale(1.04);
+  background-color: var(--ios-glass-press);
+  transition-duration: .16s, .1s;
+}
+:root.ios-glass[data-style="glass"][data-motion="off"] :is(#btnJumpLatest, .chip),
+:root.ios-glass[data-style="glass"][data-motion="reduced"] :is(#btnJumpLatest, .chip) { transition: background-color .2s ease; }
+:root.ios-glass[data-style="glass"][data-motion="off"] :is(#btnJumpLatest, .chip):active:not(:disabled),
+:root.ios-glass[data-style="glass"][data-motion="reduced"] :is(#btnJumpLatest, .chip):active:not(:disabled) { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  :root.ios-glass[data-style="glass"][data-motion="auto"] :is(#btnJumpLatest, .chip) { transition: background-color .2s ease; }
+  :root.ios-glass[data-style="glass"][data-motion="auto"] :is(#btnJumpLatest, .chip):active:not(:disabled) { transform: none; }
+}
+
+/* Increase Contrast: the glass turns nearly solid with a clear outline, as the system's does. */
+@media (prefers-contrast: more) {
+  :root.ios-glass[data-style="glass"] :is(#mobileHeader, #inputFooter .composer, #btnJumpLatest, #taskStatusBar, .chip,
+    #sessionDrawerPanel, #settingsSheet, #modelSheetPanel, #approvalShelf) {
+    background-color: var(--system-bar);
+    background-image: none;
+    box-shadow: 0 0 0 1px var(--border-strong, rgba(0, 0, 0, .4)), var(--glass-shadow);
+  }
+}
+
+/* Reduce Transparency: solid surfaces and no live blur. Last, so it outweighs everything above. */
+:root.ios-reduce-transparency[data-style="glass"] :is(#mobileHeader, #inputFooter .composer, #sessionDrawerPanel, #settingsSheet,
+  #modelSheetPanel, #approvalShelf, #btnJumpLatest, .chip, #taskStatusBar) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: var(--system-bar);
+  background-image: none;
+}
+:root.ios-reduce-transparency[data-style="glass"]:not([data-backdrop="plain"]) :is(#timelineList .message-card.assistant) {
+  background: var(--content-veil);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

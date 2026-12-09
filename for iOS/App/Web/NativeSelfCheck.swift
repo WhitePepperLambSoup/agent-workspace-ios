@@ -266,6 +266,31 @@ enum NativeSelfCheck {
             guard status == 200, answer["started"] is [Any] else { throw Failure("HTTP \(status): \(JSON.string(answer))") }
             return ["started": (answer["started"] as? [Any])?.count ?? -1, "online": TriggerEvents.shared.isOnline]
         }
+        record("local models") {
+            // The engine library loads and takes the private model folder; no model is installed here.
+            let status = JSON.object(LocalModels.status()) ?? [:]
+            guard (status["available"] as? NSNumber)?.boolValue == true else {
+                throw Failure("engine not available: \(JSON.string(status))")
+            }
+            guard (status["engine_revision"] as? String) == LocalModels.engineRevision else {
+                throw Failure("engine revision \(status["engine_revision"] ?? "none")")
+            }
+            let plan = JSON.object(LocalModels.contextPlan("qwen3.5-0.8b-q4-k-m")) ?? [:]
+            let planCode = ((plan["error"] as? [String: Any])?["code"] as? String) ?? ""
+            guard planCode == "model_not_installed" else { throw Failure("context plan without a model: \(JSON.string(plan))") }
+            // Vectors: one unit vector against itself and its opposite.
+            let query = Data([127, 0, 0, 0]).base64EncodedString()
+            let matrix = Data([127, 0, 0, 0, 129, 0, 0, 0]).base64EncodedString()
+            let scores = try LocalModels.similaritiesBase64(query, matrix, 4)
+            guard scores.count == 2, abs(scores[0] - 1) < 0.001, abs(scores[1] + 1) < 0.001 else {
+                throw Failure("similarities \(scores)")
+            }
+            var embedRefused = false
+            do { _ = try LocalModels.embedBase64("embeddinggemma-300m-q8-0", "[\"a\"]", 256) } catch { embedRefused = true }
+            guard embedRefused else { throw Failure("embedding without an installed model") }
+            return ["model_root": status["model_root"] ?? NSNull(), "gpu_build": status["gpu_build"] ?? NSNull(),
+                    "accelerator": LocalModels.acceleratorStatus()]
+        }
         save(results, done: true)
     }
 

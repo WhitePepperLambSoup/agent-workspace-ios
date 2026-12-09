@@ -54,6 +54,7 @@ enum ProviderChange {
     static func applyWithRestart(requireLocalEngine: Bool = false, save: () throws -> Void) throws {
         guard EngineController.shared.token != nil else {
             try save()
+            LocalModels.providerChanged()
             DispatchQueue.main.async { EngineController.shared.restart(reason: "provider settings changed") }
             return
         }
@@ -71,6 +72,8 @@ enum ProviderChange {
             _ = try? HTTP.engine("POST", "/mobile/provider-change/abort", body: ["lease_id": lease])
             throw error
         }
+        // Nothing runs under the reservation, so the on-device model can be freed now.
+        LocalModels.providerChanged()
         _ = try? HTTP.engine("POST", "/mobile/provider-change/commit", body: ["lease_id": lease])
         DispatchQueue.main.async {
             EngineController.shared.restart(reason: "provider settings changed (model, key or local engine)")

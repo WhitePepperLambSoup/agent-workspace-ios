@@ -22,6 +22,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         TriggerEvents.register(registry)
         WidgetData.register(registry)
         IosAlarms.register(registry)
+        LocalModels.register(registry)
         ShortcutRunner.register(registry)
         NotificationReply.registerCategory()
         registry.install()

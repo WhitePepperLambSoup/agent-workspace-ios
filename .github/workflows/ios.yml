@@ -39,6 +39,9 @@ jobs:
       - name: Prepare Python runtime and packages
         run: bash scripts/prepare_python.sh
 
+      - name: Prepare the on-device model engine
+        run: bash scripts/prepare_llama.sh
+
       - name: Assemble engine and web UI
         run: python3 scripts/assemble_resources.py
 

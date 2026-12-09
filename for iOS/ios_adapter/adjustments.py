@@ -9,9 +9,11 @@ imported, and each adjustment is applied right after its module's own code has r
 
 from __future__ import annotations
 
+import base64
 import dataclasses
 import importlib.abc
 import importlib.machinery
+import json
 import sys
 from types import ModuleType
 from typing import Any, Callable
@@ -245,14 +247,40 @@ def _adjust_personal_tools(module: ModuleType) -> None:
     )
 
 
-ADJUSTMENTS: dict[str, Callable[[ModuleType], None]] = {
-    "android_adapter.personal_tools": _adjust_personal_tools,
+def _adjust_semantic(module: ModuleType) -> None:
+    """Knowledge-base vectors cross the iOS bridge as base64: its arguments and answers are JSON,
+    which has no bytes (App/Native/LocalModels.swift: embedBase64, similaritiesBase64)."""
+    engine_class = getattr(module, "_Engine", None)
+    if engine_class is None:
+        _missed.append("semantic engine")
+        return
+
+    def embed(self: Any, texts: list[str]) -> list[bytes]:
+        size = module.DIMENSIONS
+        raw = self.bridge().embedBase64(module.MODEL_ID, json.dumps(texts, ensure_ascii=False), size)
+        data = base64.b64decode(str(raw))
+        return [data[index:index + size] for index in range(0, len(data), size)]
+
+    def similarities(self: Any, query: bytes, matrix: bytes) -> list[float]:
+        scores = self.bridge().similaritiesBase64(
+            base64.b64encode(bytes(query)).decode("ascii"),
+            base64.b64encode(bytes(matrix)).decode("ascii"),
+            module.DIMENSIONS,
+        )
+        return [float(score) for score in scores]
+
+    engine_class.embed = embed
+    engine_class.similarities = similarities
+
+
+ADJUSTMENTS: dict[str, Callable[[ModuleType], None]] = {    "android_adapter.personal_tools": _adjust_personal_tools,
     "mobile_runtime_controller": _adjust_runtime_controller,
     "mobile_environment": _adjust_environment,
     "android_adapter.android_system": _adjust_android_system,
     "android_adapter.clock_calendar": _adjust_clock_calendar,
     "android_adapter.speech": _adjust_speech,
     "android_adapter.speech_tools": _adjust_speech_tools,
+    "mobile_semantic": _adjust_semantic,
 }
 
 

@@ -17,6 +17,31 @@ extension WebBridge {
         registerSupportMethods()
         registerDeviceLinkMethods()
         registerShareInboxMethods()
+        registerLocalModelMethods()
+    }
+
+    // MARK: On-device model (Android: LocalModelControlProvider, selectLocalModel)
+
+    private func registerLocalModelMethods() {
+        register("getLocalModelDeviceStatus") { args in LocalModelControl.call("status", args.optionalString(0) ?? "{}") }
+        register("startLocalModelBenchmark") { args in LocalModelControl.call("start", args.optionalString(0) ?? "{}") }
+        register("cancelLocalModelBenchmark") { _ in LocalModelControl.call("cancel") }
+        // "auto", "gpu" or "cpu" for the on-device model; applies to its next generation.
+        register("setLocalModelAccelerator") { args in
+            LocalModelControl.call("set_accelerator", JSON.string(["mode": args.optionalString(0) ?? ""]))
+        }
+        register("retryLocalModelGpu") { _ in LocalModelControl.call("retry_gpu") }
+        register("getGpuReport") { _ in LocalModelControl.call("gpu_report") }
+        register("selectLocalModel") { args in
+            let modelId = args.optionalString(0) ?? ""
+            guard LocalModelCatalog.ids.contains(modelId) else {
+                return JSON.failure(UiText.of("未知本机模型", "Unknown on-device model"))
+            }
+            return Self.changeProvider(requireLocalEngine: true) { try ProviderSettings.selectLocalModel(modelId) }
+        }
+        register("restorePreviousProvider") { _ in
+            Self.changeProvider { try ProviderSettings.restorePreviousProvider() }
+        }
     }
 
     // MARK: Device connections (pairing code, files for a computer, computers nearby)
@@ -334,9 +359,9 @@ extension WebBridge {
         }
     }
 
-    private static func changeProvider(_ save: () throws -> Void) -> String {
+    private static func changeProvider(requireLocalEngine: Bool = false, _ save: () throws -> Void) -> String {
         do {
-            try ProviderChange.applyWithRestart(save: save)
+            try ProviderChange.applyWithRestart(requireLocalEngine: requireLocalEngine, save: save)
             return JSON.ok(["restarting": true])
         } catch {
             return JSON.failure(error.localizedDescription)

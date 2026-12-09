@@ -56,6 +56,11 @@ final class MainViewController: UIViewController {
                 self?.openComputer(host, section: info["section"] as? String ?? "", attempt: 0)
             }
         }
+        // Reduce Transparency switched while the app runs: the glass turns solid (or back) at once.
+        NotificationCenter.default.addObserver(forName: UIAccessibility.reduceTransparencyStatusDidChangeNotification,
+                                               object: nil, queue: .main) { [weak self] _ in
+            self?.evaluate(GlassStyle.accessibilityScript())
+        }
 
         let engine = EngineController.shared
         engine.onStateChange = { [weak self] state in self?.engineStateChanged(state) }
@@ -122,6 +127,7 @@ final class MainViewController: UIViewController {
         let configuration = WKWebViewConfiguration()
         let content = WKUserContentController()
         content.addUserScript(bridge.userScript())
+        content.addUserScript(GlassStyle.userScript())
         content.add(PageLogHandler(), name: "pageLog")
         configuration.userContentController = content
         configuration.allowsInlineMediaPlayback = true

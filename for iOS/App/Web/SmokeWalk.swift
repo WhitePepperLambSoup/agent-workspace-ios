@@ -28,7 +28,33 @@ enum SmokeWalk {
     static func runIfRequested(_ main: MainViewController) {
         guard ProcessInfo.processInfo.arguments.contains("--smoke-walk") else { return }
         // The start check's own screenshot of the first screen comes first.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { step(0, main) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+            recordGlass(main)
+            step(0, main)
+        }
+    }
+
+    /// What the glass layer did to the page (Resources/ios-glass.css), in diagnostics/glass.json.
+    private static func recordGlass(_ main: MainViewController) {
+        let script = """
+        (function () {
+          var root = document.documentElement;
+          function look(selector) {
+            var element = document.querySelector(selector);
+            if (!element) return null;
+            var style = getComputedStyle(element);
+            return { backdrop: style.webkitBackdropFilter || style.backdropFilter || "", fill: style.backgroundColor,
+                     shadow: style.boxShadow };
+          }
+          return JSON.stringify({ classes: root.className, style: root.dataset.style || "",
+            sheet: !!document.getElementById("ios-glass-style"), header: look("#mobileHeader"),
+            composer: look("#inputFooter .composer") });
+        })()
+        """
+        main.evaluate(script) { value in
+            let text = value as? String ?? "{\"error\": \"no answer\"}"
+            try? Data(text.utf8).write(to: AppPaths.diagnosticsDir.appendingPathComponent("glass.json"), options: .atomic)
+        }
     }
 
     private static func mark(_ text: String) {

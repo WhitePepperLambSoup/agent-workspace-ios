@@ -40,6 +40,16 @@ final class LoadingView: UIView {
         copyButton.addTarget(self, action: #selector(copyDetails), for: .touchUpInside)
         copyButton.isHidden = true
 
+        // iOS 26 and later: the system's glass buttons.
+        if #available(iOS 26.0, *) {
+            var retryStyle = UIButton.Configuration.prominentGlass()
+            retryStyle.title = UiText.of("重试", "Try again")
+            retryButton.configuration = retryStyle
+            var copyStyle = UIButton.Configuration.glass()
+            copyStyle.title = UiText.of("复制错误信息", "Copy the error")
+            copyButton.configuration = copyStyle
+        }
+
         let buttons = UIStackView(arrangedSubviews: [copyButton, retryButton])
         buttons.axis = .horizontal
         buttons.spacing = 24
@@ -94,6 +104,10 @@ final class LoadingView: UIView {
 enum ToastView {
     static func show(_ text: String, in view: UIView) {
         guard !text.isEmpty else { return }
+        if #available(iOS 26.0, *) {
+            showGlass(text, in: view)
+            return
+        }
         let label = PaddedLabel()
         label.text = text
         label.numberOfLines = 3
@@ -113,6 +127,48 @@ enum ToastView {
         ])
         UIView.animate(withDuration: 0.2) { label.alpha = 1 }
         UIView.animate(withDuration: 0.3, delay: 2.2, options: []) { label.alpha = 0 } completion: { _ in label.removeFromSuperview() }
+    }
+
+    /// iOS 26 and later: a glass capsule that forms and dissolves as system glass does.
+    @available(iOS 26.0, *)
+    private static func showGlass(_ text: String, in view: UIView) {
+        let glass = UIVisualEffectView(effect: nil)
+        glass.layer.cornerRadius = 20
+        glass.layer.cornerCurve = .continuous
+        glass.clipsToBounds = true
+        glass.translatesAutoresizingMaskIntoConstraints = false
+        let label = PaddedLabel()
+        label.text = text
+        label.numberOfLines = 3
+        label.textAlignment = .center
+        label.font = .preferredFont(forTextStyle: .subheadline)
+        label.textColor = .label
+        label.alpha = 0
+        label.translatesAutoresizingMaskIntoConstraints = false
+        glass.contentView.addSubview(label)
+        view.addSubview(glass)
+        NSLayoutConstraint.activate([
+            label.topAnchor.constraint(equalTo: glass.contentView.topAnchor),
+            label.bottomAnchor.constraint(equalTo: glass.contentView.bottomAnchor),
+            label.leadingAnchor.constraint(equalTo: glass.contentView.leadingAnchor),
+            label.trailingAnchor.constraint(equalTo: glass.contentView.trailingAnchor),
+            glass.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            glass.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -72),
+            glass.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, multiplier: 0.86),
+        ])
+        // Reduce Transparency: the system shows glass as a solid surface by itself.
+        let effect = UIGlassEffect(style: .regular)
+        UIView.animate(withDuration: 0.25) {
+            glass.effect = effect
+            label.alpha = 1
+        }
+        // A visual effect change animates only when it starts now, so the dissolve waits outside UIKit.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
+            UIView.animate(withDuration: 0.3) {
+                glass.effect = nil
+                label.alpha = 0
+            } completion: { _ in glass.removeFromSuperview() }
+        }
     }
 }
 

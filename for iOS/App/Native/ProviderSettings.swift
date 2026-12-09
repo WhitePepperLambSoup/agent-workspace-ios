@@ -74,7 +74,8 @@ struct ProviderSettings {
         }
     }
 
-    /// The Android list without the on-device model, which the iOS app does not run yet.
+    /// The Android list without its on-device entry: on-device models are chosen from the local
+    /// model menu (selectLocalModel), not with an API key.
     static let presets: [ProviderPreset] = [
         ProviderPreset(name: "OpenAI", protocolName: "openai-compatible", baseUrl: "https://api.openai.com/v1", models: openAiModels),
         ProviderPreset(name: "DeepSeek", protocolName: "openai-compatible", baseUrl: "https://api.deepseek.com", models: deepSeekModels),
@@ -231,10 +232,15 @@ struct ProviderSettings {
         guard protocols.contains(protocolName) else { throw UserFacingError("Invalid provider protocol") }
         let model = model.trimmingCharacters(in: .whitespaces)
         guard !model.isEmpty, model.count <= 256 else { throw UserFacingError("Invalid model name") }
-        if isEmbedded(baseUrl) {
-            throw UserFacingError(UiText.of("iOS 版暂不支持本机模型", "On-device models are not available on iOS yet"))
-        }
         var stored = readStored()
+        if isEmbedded(baseUrl) {
+            let contextTokens = localContextTokens ?? stored["local_context_tokens"].flatMap(Int.init).flatMap {
+                $0 == 0 || (512...262144).contains($0) ? $0 : nil
+            } ?? 0
+            try LocalModelCatalog.validateContext(model, contextTokens)
+            guard protocolName == "openai-compatible" else { throw UserFacingError("Select a supported downloaded local model") }
+            try LocalModelCatalog.verifyWeights(model)
+        }
         guard let url = URL(string: baseUrl), let scheme = url.scheme, ["http", "https"].contains(scheme),
               let host = url.host, !host.isEmpty
         else { throw UserFacingError("Use an absolute HTTP(S) endpoint") }
@@ -254,6 +260,17 @@ struct ProviderSettings {
             throw UserFacingError("Invalid local context size")
         }
         if let mode = localMemoryMode, !localMemoryModes.contains(mode) { throw UserFacingError("Invalid local memory mode") }
+        if isEmbedded(baseUrl) {
+            // Remembered for restorePreviousProvider.
+            let previous = load()
+            if !isEmbedded(previous.baseUrl) {
+                stored["previous_remote"] = JSON.string([
+                    "protocol": previous.protocolName, "base_url": previous.baseUrl, "model": previous.model,
+                    "reasoning_effort": previous.reasoningEffort, "autonomy": previous.autonomy,
+                    "allow_lan_http": previous.allowLanHttp,
+                ])
+            }
+        }
         let supported = reasoningEfforts(protocolName, baseUrl, model)
         let effort = reasoningEffort ?? stored["reasoning_effort"].flatMap { supported.contains($0) ? $0 : nil } ?? "auto"
         guard supported.contains(effort) else { throw UserFacingError("Unsupported reasoning effort for this model") }
@@ -278,6 +295,33 @@ struct ProviderSettings {
         if let summary = contextSummaryEnabled { stored["context_summary_enabled"] = String(summary) }
         if let lan = allowLanHttp { stored["allow_lan_http"] = String(lan) }
         try writeStored(stored)
+    }
+
+    /// Switches to a downloaded on-device model (Android: MobileProviderSettings.selectLocalModel);
+    /// save checks its install record and the whole file first.
+    static func selectLocalModel(_ modelId: String) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        let current = load()
+        try save(protocolName: "openai-compatible", baseUrl: embeddedQwenBaseUrl, model: modelId, newApiKey: nil,
+                 deleteApiKey: false, reasoningEffort: "auto", autonomy: current.autonomy)
+    }
+
+    /// Back to the provider used before the on-device model (Android: restorePreviousProvider).
+    static func restorePreviousProvider() throws {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let text = readStored()["previous_remote"], let previous = JSON.object(text) else {
+            throw UserFacingError(UiText.of("尚无原模型配置", "No earlier model settings are saved"))
+        }
+        guard let protocolName = previous.string("protocol"), let base = previous.string("base_url"),
+              let model = previous.string("model"), !isEmbedded(base) else {
+            throw UserFacingError(UiText.of("原模型配置无效", "The earlier model settings are not valid"))
+        }
+        try save(protocolName: protocolName, baseUrl: base, model: model, newApiKey: nil, deleteApiKey: false,
+                 reasoningEffort: previous.string("reasoning_effort") ?? "auto",
+                 autonomy: previous.string("autonomy") ?? "workspace",
+                 allowLanHttp: previous.bool("allow_lan_http") ?? false)
     }
 
     /// The settings panel's changes of model, effort, execution mode and context summary.
@@ -327,7 +371,9 @@ struct ProviderSettings {
     /// What the page reads (getProviderSettings): no key, the model list and each model's efforts.
     func publicJson(catalog: ProviderCatalog.Listing? = nil) -> [String: Any] {
         let fetched = catalog?.models ?? []
-        let base = fetched.isEmpty ? ProviderSettings.presets[ProviderSettings.presetIndex(protocolName, baseUrl)].models : fetched.map(\.id)
+        let listed = ProviderSettings.isEmbedded(baseUrl)
+            ? LocalModelCatalog.ids : ProviderSettings.presets[ProviderSettings.presetIndex(protocolName, baseUrl)].models
+        let base = fetched.isEmpty ? listed : fetched.map(\.id)
         var seen = Set<String>()
         let models = (base + [model]).filter { seen.insert($0).inserted }
         var efforts: [String: Any] = [:]

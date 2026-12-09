@@ -37,11 +37,9 @@
   Object.defineProperty(window, "AndroidBridge", { value: Object.freeze(bridge), writable: false, configurable: false });
   Object.defineProperty(window, "AgentPlatform", { value: "ios", writable: false, configurable: false });
 
-  // Entry points of features the iOS version does not have yet (on-device models).
   // Schedules and triggers that operate the phone need Android's accessibility service.
   var hidden = document.createElement("style");
-  hidden.textContent = "#btnSetupLocal, #btnLocalModelsPage { display: none !important; }\n" +
-    "label[for=\"schedulePhoneControl\"], label[for=\"schedulePhoneControl\"] + .setting-hint, label[for=\"triggerPhone\"] { display: none !important; }";
+  hidden.textContent = "label[for=\"schedulePhoneControl\"], label[for=\"schedulePhoneControl\"] + .setting-hint, label[for=\"triggerPhone\"] { display: none !important; }";
   (document.head || document.documentElement).appendChild(hidden);
 
   // Sentences of the shared page that are true only on Android, in each of its languages, and what
@@ -74,6 +72,14 @@
       ["App (type its name to search)", "App name (as in the Shortcuts automation)"],
       ["アプリ（名前を入力して検索）", "アプリ名（ショートカットのオートメーションと同じ）"],
       ["앱(이름을 입력해 검색)", "앱 이름(단축어 자동화와 같게)"]
+    ],
+    // On-device models: Metal runs on every iPhone; only the Simulator has no GPU for them.
+    localAcceleratorStatus: [
+      ["这台手机的 GPU 暂不支持（GPU 加速支持高通骁龙 Adreno 7xx/8xx），使用 CPU。", "没有可用的 GPU，使用 CPU。"],
+      ["這臺手機的 GPU 暫不支援（GPU 加速支援高通驍龍 Adreno 7xx/8xx），使用 CPU。", "沒有可用的 GPU，使用 CPU。"],
+      ["This phone's GPU is not supported (GPU acceleration supports Qualcomm Snapdragon Adreno 7xx/8xx); using the CPU.", "No GPU is available; using the CPU."],
+      ["このスマホの GPU にはまだ対応していません（GPU アクセラレーションは Qualcomm Snapdragon の Adreno 7xx/8xx に対応）。CPU を使います。", "使える GPU がないため、CPU を使います。"],
+      ["이 휴대폰의 GPU는 아직 지원되지 않습니다(GPU 가속은 퀄컴 스냅드래곤 Adreno 7xx/8xx 지원). CPU를 사용합니다.", "사용할 수 있는 GPU가 없어 CPU를 사용합니다."]
     ],
     // Workspaces: the Files app instead of Android's document provider and shared Documents folder.
     btnBrowseWorkspaceSystem: [
