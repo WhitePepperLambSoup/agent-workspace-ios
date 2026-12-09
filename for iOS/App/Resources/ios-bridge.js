@@ -171,6 +171,14 @@
     }
   }
   document.addEventListener("DOMContentLoaded", function () {
+    // The reason the iOS adjustments give the tools that start programs (ios_adapter/adjustments.py),
+    // in the page's language; it is not in the page's own list of engine messages.
+    var language = (window.MobileI18n && window.MobileI18n.language) || "zh";
+    var noProcesses = {
+      zh: "iOS 不允许应用启动其他程序", "zh-Hant": "iOS 不允許 App 啟動其他程式",
+      ja: "iOS ではアプリがほかのプログラムを起動できません", ko: "iOS에서는 앱이 다른 프로그램을 실행할 수 없습니다"
+    }[language];
+    if (noProcesses) wording.doctorTools = [["iOS apps cannot start other processes", noProcesses]];
     Object.keys(wording).forEach(function (id) {
       // An id, or a selector for elements that have none.
       var element = document.getElementById(id) || (/[\[.#\s]/.test(id) ? document.querySelector(id) : null);

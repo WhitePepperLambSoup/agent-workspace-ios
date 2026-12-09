@@ -63,10 +63,12 @@ enum SmokeWalk {
             "label[for=systemPaused]", "#blockedAppsSection", "#hostedLimitsSection", "#btnTakeover"];
           var shown = androidOnly.filter(function (selector) {
             var element = document.querySelector(selector);
-            return element && getComputedStyle(element).display !== "none";
+            return element && element.getClientRects().length > 0;
           });
+          var tools = document.getElementById("doctorTools");
           return JSON.stringify({ style_hint: text("#stylePicker + .setting-hint"), doctor_status: text("#doctorStatus"),
-            doctor_summary: text("#doctorSummary"), android_controls_shown: shown });
+            doctor_summary: text("#doctorSummary"), android_controls_shown: shown,
+            no_process_reason_in_chinese: !!tools && tools.textContent.indexOf("iOS 不允许应用启动其他程序") >= 0 });
         })()
         """
         main.evaluate(script) { value in
