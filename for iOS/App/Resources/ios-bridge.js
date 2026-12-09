@@ -38,8 +38,10 @@
   Object.defineProperty(window, "AgentPlatform", { value: "ios", writable: false, configurable: false });
 
   // Entry points of features the iOS version does not have yet (on-device models).
+  // Schedules and triggers that operate the phone need Android's accessibility service.
   var hidden = document.createElement("style");
-  hidden.textContent = "#btnSetupLocal, #btnLocalModelsPage { display: none !important; }";
+  hidden.textContent = "#btnSetupLocal, #btnLocalModelsPage { display: none !important; }\n" +
+    "label[for=\"schedulePhoneControl\"], label[for=\"schedulePhoneControl\"] + .setting-hint, label[for=\"triggerPhone\"] { display: none !important; }";
   (document.head || document.documentElement).appendChild(hidden);
 
   // Sentences of the shared page that are true only on Android, in each of its languages, and what
@@ -64,6 +66,14 @@
       ["Ask for fingerprint, face or screen lock when opening the app", "Ask for Face ID, Touch ID or the passcode when opening the app"],
       ["アプリを開くときに指紋、顔、または画面ロックで認証", "アプリを開くときに Face ID、Touch ID またはパスコードで認証"],
       ["앱을 열 때 지문, 얼굴 또는 화면 잠금으로 확인", "앱을 열 때 Face ID, Touch ID 또는 암호로 확인"]
+    ],
+    // Triggers: an app is named as in the Shortcuts automation (iOS lists no installed apps).
+    triggerValueLabel: [
+      ["应用（输入名字可以搜索）", "应用名称（和快捷指令自动化里的一致）"],
+      ["應用（輸入名字可以搜尋）", "應用名稱（和捷徑自動化裡的一致）"],
+      ["App (type its name to search)", "App name (as in the Shortcuts automation)"],
+      ["アプリ（名前を入力して検索）", "アプリ名（ショートカットのオートメーションと同じ）"],
+      ["앱(이름을 입력해 검색)", "앱 이름(단축어 자동화와 같게)"]
     ],
     // Workspaces: the Files app instead of Android's document provider and shared Documents folder.
     btnBrowseWorkspaceSystem: [
@@ -142,7 +152,40 @@
       apply();
       new MutationObserver(apply).observe(element, { attributes: true, attributeFilter: ["placeholder"] });
     });
+    addIosNotes();
   });
+
+  // What iOS adds to a page: notes in the page's language (MobileI18n.language).
+  function localText(texts) {
+    var language = (window.MobileI18n && window.MobileI18n.language) || "zh";
+    return texts[language] || texts.en;
+  }
+  function addNote(anchor, position, texts) {
+    if (!anchor) return;
+    var note = document.createElement("p");
+    note.className = "setting-hint";
+    note.textContent = localText(texts);
+    anchor.insertAdjacentElement(position, note);
+  }
+  function addIosNotes() {
+    // Shortcuts automations cannot see an unlock.
+    var unlock = document.querySelector('#triggerKind option[value="unlock"]');
+    if (unlock) unlock.remove();
+    addNote(document.getElementById("btnSaveSchedule"), "beforebegin", {
+      zh: "iOS 不让应用在后台准时启动：到时间会收到通知，打开 Agent Workspace 就会运行（晚 24 小时内都会补上）。想不打开应用也准时开始，在「快捷指令」App 的「自动化」里新建「特定时间」自动化，操作选「运行到期的 Agent 定时任务」。",
+      "zh-Hant": "iOS 不讓應用在背景準時啟動：到時間會收到通知，打開 Agent Workspace 就會執行（晚 24 小時內都會補上）。想不打開應用也準時開始，在「捷徑」App 的「自動化」裡新增「特定時間」自動化，動作選「运行到期的 Agent 定时任务」。",
+      en: "iOS does not let apps start on time in the background: at the due time you get a notification, and opening Agent Workspace runs the task (up to 24 hours late). To start on time without opening the app, add a Time of Day automation in the Shortcuts app with the action “Run due Agent schedules”.",
+      ja: "iOS ではアプリがバックグラウンドで時間どおりに起動できません。時間になると通知が届き、Agent Workspace を開くと実行されます（24 時間以内の遅れは取り戻します）。開かずに時間どおり始めるには、「ショートカット」App の「オートメーション」で「時刻」のオートメーションを作り、アクションに「Run due Agent schedules」を選んでください。",
+      ko: "iOS에서는 앱이 백그라운드에서 정시에 시작할 수 없습니다. 시간이 되면 알림이 오고, Agent Workspace를 열면 실행됩니다(24시간 이내 지연은 따라잡습니다). 앱을 열지 않고 정시에 시작하려면 ‘단축어’ 앱의 ‘자동화’에서 ‘특정 시간’ 자동화를 만들고 동작으로 ‘Run due Agent schedules’를 고르세요."
+    });
+    addNote(document.querySelector("#triggersSection > .setting-hint"), "afterend", {
+      zh: "iOS 上，应用不在前台时收不到这些事件。在「快捷指令」App 的「自动化」里新建对应的自动化（如「充电器：已连接」「无线局域网：加入」「App：已打开」「电池电量：低于」「蓝牙：已连接」），操作选「触发 Agent 自动规则」并选同一事件；Wi‑Fi、应用和耳机的名称要和这里填的一致。日程触发不用设置。",
+      "zh-Hant": "在 iOS 上，應用不在前景時收不到這些事件。在「捷徑」App 的「自動化」裡新增對應的自動化（如「充電器：已連接」「Wi‑Fi：加入」「App：已打開」「電池電量：低於」「藍牙：已連接」），動作選「触发 Agent 自动规则」並選同一事件；Wi‑Fi、應用和耳機的名稱要和這裡填的一致。日程觸發不用設定。",
+      en: "On iOS the app does not receive these events while it is not in front. In the Shortcuts app, add the matching automation (Charger is connected, Wi‑Fi joins, App is opened, Battery Level falls below, Bluetooth connects) with the action “Run Agent rule” and the same event; Wi‑Fi, app and headphone names must match the ones here. Calendar triggers need no setup.",
+      ja: "iOS では、アプリが前面にないときはこれらのイベントを受け取れません。「ショートカット」App の「オートメーション」で対応するオートメーション（充電器に接続、Wi‑Fi に接続、App を開く、バッテリー残量が下回る、Bluetooth に接続）を作り、アクションに「Run Agent rule」を選んで同じイベントを指定してください。Wi‑Fi、アプリ、イヤホンの名前はここで入力したものと同じにします。カレンダーのトリガーは設定不要です。",
+      ko: "iOS에서는 앱이 화면에 없을 때 이 이벤트를 받지 못합니다. ‘단축어’ 앱의 ‘자동화’에서 해당 자동화(충전기 연결, Wi‑Fi 연결, 앱 열기, 배터리 잔량 미만, Bluetooth 연결)를 만들고 동작으로 ‘Run Agent rule’을 골라 같은 이벤트를 지정하세요. Wi‑Fi, 앱, 이어폰 이름은 여기에 입력한 것과 같아야 합니다. 캘린더 트리거는 설정이 필요 없습니다."
+    });
+  }
 
   // Page errors go to the app's diagnostics (the console is not visible on the phone).
   function report(kind, message) {

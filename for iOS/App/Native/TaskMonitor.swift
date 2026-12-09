@@ -43,6 +43,8 @@ final class TaskMonitor: NSObject {
 
     /// Starts watching once the engine answers; safe to call again.
     func start() {
+        // Launched in the background (a Shortcuts automation) the app never "enters" it.
+        if Thread.isMainThread { appActive = UIApplication.shared.applicationState != .background }
         queue.async {
             guard !self.running else { return }
             self.running = true

@@ -1,0 +1,23 @@
+/* Shortcuts and Siri actions (App/Native/QuickEntry.swift, App/Native/Automation.swift). */
+"问 Agent" = "Ask Agent";
+"在 Agent Workspace 里开一个新对话，可以先填好要问的话（不会自动发送）。" = "Opens a new conversation in Agent Workspace, with your question filled in if you give one (it is not sent).";
+"要问的话" = "Question";
+"语音提问" = "Ask by voice";
+"在 Agent Workspace 里开一个新对话并开始语音输入。" = "Opens a new conversation in Agent Workspace and starts voice input.";
+"拍照提问" = "Ask about a photo";
+"在 Agent Workspace 里开一个新对话并打开相机。" = "Opens a new conversation in Agent Workspace and the camera.";
+"录音速记" = "Voice note";
+"开始录音；录完在手机上转写并整理成纪要。" = "Starts recording; when you finish, it is transcribed on the phone and written up as notes.";
+
+"事件" = "Event";
+"开始充电" = "Charging starts";
+"连上 Wi-Fi" = "Wi-Fi joins";
+"打开某个应用" = "An app opens";
+"电量低" = "Battery low";
+"连上耳机或蓝牙音频设备" = "Headphones or Bluetooth audio connect";
+"触发 Agent 自动规则" = "Run Agent rule";
+"告诉 Agent Workspace 某个事件发生了，运行「定时任务 › 自动触发」里为它设置的规则。放在「快捷指令」App 的自动化里使用，例如「充电器：已连接」「无线局域网：加入」「App：已打开」「电池电量：低于」「蓝牙：已连接」。任务在后台开始，较长的任务在打开应用后继续。" = "Tells Agent Workspace that an event happened and runs the rules set for it under Schedules › Automatic triggers. Use it in a Shortcuts automation such as Charger is connected, Wi-Fi joins, App is opened, Battery Level falls below or Bluetooth connects. Tasks start in the background; long ones go on when you open the app.";
+"名称" = "Name";
+"Wi-Fi 名称、应用名称或耳机名称，与规则里填写的一致；不填只匹配没有填名称的规则。" = "The Wi-Fi network, app or headphone name, as in the rule; left empty, only rules without a name match.";
+"运行到期的 Agent 定时任务" = "Run due Agent schedules";
+"在后台开始已经到时间的定时任务。可以放在「快捷指令」App 的「特定时间」自动化里，让定时任务不用打开应用也准时开始；较长的任务在打开应用后继续。" = "Starts the scheduled tasks that are due, in the background. Put it in a Time of Day automation in the Shortcuts app so schedules start on time without opening the app; long tasks go on when you open the app.";

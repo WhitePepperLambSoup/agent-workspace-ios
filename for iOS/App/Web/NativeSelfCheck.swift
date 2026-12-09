@@ -208,6 +208,33 @@ enum NativeSelfCheck {
             _ = DeviceLinkNotices.execute(JSON.string(["action": "cancel", "tag": "text:selfcheck"]))
             return ["posted": jsonValue(answer["posted"])]
         }
+        record("schedule notices") {
+            let now = Date()
+            let stamp = ISO8601DateFormatter()
+            let items: [[String: Any]] = [
+                ["schedule_id": "every-hour", "enabled": true, "title": "每小时", "session_id": "s",
+                 "next_due_at": stamp.string(from: now.addingTimeInterval(-90)), "repeat_seconds": 3600, "last_status": "submitted"],
+                ["schedule_id": "once", "enabled": true, "title": "一次", "session_id": "s",
+                 "next_due_at": "2099-01-02T03:04:05.123456+00:00", "repeat_seconds": NSNull(), "last_status": "scheduled"],
+                ["schedule_id": "past", "enabled": true, "next_due_at": stamp.string(from: now.addingTimeInterval(-60)), "last_status": "scheduled"],
+                ["schedule_id": "off", "enabled": false, "next_due_at": "2099-01-01T00:00:00+00:00"],
+            ]
+            let notices = ScheduleNotices.plan(items, now: now)
+            let hourly = notices.filter { $0.scheduleId == "every-hour" }
+            guard hourly.count == ScheduleNotices.perSchedule,
+                  let first = hourly.first, abs(first.due.timeIntervalSince(now) - 3510) < 2 else {
+                throw Failure("hourly: \(hourly.map { $0.due.timeIntervalSince(now) })")
+            }
+            guard let once = notices.first(where: { $0.scheduleId == "once" }),
+                  abs(once.due.timeIntervalSince1970 - 4_071_006_245.123456) < 0.01 else { throw Failure("once missing or wrong time") }
+            guard !notices.contains(where: { ["past", "off"].contains($0.scheduleId) }) else { throw Failure("past or disabled schedule planned") }
+            return ["notices": notices.count]
+        }
+        record("trigger from an automation") {
+            let (status, answer) = try HTTP.engine("POST", "/mobile/triggers/fire", body: ["kind": "charging", "value": "", "previous": ""])
+            guard status == 200, answer["started"] is [Any] else { throw Failure("HTTP \(status): \(JSON.string(answer))") }
+            return ["started": (answer["started"] as? [Any])?.count ?? -1, "online": TriggerEvents.shared.isOnline]
+        }
         save(results, done: true)
     }
 
