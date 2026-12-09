@@ -14,6 +14,43 @@ extension WebBridge {
         registerVoiceMethods()
         registerAppLockMethods()
         registerBackupMethods()
+        registerSupportMethods()
+    }
+
+    // MARK: Model settings, diagnostics, updates, share codes
+
+    private func registerSupportMethods() {
+        /// Runs `action` with the screen on the main queue.
+        func withMain(_ action: @escaping (MainViewController) -> Void) {
+            DispatchQueue.main.async { [weak self] in
+                guard let main = self?.controller else { return }
+                action(main)
+            }
+        }
+        register("openSettings") { _ in withMain { ProviderSettingsController.present(from: $0) }; return nil }
+        register("openAppSettings") { _ in
+            DispatchQueue.main.async {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+            return nil
+        }
+        register("getEngineStatus") { _ in
+            DispatchQueue.main.sync { Diagnostics.engineStatus() }
+        }
+        register("shareDiagnostics") { _ in withMain { Diagnostics.share(from: $0) }; return JSON.ok() }
+        register("exportDiagnostics") { _ in withMain { Diagnostics.export(from: $0) }; return JSON.ok() }
+        register("getUpdateSettings") { _ in UpdateCheck.statusJson() }
+        register("setAutoUpdateCheck") { args in UpdateCheck.autoCheck = args.bool(0); return nil }
+        register("checkForUpdates") { _ in withMain { UpdateCheck.check(from: $0, userAsked: true) }; return nil }
+        register("shareIdentity") { _ in ShareSignature.identity() }
+        register("signShareCode") { args in ShareSignature.sign(try args.string(0)) }
+        register("verifyShareCode") { args in
+            let text = try args.string(0)
+            let signature = String(try args.string(1).prefix(400))
+            let key = String(try args.string(2).prefix(400))
+            return JSON.string(["valid": ShareSignature.verify(text, signature: signature, publicKey: key),
+                                "fingerprint": ShareSignature.fingerprint(key)])
+        }
     }
 
     // MARK: Task notifications

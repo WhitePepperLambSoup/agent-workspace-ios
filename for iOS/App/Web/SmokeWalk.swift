@@ -36,7 +36,15 @@ enum SmokeWalk {
     }
 
     private static func step(_ index: Int, _ main: MainViewController) {
-        guard index < steps.count else { mark("done"); return }
+        if index == steps.count {
+            // Last, the native model settings sheet (the page's provider button opens it).
+            ProviderSettingsController.present(from: main)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                mark("provider-settings")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { mark("done") }
+            }
+            return
+        }
         let step = steps[index]
         main.evaluate("try { \(step.script); true } catch (e) { String(e) }") { value in
             if let problem = value as? String { NSLog("[walk] %@: %@", step.name, problem) }

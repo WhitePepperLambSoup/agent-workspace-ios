@@ -9,6 +9,7 @@ final class MainViewController: UIViewController {
     private let loadingView = LoadingView()
     private var statusBarStyle: UIStatusBarStyle = .default
     private var loadedToken: String?
+    private var updateCheckedThisRun = false
 
     override var preferredStatusBarStyle: UIStatusBarStyle { statusBarStyle }
 
@@ -22,6 +23,11 @@ final class MainViewController: UIViewController {
         setUpWebView()
         setUpLoadingView()
 
+        // Back in the app after twelve hours: look for a new version again.
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, self.updateCheckedThisRun else { return }
+            UpdateCheck.checkIfDue(from: self, atStart: false)
+        }
         NotificationCenter.default.addObserver(forName: .openSessionRequested, object: nil, queue: .main) { [weak self] note in
             guard let session = note.userInfo?["session_id"] as? String else { return }
             self?.openSession(session, attempt: 0)
@@ -207,6 +213,10 @@ extension MainViewController: WKNavigationDelegate {
                 self.loadingView.hide()
                 StartupRecord.update(page: "ready")
                 SmokeWalk.runIfRequested(self)
+                if !self.updateCheckedThisRun, !ProcessInfo.processInfo.arguments.contains("--smoke-walk") {
+                    self.updateCheckedThisRun = true
+                    UpdateCheck.checkIfDue(from: self, atStart: true)
+                }
             } else if attempt < 40 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.checkPageReady(attempt: attempt + 1) }
             } else {
