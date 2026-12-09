@@ -29,6 +29,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         // Receives notification taps from the first moment, a cold start from a notice included.
         _ = TaskMonitor.shared
         QuickEntry.publish()
+        // With the on-device model chosen, its engine starts now in the background (Metal compiles
+        // its kernels as it starts), not when the first message is sent.
+        LocalModels.prepareIfSelected()
         return true
     }
 

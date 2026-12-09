@@ -59,12 +59,12 @@ enum LocalModels {
     // MARK: Start
 
     private struct State {
-        /// The model folder as realpath spells it, once the engine took it.
+        /// The model folder as realpath spells it, once checked.
         var root: String?
         /// The same folder as AppPaths spells it (Python builds its paths from that).
         var alias: String?
-        /// aw_llm_initialize ran (Android: libraryLoaded).
-        var started = false
+        /// aw_llm_initialize answered without an error (Android: libraryLoaded).
+        var engineReady = false
         var error: String?
         var settings = LocalModelPerformance.Settings()
         var settingsGiven = false
@@ -76,17 +76,19 @@ enum LocalModels {
     }
 
     private static let lock = NSLock()
+    /// Held while the engine starts, so a second caller waits for the first start instead of
+    /// running it again; `lock` stays free for the state the other calls read meanwhile.
+    private static let startLock = NSLock()
     private static var state = State()
 
     static var processorCount: Int { ProcessInfo.processInfo.activeProcessorCount }
 
-    /// Starts the engine on first use; again after a failure.
-    @discardableResult
-    static func initialize() -> Bool {
-        if !settingsGiven { configureRuntime(from: ProviderSettings.load(), replacing: false) }
+    /// The private model folder, checked. Quick: it does not start the engine, so what only reads
+    /// the folder (the settings page's plan and accelerator) does not wait for it.
+    private static func folders() -> Paths? {
         lock.lock()
         defer { lock.unlock() }
-        if state.error == nil, state.root != nil { return true }
+        if let root = state.root, let alias = state.alias { return Paths(root: root, alias: alias) }
         do {
             let alias = AppPaths.dataDir.path + "/local-models"
             try FileManager.default.createDirectory(atPath: alias, withIntermediateDirectories: true)
@@ -97,29 +99,45 @@ enum LocalModels {
             guard LocalModelFiles.realPath(root) == root, root.hasPrefix(files + "/") else {
                 throw LocalModelRequestError("engine_unavailable", "Private model directory is outside app storage")
             }
-            state.started = true
-            let began = Date()
-            let answer = root.withCString { LocalModels.take(aw_llm_initialize($0)) }
-            NSLog("[local models] engine start took %.1f s", Date().timeIntervalSince(began))
-            guard let answer, let value = JSON.object(answer), value["error"] == nil else {
-                throw LocalModelRequestError("engine_unavailable", "Native inference initialization failed")
-            }
             state.root = root
             state.alias = alias
-            state.error = nil
-            return true
+            return Paths(root: root, alias: alias)
         } catch {
-            state.error = "Private model storage or native inference initialization failed"
-            return false
+            state.error = "Private model storage is unavailable"
+            return nil
         }
     }
 
-    private static func ready() -> Paths? {
-        initialize()
+    /// Starts the engine on first use; again after a failure. The first start is slow: llama.cpp's
+    /// Metal backend compiles its kernels from source as it starts (seconds on an iPhone, most of a
+    /// minute in the CI Simulator), so the saved on-device model starts it early (prepareIfSelected).
+    @discardableResult
+    static func initialize() -> Bool {
+        if !settingsGiven { configureRuntime(from: ProviderSettings.load(), replacing: false) }
+        guard let paths = folders() else { return false }
+        startLock.lock()
+        defer { startLock.unlock() }
+        if started { return true }
+        let began = Date()
+        let answer = paths.root.withCString { LocalModels.take(aw_llm_initialize($0)) }
+        NSLog("[local models] engine start took %.1f s", Date().timeIntervalSince(began))
+        let ok = answer.flatMap { JSON.object($0) }.map { $0["error"] == nil } ?? false
         lock.lock()
-        defer { lock.unlock() }
-        guard state.error == nil, let root = state.root, let alias = state.alias else { return nil }
-        return Paths(root: root, alias: alias)
+        state.engineReady = ok
+        state.error = ok ? nil : "Native inference initialization failed"
+        lock.unlock()
+        return ok
+    }
+
+    /// Starts the engine in the background when the saved provider is the on-device model, so the
+    /// first message does not wait for the Metal kernels. Other providers never pay for it.
+    static func prepareIfSelected(after delay: TimeInterval = 5) {
+        guard ProviderSettings.isEmbedded(ProviderSettings.load().baseUrl) else { return }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay) { initialize() }
+    }
+
+    private static func ready() -> Paths? {
+        initialize() ? folders() : nil
     }
 
     private static var unavailableMessage: String {
@@ -128,10 +146,12 @@ enum LocalModels {
         return state.error ?? "Native inference has not been initialized"
     }
 
+    /// The engine is up. Until then nothing is loaded or generating, so cancel, unload and the
+    /// idle releases return at once rather than wait on the engine during its first start.
     private static var started: Bool {
         lock.lock()
         defer { lock.unlock() }
-        return state.started
+        return state.engineReady
     }
 
     private static var settingsGiven: Bool {
@@ -174,6 +194,7 @@ enum LocalModels {
     static func providerChanged() {
         configureRuntime(from: ProviderSettings.load())
         unload()
+        prepareIfSelected(after: 1)
     }
 
     // MARK: Engine answers
@@ -235,7 +256,7 @@ enum LocalModels {
     }
 
     private static func gpuState() -> String {
-        guard ready() != nil else { return "not_loaded" }
+        guard folders() != nil else { return "not_loaded" }
         return metalDevice == nil ? "no_supported_gpu" : "available"
     }
 
@@ -382,7 +403,8 @@ enum LocalModels {
     /// Text planning by default; image planning includes its projector allocation.
     static func contextPlan(_ modelId: String, requestedTokens: Int = 0, memoryMode: String = "balanced",
                             needsVision: Bool = false) -> String {
-        guard let paths = ready() else { return failure("engine_unavailable", unavailableMessage) }
+        // Planning reads files and memory only: no engine start.
+        guard let paths = folders() else { return failure("engine_unavailable", unavailableMessage) }
         do {
             guard supportedIds.contains(modelId), memoryMode == "balanced" || memoryMode == "extended" else {
                 throw LocalModelRequestError("invalid_request", "Invalid local model or memory mode")
@@ -773,7 +795,7 @@ enum LocalModels {
         lock.lock()
         let current = state
         lock.unlock()
-        guard current.started, current.error == nil else {
+        guard current.engineReady, current.error == nil else {
             throw UserFacingError(current.error ?? "Native inference is unavailable")
         }
         guard let root = current.root else { throw UserFacingError("Native inference has not been initialized") }

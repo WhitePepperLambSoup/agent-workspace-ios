@@ -58,8 +58,15 @@ enum SmokeWalk {
         let script = """
         (function () {
           function text(selector) { var element = document.querySelector(selector); return element ? element.textContent : null; }
+          // Android-only controls ios-bridge.js hides: any listed here is still shown.
+          var androidOnly = ["#btnAccessibilitySettings", "#backgroundScreenSection", "label[for=liveScreenToggle]",
+            "label[for=systemPaused]", "#blockedAppsSection", "#hostedLimitsSection", "#btnTakeover"];
+          var shown = androidOnly.filter(function (selector) {
+            var element = document.querySelector(selector);
+            return element && getComputedStyle(element).display !== "none";
+          });
           return JSON.stringify({ style_hint: text("#stylePicker + .setting-hint"), doctor_status: text("#doctorStatus"),
-            doctor_summary: text("#doctorSummary") });
+            doctor_summary: text("#doctorSummary"), android_controls_shown: shown });
         })()
         """
         main.evaluate(script) { value in

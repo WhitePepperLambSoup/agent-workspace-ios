@@ -37,10 +37,28 @@
   Object.defineProperty(window, "AndroidBridge", { value: Object.freeze(bridge), writable: false, configurable: false });
   Object.defineProperty(window, "AgentPlatform", { value: "ios", writable: false, configurable: false });
 
-  // Schedules and triggers that operate the phone need Android's accessibility service.
+  // What operates the phone needs Android's accessibility service: the schedule and trigger
+  // switches, and on 设备与工具 the accessibility, background-screen (Shizuku), live-screen, pause,
+  // blocked-apps, hosted-limits and take-over controls.
   var hidden = document.createElement("style");
-  hidden.textContent = "label[for=\"schedulePhoneControl\"], label[for=\"schedulePhoneControl\"] + .setting-hint, label[for=\"triggerPhone\"] { display: none !important; }";
+  hidden.textContent = [
+    "label[for=\"schedulePhoneControl\"]", "label[for=\"schedulePhoneControl\"] + .setting-hint", "label[for=\"triggerPhone\"]",
+    "#btnAccessibilitySettings", "#accessibilityRepair", "#backgroundScreenSection",
+    "label[for=\"liveScreenToggle\"]", "label[for=\"liveScreenToggle\"] + .setting-hint", "label[for=\"systemPaused\"]",
+    "#blockedAppsSection", "#hostedLimitsSection", ".page-toolbar:has(#btnTakeover)", "#systemObservation"
+  ].join(", ") + " { display: none !important; }";
   (document.head || document.documentElement).appendChild(hidden);
+  // The same page's summary rows for those (system control, screenshots), in each language.
+  var androidOnlyTerms = ["系统操作", "系統操作", "System control", "システム操作", "시스템 조작",
+    "截图", "截圖", "Screenshots", "スクリーンショット", "스크린샷"];
+  function dropAndroidTerms(list) {
+    Array.prototype.slice.call(list.querySelectorAll("dt")).forEach(function (term) {
+      if (androidOnlyTerms.indexOf(term.textContent.trim()) < 0) return;
+      var value = term.nextElementSibling;
+      if (value && value.tagName === "DD") value.remove();
+      term.remove();
+    });
+  }
 
   // Sentences of the shared page that are true only on Android, in each of its languages, and what
   // they say on iOS. Applied to the listed elements whenever the page writes their text.
@@ -171,6 +189,11 @@
       apply();
       new MutationObserver(apply).observe(element, { attributes: true, attributeFilter: ["placeholder"] });
     });
+    var summary = document.getElementById("doctorSummary");
+    if (summary) {
+      dropAndroidTerms(summary);
+      new MutationObserver(function () { dropAndroidTerms(summary); }).observe(summary, { childList: true });
+    }
     addIosNotes();
   });
 

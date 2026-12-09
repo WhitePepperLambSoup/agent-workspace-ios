@@ -108,6 +108,32 @@ def _adjust_android_system(module: ModuleType) -> None:
 
     module.register_android_system_tools = register_android_system_tools
 
+    def get_android_system_status(bridge: Any | None = None) -> dict[str, Any]:
+        """iOS: nothing to connect, so no Android reason for the 设备与工具 page to show; the
+        phone's memory, which the page and the hardware summary read."""
+        status: dict[str, Any] = {
+            "available": False,
+            "enabled": False,
+            "connected": False,
+            "screenshot_supported": False,
+            "reason": "",
+        }
+        memory = _physical_memory()
+        if memory:
+            status["memory_total_bytes"] = memory
+        return status
+
+    module.get_android_system_status = get_android_system_status
+
+
+def _physical_memory() -> int | None:
+    import os
+
+    try:
+        return int(os.sysconf("SC_PAGE_SIZE")) * int(os.sysconf("SC_PHYS_PAGES"))
+    except (AttributeError, OSError, ValueError):
+        return None
+
 
 _ALARM_NOTE = (
     "This iPhone shows a notification with a sound at that time (silent mode or a Focus can quiet "
@@ -303,7 +329,32 @@ def _adjust_command_guard(module: ModuleType) -> None:
     module.guard = guard
 
 
+# Tools that start programs (and the git_* family, which runs git): none can work on iOS.
+_PROCESS_TOOLS = frozenset({
+    "run_terminal", "run_process", "start_service", "preview_process", "discover_executables",
+    "start_background_job", "background_job_status", "background_job_logs", "stop_background_job",
+    "lsp_diagnostics", "run_diagnostics", "run_sandbox", "sandbox_status",
+    "apply_sandbox_change", "inspect_sandbox_change", "review_sandbox_change",
+    "sandbox_change_status", "list_sandbox_changesets",
+})
+
+
+def _adjust_capabilities(module: ModuleType) -> None:
+    """The tools above are left out with the iOS reason (the 设备与工具 list shows it) instead of
+    Android's ("Android shell /system/bin/sh is unavailable", "Git is not installed in the APK");
+    discover_executables, which Android keeps, would only ever find nothing."""
+    original = module._tool_reason
+
+    def _tool_reason(name: str, executables: dict[str, dict[str, str]]) -> str | None:
+        if name in _PROCESS_TOOLS or name.startswith("git_"):
+            return _NO_PROCESSES
+        return original(name, executables)
+
+    module._tool_reason = _tool_reason
+
+
 ADJUSTMENTS: dict[str, Callable[[ModuleType], None]] = {
+    "android_adapter.capabilities": _adjust_capabilities,
     "android_adapter.personal_tools": _adjust_personal_tools,
     "android_adapter.command_guard": _adjust_command_guard,
     "mobile_runtime_controller": _adjust_runtime_controller,
