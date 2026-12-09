@@ -31,6 +31,7 @@
 | 任务通知（等待批准、失败、完成）、日历、闹钟和计时 | 已完成，待真机验证 |
 | 朗读、语音输入、录音转文字（在手机上识别）、应用锁 | 已完成，待真机验证 |
 | 联系人、位置、编辑短信、电量与亮度 | 已完成，待真机验证 |
+| 备份与恢复（可加口令，与安卓版的备份互通） | 已完成，加密格式在云端检查通过，待真机验证 |
 | 快捷指令、小组件、后台继续任务 | 计划中 |
 | 连接电脑版、PDF 与文字识别、应用内浏览器 | 计划中 |
 | 本地模型 | 计划中 |
@@ -95,6 +96,7 @@ Apps signed with a free Apple ID must be signed again after 7 days (Sideloadly a
 | Task notifications (waiting for approval, failed, finished), calendar, alarms and timers | Done, not yet checked on a device |
 | Read aloud, voice input, transcribing recordings (on the device), app lock | Done, not yet checked on a device |
 | Contacts, location, composing a text message, battery and brightness | Done, not yet checked on a device |
+| Backup and restore (optionally locked with a passphrase, interchangeable with Android backups) | Done, the encryption format passes the CI check, not yet checked on a device |
 | Shortcuts, widgets, continuing tasks in the background | Planned |
 | Desktop link, PDF and text recognition, in-app browser | Planned |
 | On-device models | Planned |

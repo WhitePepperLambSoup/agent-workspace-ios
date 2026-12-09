@@ -13,6 +13,7 @@ extension WebBridge {
         registerPersonalMethods()
         registerVoiceMethods()
         registerAppLockMethods()
+        registerBackupMethods()
     }
 
     // MARK: Task notifications
@@ -73,6 +74,16 @@ extension WebBridge {
             }
             return JSON.ok()
         }
+    }
+
+    // MARK: Backup and restore
+
+    private func registerBackupMethods() {
+        let backups = BackupController.shared
+        register("createBackup") { args in backups.create(web: try args.string(0), passphrase: "") }
+        register("createLockedBackup") { args in backups.create(web: try args.string(0), passphrase: try args.string(1)) }
+        register("restoreBackup") { _ in backups.restore() }
+        register("restoreBackupPassphrase") { args in backups.restoreWithPassphrase(try args.string(0)) }
     }
 
     // MARK: App lock

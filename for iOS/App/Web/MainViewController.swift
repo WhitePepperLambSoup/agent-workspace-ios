@@ -16,6 +16,9 @@ final class MainViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = UIColor(named: "LaunchBackground") ?? .systemBackground
         bridge.controller = self
+        BackupController.shared.main = self
+        // Before the engine starts: it swaps in a restore the app confirmed.
+        BackupController.finishInterrupted()
         setUpWebView()
         setUpLoadingView()
 

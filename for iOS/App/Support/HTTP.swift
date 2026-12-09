@@ -9,11 +9,20 @@ enum HTTP {
         return URLSession(configuration: configuration)
     }()
 
+    /// For requests that may wait minutes for an answer (restoring a backup): the session's own
+    /// limit would cut them off at 30 s whatever the request asks for.
+    private static let slowSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 900
+        configuration.connectionProxyDictionary = [:]
+        return URLSession(configuration: configuration)
+    }()
+
     static func send(_ request: URLRequest) throws -> (Int, Data) {
         precondition(!Thread.isMainThread, "HTTP.send blocks; call it off the main thread")
         let done = DispatchSemaphore(value: 0)
         var result: Result<(Int, Data), Error> = .failure(UserFacingError("no answer"))
-        let task = session.dataTask(with: request) { data, response, error in
+        let task = (request.timeoutInterval > 30 ? slowSession : session).dataTask(with: request) { data, response, error in
             if let error {
                 result = .failure(error)
             } else {

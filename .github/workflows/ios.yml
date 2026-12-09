@@ -42,6 +42,18 @@ jobs:
       - name: Assemble engine and web UI
         run: python3 scripts/assemble_resources.py
 
+      # Locked backups must open in the Android app and back: the Swift code against the format in Python.
+      - name: Check backup encryption
+        run: |
+          python3 -m pip install --quiet "cryptography>=42"
+          mkdir -p build/backup-check
+          python3 scripts/backup_vector.py make build/backup-check
+          swiftc -O App/Native/BackupCrypto.swift scripts/backup_check/main.swift -o build/backup-check/check
+          build/backup-check/check build/backup-check
+          python3 scripts/backup_vector.py open build/backup-check/swift-random.awbackup build/backup-check/swift-random.out "backup 口令 check"
+          cmp build/backup-check/plain.bin build/backup-check/swift-random.out
+          echo "ok: the other app opens a locked backup from this one"
+
       - name: Generate Xcode project
         run: xcodegen generate --spec project.yml
 
