@@ -13,6 +13,12 @@ final class MainViewController: UIViewController {
 
     override var preferredStatusBarStyle: UIStatusBarStyle { statusBarStyle }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // A long-press menu item or a shortcut that started the app; the page itself may still be loading.
+        QuickEntry.screenAppeared(self)
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = UIColor(named: "LaunchBackground") ?? .systemBackground
@@ -62,7 +68,8 @@ final class MainViewController: UIViewController {
     func quickAsk(_ options: [String: Any], attempt: Int = 0) {
         let script = "(function(){return window.AgentMobileUi?.quickAsk?.(\(JSON.string(options))) === true;})()"
         webView.evaluateJavaScript(script) { [weak self] value, _ in
-            guard (value as? Bool) != true, attempt < 60 else { return }
+            // Up to a minute: started from a shortcut, the engine and page start first.
+            guard (value as? Bool) != true, attempt < 120 else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self?.quickAsk(options, attempt: attempt + 1) }
         }
     }

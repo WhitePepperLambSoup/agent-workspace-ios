@@ -1,4 +1,4 @@
-"NSCameraUsageDescription" = "Take a photo or video to send to the AI as an attachment.";
+"NSCameraUsageDescription" = "Take a photo or video to send to the AI as an attachment, scan the pairing code on your computer, or send a photo to a paired computer.";
 "NSMicrophoneUsageDescription" = "Voice input, and sound for a video you attach.";
 "NSLocalNetworkUsageDescription" = "Connect to a model service on your network (such as Ollama on a computer) or to Agent Workspace on your computer.";
 "NSCalendarsFullAccessUsageDescription" = "Let the AI read your calendar and, with your approval, add events.";

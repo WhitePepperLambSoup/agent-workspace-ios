@@ -34,7 +34,8 @@
 | 联系人、位置、编辑短信、电量与亮度 | 已完成，待真机验证 |
 | 备份与恢复（可加口令，与安卓版的备份互通） | 已完成，加密格式在云端检查通过，待真机验证 |
 | 完整模型设置窗口、导出诊断日志、检查更新、分享码签名（与安卓版互认） | 已完成，待真机验证 |
-| 快捷指令、小组件、后台继续任务 | 计划中 |
+| 快捷指令和 Siri、长按应用图标的菜单（新对话、语音提问、拍照提问、录音速记） | 已完成，待真机验证 |
+| 小组件、后台继续任务 | 计划中 |
 | 读 PDF（含扫描件的文字识别，在手机上）、生成 PDF（Markdown、LaTeX 公式）、对话导出长图 | 已完成，待真机验证 |
 | 应用内浏览器（AI 打开网页、点按、填写、截图）、网页预览（AI 写的网页和小工具在应用里隔离运行）、检查网页 | 已完成，待真机验证 |
 | 连接电脑版（扫描配对码、查找同一网络里的电脑、互发文件和文字、交接任务、电脑消息通知） | 已完成，待真机验证；应用退到后台后暂停收发 |
@@ -103,7 +104,8 @@ Apps signed with a free Apple ID must be signed again after 7 days (Sideloadly a
 | Contacts, location, composing a text message, battery and brightness | Done, not yet checked on a device |
 | Backup and restore (optionally locked with a passphrase, interchangeable with Android backups) | Done, the encryption format passes the CI check, not yet checked on a device |
 | Full model settings, exporting diagnostics, checking for updates, signed share codes (accepted by the Android app) | Done, not yet checked on a device |
-| Shortcuts, widgets, continuing tasks in the background | Planned |
+| Shortcuts and Siri, the app icon's long-press menu (new chat, ask by voice, ask about a photo, voice note) | Done, not yet checked on a device |
+| Widgets, continuing tasks in the background | Planned |
 | Reading PDFs (scans recognized on the device), writing PDFs (Markdown, LaTeX math), conversations as long pictures | Done, not yet checked on a device |
 | In-app browser (the AI opens pages, taps, fills in, takes screenshots), HTML preview (pages and small tools the AI writes run isolated in the app), page check | Done, not yet checked on a device |
 | Desktop link (scanning the pairing code, finding computers on the same network, sending files and text both ways, handing over tasks, notices from the computer) | Done, not yet checked on a device; pauses while the app is in the background |

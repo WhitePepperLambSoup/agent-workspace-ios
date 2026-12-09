@@ -209,6 +209,7 @@ extension WebBridge {
         }
         register("setUiLanguage") { args in
             UiText.preference = (try? args.string(0)) ?? "auto"
+            DispatchQueue.main.async { QuickEntry.publish() }
             return nil
         }
     }

@@ -19,6 +19,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         registry.install()
         // Receives notification taps from the first moment, a cold start from a notice included.
         _ = TaskMonitor.shared
+        QuickEntry.publish()
         return true
     }
 
@@ -40,6 +41,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         AppLock.shared.attach(window)
         // Started by "Open in Agent Workspace" from another app's share sheet or Files.
         ShareInbox.shared.receive(connectionOptions.urlContexts)
+        // Started from the app icon's long-press menu.
+        if let item = connectionOptions.shortcutItem { QuickEntry.perform(item) }
+    }
+
+    func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,
+                     completionHandler: @escaping (Bool) -> Void) {
+        completionHandler(QuickEntry.perform(shortcutItem))
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
