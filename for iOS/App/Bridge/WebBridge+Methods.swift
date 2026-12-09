@@ -44,6 +44,17 @@ extension WebBridge {
             DispatchQueue.main.async { inbox.startVoiceNote() }
             return nil
         }
+
+        // Workspaces the Files app can see.
+        register("recommendedWorkspaceFolder") { args in WorkspaceFolders.recommended(args.optionalString(0) ?? "") }
+        register("openWorkspaceBrowser") { args in WorkspaceFolders.open(try args.string(0)) }
+        register("pickWorkspaceFolder") { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let main = self?.controller else { return }
+                WorkspaceFolders.pick(from: main)
+            }
+            return JSON.ok()
+        }
     }
 
     // MARK: Model settings, diagnostics, updates, share codes

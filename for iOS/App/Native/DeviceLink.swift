@@ -479,6 +479,12 @@ final class DeviceLinkPickers {
             try? VNImageRequestHandler(cgImage: candidate, options: [:]).perform([request])
             if let text = request.results?.compactMap(\.payloadStringValue).first(where: { !$0.isEmpty }) { return text }
         }
+        // Core Image's detector where Vision finds nothing (the Simulator, some older devices).
+        let detector = CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])
+        for candidate in candidates {
+            let features = detector?.features(in: CIImage(cgImage: candidate)) ?? []
+            if let text = features.compactMap({ ($0 as? CIQRCodeFeature)?.messageString }).first(where: { !$0.isEmpty }) { return text }
+        }
         return nil
     }
 

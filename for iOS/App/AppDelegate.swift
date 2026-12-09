@@ -4,6 +4,8 @@ import UIKit
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        // Folders the user picked as workspaces, reachable again before the engine starts.
+        WorkspaceFolders.restoreAccess()
         let registry = NativeRegistry.shared
         EmbeddedSecrets.register(registry)
         EngineController.register(registry)

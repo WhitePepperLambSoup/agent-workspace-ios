@@ -27,8 +27,11 @@
 	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<!-- "Open in Agent Workspace" from other apps' share sheets and Files: the system copies the file
-	     for the app, which puts it in the attachment inbox (ShareInbox). -->
+	<!-- "Open in Agent Workspace" from other apps' share sheets and Files: the file is copied into the
+	     attachment inbox (ShareInbox). Documents shows in Files as On My iPhone › Agent Workspace,
+	     where workspaces can be made (WorkspaceFolders). -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -46,7 +49,7 @@
 		</dict>
 	</array>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
-	<false/>
+	<true/>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

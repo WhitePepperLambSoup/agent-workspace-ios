@@ -131,7 +131,7 @@ enum NativeSelfCheck {
             }
             _ = ComputerSend.discard(JSON.string([name, "../agent-data"]))
             guard !FileManager.default.fileExists(atPath: target.path) else { throw Failure("discard left \(name)") }
-            return ["name": jsonValue(file["name"]), "staged": name]
+            return ["file": jsonValue(file["name"]), "staged": name]
         }
         record("computers nearby") {
             let done = DispatchSemaphore(value: 0)

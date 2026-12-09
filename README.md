@@ -28,6 +28,7 @@
 | 内嵌 Python 引擎、本机界面、云端模型对话 | 已完成，模拟器启动检查通过，待真机验证 |
 | 模型设置、服务商配置切换、密钥保存 | 已完成，待真机验证 |
 | 工作区文件（预览、分享、另存）、导入照片和文件 | 已完成，待真机验证 |
+| 在「文件」App 里的工作区（「我的 iPhone › Agent Workspace」下新建，或选 iCloud 云盘等处的文件夹），从工作区页直接打开「文件」App | 已完成，待真机验证 |
 | 附件收件箱：从其他应用或「文件」用 Agent Workspace 打开文件、拍照和选照片（HEIC 和大图自动转换）、录音速记（在手机上转写并整理纪要） | 已完成，待真机验证 |
 | 任务通知（等待批准、失败、完成）、日历、闹钟和计时 | 已完成，待真机验证 |
 | 朗读、语音输入、录音转文字（在手机上识别）、应用锁 | 已完成，待真机验证 |
@@ -98,6 +99,7 @@ Apps signed with a free Apple ID must be signed again after 7 days (Sideloadly a
 | Embedded Python engine, on-device interface, chat with cloud models | Done, passes the Simulator start check, not yet checked on a device |
 | Model settings, provider profiles, key storage | Done, not yet checked on a device |
 | Workspace files (preview, share, save), importing photos and files | Done, not yet checked on a device |
+| Workspaces in the Files app (created under On My iPhone › Agent Workspace, or a folder you pick, iCloud Drive included), opened in Files from the workspace page | Done, not yet checked on a device |
 | Attachment inbox: files opened in Agent Workspace from other apps or Files, camera and photo picks (HEIC and large pictures converted), voice notes (transcribed on the device and turned into minutes) | Done, not yet checked on a device |
 | Task notifications (waiting for approval, failed, finished), calendar, alarms and timers | Done, not yet checked on a device |
 | Read aloud, voice input, transcribing recordings (on the device), app lock | Done, not yet checked on a device |
