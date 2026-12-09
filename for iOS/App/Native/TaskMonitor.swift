@@ -394,7 +394,7 @@ final class TaskTracker {
             let record: [String: Any] = [
                 "session_id": task.sessionId,
                 "state": task.state,
-                "approval_key": task.state == "waiting_approval" ? (key ?? NSNull()) : NSNull(),
+                "approval_key": jsonValue(task.state == "waiting_approval" ? key : nil),
                 "waiting_visible": waitingVisible,
                 "sequence": NSNumber(value: task.sequence),
                 "moved_at": NSNumber(value: movedAt),

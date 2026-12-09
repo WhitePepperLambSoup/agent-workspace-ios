@@ -137,17 +137,100 @@ def _adjust_clock_calendar(module: ModuleType) -> None:
         ),
     }
     for name, description in descriptions.items():
-        tool = getattr(module, name, None)
-        spec = getattr(tool, "_SPEC", None)
-        if spec is not None:
-            tool._SPEC = dataclasses.replace(spec, description=description)
+        _describe(module, name, description)
+
+
+def _describe(module: ModuleType, tool_name: str, description: str) -> None:
+    tool = getattr(module, tool_name, None)
+    spec = getattr(tool, "_SPEC", None)
+    if spec is not None:
+        tool._SPEC = dataclasses.replace(spec, description=description)
+
+
+def _adjust_speech(module: ModuleType) -> None:
+    """speak_text uses the system voices (App/Native/TextToSpeech.swift)."""
+    _describe(module, "AndroidSpeakTool", "Read bounded text aloud with the iPhone's system voice.")
+
+
+def _adjust_speech_tools(module: ModuleType) -> None:
+    """transcribe_audio is Apple's on-device recognition (App/Native/AudioTranscriber.swift)."""
+    module.AUDIO_SUFFIXES = frozenset({".m4a", ".aac", ".mp3", ".wav", ".flac", ".caf", ".aiff", ".mp4", ".mov"})
+    module._MODEL_HELP = (
+        "This iPhone has no on-device speech model for its language; the audio is never uploaded, "
+        "so it cannot be transcribed here."
+    )
+    _describe(
+        module,
+        "TranscribeAudioTool",
+        "Transcribe speech in a workspace audio or video file (m4a, aac, mp3, wav, flac, caf, mp4, "
+        "mov) to text with the iPhone's on-device speech recognition, in the phone's language; the "
+        "audio is not uploaded. Returns the text and timed segments. For long recordings it covers "
+        "max_seconds per call; continue from next_start_seconds when complete is false.",
+    )
+
+
+def _adjust_personal_tools(module: ModuleType) -> None:
+    """What iOS lets an app read and change (App/Native/PersonalInfo.swift, SystemSettings.swift).
+
+    recent_notifications is dropped: iOS gives no app other apps' notifications to keep.
+    """
+    original = module.personal_tools
+
+    def personal_tools() -> dict[str, Any]:
+        tools = dict(original())
+        tools.pop("recent_notifications", None)
+        return tools
+
+    module.personal_tools = personal_tools
+    _describe(
+        module,
+        "SystemStatusTool",
+        "Read the phone's state: battery (percent, charging, Low Power Mode, how hot it runs), "
+        "media volume and screen brightness (percent), and whether other audio is playing. iOS "
+        "does not tell apps whether Wi-Fi, Bluetooth or a Focus is on.",
+    )
+    settings = getattr(module, "SystemSettingsTool", None)
+    if settings is not None:
+        settings._SPEC = dataclasses.replace(
+            settings._SPEC,
+            description=(
+                "Set the screen brightness (action brightness, percent). iOS does not let apps change "
+                "volume, Do Not Disturb, Wi-Fi or Bluetooth, or control another app's playback: for "
+                "those, tell the user to use Control Center."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "action": {"type": "string", "enum": ["brightness"]},
+                    "percent": {"type": "integer", "minimum": 0, "maximum": 100},
+                },
+                "required": ["action", "percent"],
+                "additionalProperties": False,
+            },
+        )
+    _describe(
+        module,
+        "CurrentLocationTool",
+        "Where the phone is now: latitude, longitude, accuracy and, when available, the street "
+        "address (asks the user the first time). For directions or places nearby, give the user an "
+        "Apple Maps link such as https://maps.apple.com/?q=<place>&sll=<lat>,<lon>.",
+    )
+    _describe(
+        module,
+        "ComposeSmsTool",
+        "Open a text message to these numbers in a Messages sheet with the text filled in. It is not "
+        "sent: the user reads it and taps send. Use find_contacts for a number.",
+    )
 
 
 ADJUSTMENTS: dict[str, Callable[[ModuleType], None]] = {
+    "android_adapter.personal_tools": _adjust_personal_tools,
     "mobile_runtime_controller": _adjust_runtime_controller,
     "mobile_environment": _adjust_environment,
     "android_adapter.android_system": _adjust_android_system,
     "android_adapter.clock_calendar": _adjust_clock_calendar,
+    "android_adapter.speech": _adjust_speech,
+    "android_adapter.speech_tools": _adjust_speech_tools,
 }
 
 

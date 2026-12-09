@@ -8,6 +8,10 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         EmbeddedSecrets.register(registry)
         EngineController.register(registry)
         ClockCalendar.register(registry)
+        TextToSpeech.register(registry)
+        AudioTranscriber.register(registry)
+        PersonalInfo.register(registry)
+        SystemSettings.register(registry)
         registry.install()
         // Receives notification taps from the first moment, a cold start from a notice included.
         _ = TaskMonitor.shared
@@ -29,5 +33,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.rootViewController = MainViewController()
         window.makeKeyAndVisible()
         self.window = window
+        AppLock.shared.attach(window)
     }
+
+    func sceneWillResignActive(_ scene: UIScene) { AppLock.shared.willResignActive() }
+    func sceneDidEnterBackground(_ scene: UIScene) { AppLock.shared.didEnterBackground() }
+    func sceneDidBecomeActive(_ scene: UIScene) { AppLock.shared.didBecomeActive() }
 }

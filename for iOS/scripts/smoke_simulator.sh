@@ -47,9 +47,11 @@ xcrun simctl spawn "$UDID" log stream --level debug --style compact \
 LOG_PID=$!
 trap '[ -n "$LOG_PID" ] && kill "$LOG_PID" 2>/dev/null || true' EXIT
 
-xcrun simctl launch "$UDID" "$BUNDLE_ID"
+# --smoke-walk: once ready, the app opens the menu and some settings pages (App/Web/SmokeWalk.swift).
+xcrun simctl launch "$UDID" "$BUNDLE_ID" --smoke-walk
 DATA="$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data)"
 STATUS="$DATA/Library/Application Support/AgentWorkspace/diagnostics/startup.json"
+WALK="$DATA/Library/Application Support/AgentWorkspace/diagnostics/walk.txt"
 
 start=$(date +%s)
 shot=0
@@ -76,6 +78,21 @@ done
 
 sleep 3
 xcrun simctl io "$UDID" screenshot "$OUT/screen-final.png" >/dev/null 2>&1 || true
+if [ "$result" = "ready" ]; then
+    # One screenshot per step of the page walk; a missing step is not a failure.
+    last=""
+    walk_start=$(date +%s)
+    while [ $(( $(date +%s) - walk_start )) -lt 120 ]; do
+        step="$(cat "$WALK" 2>/dev/null || true)"
+        if [ -n "$step" ] && [ "$step" != "$last" ]; then
+            [ "$step" = "done" ] && break
+            xcrun simctl io "$UDID" screenshot "$OUT/walk-$step.png" >/dev/null 2>&1 || true
+            last="$step"
+        fi
+        sleep 1
+    done
+    echo "Page walk: last step ${last:-none}"
+fi
 cp "$STATUS" "$OUT/startup.json" 2>/dev/null || true
 cp -R "$DATA/Library/Application Support/AgentWorkspace/diagnostics" "$OUT/diagnostics" 2>/dev/null || true
 echo "Start-up result: $result after $(( $(date +%s) - start )) s"

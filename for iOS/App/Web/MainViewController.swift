@@ -40,6 +40,19 @@ final class MainViewController: UIViewController {
         }
     }
 
+    /// Puts text in the composer (voice input, text shared from another app), waiting while the
+    /// page loads or opens a conversation; false to `done` when the page never took it.
+    func deliverSharedText(_ text: String, attempt: Int = 0, done: ((Bool) -> Void)? = nil) {
+        let script = "(function(){return window.AgentMobileUi?.receiveSharedText(\(JSON.string(text))) === true;})()"
+        webView.evaluateJavaScript(script) { [weak self] value, _ in
+            if (value as? Bool) == true { done?(true); return }
+            guard attempt < 40 else { done?(false); return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                self?.deliverSharedText(text, attempt: attempt + 1, done: done)
+            }
+        }
+    }
+
     private func setUpWebView() {
         let configuration = WKWebViewConfiguration()
         let content = WKUserContentController()
@@ -190,6 +203,7 @@ extension MainViewController: WKNavigationDelegate {
             if (value as? Bool) == true {
                 self.loadingView.hide()
                 StartupRecord.update(page: "ready")
+                SmokeWalk.runIfRequested(self)
             } else if attempt < 40 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.checkPageReady(attempt: attempt + 1) }
             } else {

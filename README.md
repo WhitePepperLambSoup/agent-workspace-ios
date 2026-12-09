@@ -25,10 +25,12 @@
 
 | 部分 | 状态 |
 | --- | --- |
-| 内嵌 Python 引擎、本机界面、云端模型对话 | 已完成，待真机验证 |
+| 内嵌 Python 引擎、本机界面、云端模型对话 | 已完成，模拟器启动检查通过，待真机验证 |
 | 模型设置、服务商配置切换、密钥保存 | 已完成，待真机验证 |
-| 工作区文件（预览、分享、另存）、导入照片和文件 | 进行中 |
-| 通知、日历、闹钟、朗读、语音输入 | 计划中 |
+| 工作区文件（预览、分享、另存）、导入照片和文件 | 已完成，待真机验证 |
+| 任务通知（等待批准、失败、完成）、日历、闹钟和计时 | 已完成，待真机验证 |
+| 朗读、语音输入、录音转文字（在手机上识别）、应用锁 | 已完成，待真机验证 |
+| 联系人、位置、编辑短信、电量与亮度 | 已完成，待真机验证 |
 | 快捷指令、小组件、后台继续任务 | 计划中 |
 | 连接电脑版、PDF 与文字识别、应用内浏览器 | 计划中 |
 | 本地模型 | 计划中 |
@@ -39,7 +41,8 @@ iOS 不允许应用做下面这些事，所以 iOS 版不会有：
 
 - 用无障碍服务操作其他应用、悬浮球、后台屏幕；
 - 读取其他应用的通知、应用体检；
-- Linux 工具链和终端（iOS 应用不能启动其他进程）。
+- Linux 工具链和终端（iOS 应用不能启动其他进程）；
+- 往「时钟」应用里加闹钟（iOS 版用到点响铃的通知代替）、调音量、开关勿扰模式、Wi-Fi 和蓝牙。
 
 ## 自己构建
 
@@ -86,10 +89,12 @@ Apps signed with a free Apple ID must be signed again after 7 days (Sideloadly a
 
 | Part | Status |
 | --- | --- |
-| Embedded Python engine, on-device interface, chat with cloud models | Done, not yet checked on a device |
+| Embedded Python engine, on-device interface, chat with cloud models | Done, passes the Simulator start check, not yet checked on a device |
 | Model settings, provider profiles, key storage | Done, not yet checked on a device |
-| Workspace files (preview, share, save), importing photos and files | In progress |
-| Notifications, calendar, alarms, read aloud, voice input | Planned |
+| Workspace files (preview, share, save), importing photos and files | Done, not yet checked on a device |
+| Task notifications (waiting for approval, failed, finished), calendar, alarms and timers | Done, not yet checked on a device |
+| Read aloud, voice input, transcribing recordings (on the device), app lock | Done, not yet checked on a device |
+| Contacts, location, composing a text message, battery and brightness | Done, not yet checked on a device |
 | Shortcuts, widgets, continuing tasks in the background | Planned |
 | Desktop link, PDF and text recognition, in-app browser | Planned |
 | On-device models | Planned |
@@ -100,7 +105,8 @@ iOS does not let apps do the following, so the iOS version will not have them:
 
 - operating other apps through accessibility, the floating ball, the background screen;
 - reading other apps' notifications, the app check;
-- the Linux toolchain and terminal (iOS apps cannot start other processes).
+- the Linux toolchain and terminal (iOS apps cannot start other processes);
+- adding alarms to the Clock app (the iOS version uses a notification with a sound instead), changing the volume, Do Not Disturb, Wi-Fi or Bluetooth.
 
 ## Build it yourself
 

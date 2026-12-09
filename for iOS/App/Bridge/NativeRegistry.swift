@@ -74,4 +74,9 @@ extension Array where Element == Any {
         guard index < count else { return fallback }
         return (self[index] as? NSNumber)?.intValue ?? fallback
     }
+
+    func double(_ index: Int, default fallback: Double = 0) -> Double {
+        guard index < count else { return fallback }
+        return (self[index] as? NSNumber)?.doubleValue ?? fallback
+    }
 }

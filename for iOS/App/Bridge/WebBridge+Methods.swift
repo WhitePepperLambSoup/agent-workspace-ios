@@ -10,6 +10,9 @@ extension WebBridge {
         registerFileMethods()
         registerNotificationMethods()
         registerCalendarMethods()
+        registerPersonalMethods()
+        registerVoiceMethods()
+        registerAppLockMethods()
     }
 
     // MARK: Task notifications
@@ -46,6 +49,55 @@ extension WebBridge {
         register("requestCalendarAccess") { [weak self] _ in
             ClockCalendar.requestAccess {
                 self?.controller?.dispatchPageEvent("agent-calendar-access-changed", detail: ClockCalendar.access())
+            }
+            return nil
+        }
+    }
+
+    // MARK: Voice input and the calendar card
+
+    private func registerVoiceMethods() {
+        register("requestVoiceInput") { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let main = self?.controller else { return }
+                VoiceInputController.present(from: main)
+            }
+            return nil
+        }
+        // An event card's "add to calendar": the new-event screen filled in; the user saves it.
+        register("addCalendarEvent") { [weak self] args in
+            guard let event = JSON.object(try args.string(0)) else { return JSON.failure("invalid event") }
+            DispatchQueue.main.async {
+                guard let main = self?.controller else { return }
+                EventEditor.present(event, from: main)
+            }
+            return JSON.ok()
+        }
+    }
+
+    // MARK: App lock
+
+    private func registerAppLockMethods() {
+        register("getAppLock") { _ in JSON.string(AppLock.shared.state()) }
+        register("setAppLock") { [weak self] args in
+            let enabled = args.bool(0)
+            let minutes = args.int(1, default: 1)
+            DispatchQueue.main.async {
+                AppLock.shared.set(enabled: enabled, delayMinutes: minutes) { state in
+                    self?.controller?.dispatchPageEvent("agent-app-lock-changed", detail: state)
+                }
+            }
+            return nil
+        }
+    }
+
+    // MARK: Contacts and location (Settings → Device & tools)
+
+    private func registerPersonalMethods() {
+        register("getPersonalAccess") { _ in JSON.string(PersonalInfo.access()) }
+        register("requestPersonalAccess") { [weak self] args in
+            PersonalInfo.requestAccess(try args.string(0)) {
+                self?.controller?.dispatchPageEvent("agent-personal-access-changed", detail: PersonalInfo.access())
             }
             return nil
         }

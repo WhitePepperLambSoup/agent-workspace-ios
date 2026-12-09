@@ -1,5 +1,9 @@
 "NSCameraUsageDescription" = "Take a photo or video to send to the AI as an attachment.";
-"NSMicrophoneUsageDescription" = "Record sound with a video you attach.";
+"NSMicrophoneUsageDescription" = "Voice input, and sound for a video you attach.";
 "NSLocalNetworkUsageDescription" = "Connect to a model service on your network (such as Ollama on a computer) or to Agent Workspace on your computer.";
 "NSCalendarsFullAccessUsageDescription" = "Let the AI read your calendar and, with your approval, add events.";
 "NSCalendarsWriteOnlyAccessUsageDescription" = "Add events the AI prepared to your calendar after you approve them.";
+"NSFaceIDUsageDescription" = "Unlock the app with Face ID when the app lock is on.";
+"NSContactsUsageDescription" = "Let the AI look up a contact's phone number by name.";
+"NSLocationWhenInUseUsageDescription" = "Let the AI see where the phone is, for directions, places nearby and a call-for-help message.";
+"NSSpeechRecognitionUsageDescription" = "Turn what you say into text for the AI, and recordings in your workspace into text (on the phone; recordings are not uploaded).";

@@ -40,6 +40,11 @@ enum JSON {
     }
 }
 
+/// A value for a JSON object, null when it is missing (`String? ?? NSNull()` does not type-check).
+func jsonValue(_ value: Any?) -> Any {
+    value ?? NSNull()
+}
+
 extension Dictionary where Key == String, Value == Any {
     func string(_ key: String) -> String? { self[key] as? String }
     func bool(_ key: String) -> Bool? { (self[key] as? NSNumber).map { $0.boolValue } ?? (self[key] as? Bool) }

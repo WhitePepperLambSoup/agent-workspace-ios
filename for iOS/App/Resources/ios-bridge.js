@@ -37,6 +37,11 @@
   Object.defineProperty(window, "AndroidBridge", { value: Object.freeze(bridge), writable: false, configurable: false });
   Object.defineProperty(window, "AgentPlatform", { value: "ios", writable: false, configurable: false });
 
+  // Entry points of features the iOS version does not have yet (on-device models).
+  var hidden = document.createElement("style");
+  hidden.textContent = "#btnSetupLocal, #btnLocalModelsPage { display: none !important; }";
+  (document.head || document.documentElement).appendChild(hidden);
+
   // Page errors go to the app's diagnostics (the console is not visible on the phone).
   function report(kind, message) {
     try {
