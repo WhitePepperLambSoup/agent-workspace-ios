@@ -1,0 +1,5 @@
+"NSCameraUsageDescription" = "拍照或录像后作为附件发给 AI。";
+"NSMicrophoneUsageDescription" = "录像作为附件时录下声音。";
+"NSLocalNetworkUsageDescription" = "连接局域网里的模型服务（如电脑上的 Ollama）或电脑版 Agent Workspace。";
+"NSCalendarsFullAccessUsageDescription" = "让 AI 查看你的日程，并在你批准后添加日程。";
+"NSCalendarsWriteOnlyAccessUsageDescription" = "在你批准后把 AI 整理的日程加入日历。";

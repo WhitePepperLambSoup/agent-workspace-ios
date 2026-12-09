@@ -19,10 +19,25 @@ final class MainViewController: UIViewController {
         setUpWebView()
         setUpLoadingView()
 
+        NotificationCenter.default.addObserver(forName: .openSessionRequested, object: nil, queue: .main) { [weak self] note in
+            guard let session = note.userInfo?["session_id"] as? String else { return }
+            self?.openSession(session, attempt: 0)
+        }
+
         let engine = EngineController.shared
         engine.onStateChange = { [weak self] state in self?.engineStateChanged(state) }
         engineStateChanged(engine.state)
         if engine.state == .stopped { engine.start() }
+    }
+
+    /// Opens a conversation (a tapped notice), waiting while the page loads or switches.
+    private func openSession(_ sessionId: String, attempt: Int) {
+        let script = "window.AgentMobileUi && window.AgentMobileUi.openSession ? "
+            + "(window.AgentMobileUi.openSession(\(JSON.string(sessionId))) || window.AgentMobileUi.sessionOpening() === \(JSON.string(sessionId))) : false"
+        webView.evaluateJavaScript(script) { [weak self] value, _ in
+            guard (value as? Bool) != true, attempt < 40 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self?.openSession(sessionId, attempt: attempt + 1) }
+        }
     }
 
     private func setUpWebView() {
@@ -68,6 +83,7 @@ final class MainViewController: UIViewController {
     // MARK: Engine
 
     private func engineStateChanged(_ state: EngineController.State) {
+        if state == .ready { TaskMonitor.shared.start() } else { TaskMonitor.shared.stop() }
         switch state {
         case .starting, .stopped:
             loadingView.show(message: UiText.of("正在启动…", "Starting…"), error: nil)

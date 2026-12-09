@@ -7,7 +7,10 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         let registry = NativeRegistry.shared
         EmbeddedSecrets.register(registry)
         EngineController.register(registry)
+        ClockCalendar.register(registry)
         registry.install()
+        // Receives notification taps from the first moment, a cold start from a notice included.
+        _ = TaskMonitor.shared
         return true
     }
 

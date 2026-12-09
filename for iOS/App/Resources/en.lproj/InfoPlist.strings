@@ -1,0 +1,5 @@
+"NSCameraUsageDescription" = "Take a photo or video to send to the AI as an attachment.";
+"NSMicrophoneUsageDescription" = "Record sound with a video you attach.";
+"NSLocalNetworkUsageDescription" = "Connect to a model service on your network (such as Ollama on a computer) or to Agent Workspace on your computer.";
+"NSCalendarsFullAccessUsageDescription" = "Let the AI read your calendar and, with your approval, add events.";
+"NSCalendarsWriteOnlyAccessUsageDescription" = "Add events the AI prepared to your calendar after you approve them.";

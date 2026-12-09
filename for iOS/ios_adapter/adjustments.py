@@ -1,0 +1,203 @@
+"""Where the shared engine says or does something that is true only on Android.
+
+The engine is the Android app's (``for Android``), unchanged. A few of its modules describe the
+platform to the model (an Android app, Android's shell, a toolchain the user can install) or
+register tools that only Android can back (operating other apps through accessibility). On iOS
+those parts are adjusted as each module loads: ``install()`` runs before any engine module is
+imported, and each adjustment is applied right after its module's own code has run.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import importlib.abc
+import importlib.machinery
+import sys
+from types import ModuleType
+from typing import Any, Callable
+
+# Android's accessibility tools: iOS does not let an app read or operate other apps.
+ANDROID_SCREEN_TOOLS = ("android_observe", "android_action", "android_verify", "android_screenshot")
+
+# Sentences of the Android system prompt and what iOS says instead (mobile_runtime_controller).
+_PROMPT_CHANGES = (
+    (
+        "This runtime is embedded in an Android app.",
+        "This runtime is embedded in an iOS app on an iPhone or iPad.",
+    ),
+    (
+        "Do not assume Windows cmd, PowerShell, desktop binaries, or a separately installed Termux "
+        "environment are available.",
+        "There is no shell: iOS apps cannot start other processes, so commands, scripts and package "
+        "installs are not possible.",
+    ),
+    (
+        "embedded document parsing works without a Python executable in the shell. ",
+        "embedded document parsing works on the device. ",
+    ),
+    (
+        "When advertised, Android read_document automatically uses on-device OCR for scanned or "
+        "unmapped PDFs; use next_page",
+        "With read_document, use next_page",
+    ),
+    (" or keep inspecting raw PDF bytes in the shell when", " or inspect raw PDF bytes when"),
+)
+
+# Lines of the environment section and what iOS says instead (mobile_environment).
+_ENVIRONMENT_CHANGES = (
+    (
+        "- No Python, Git or Node executable is installed (the app's own Python is not available to "
+        "commands). The user can add them under Device & tools → Developer toolchain.",
+        "- There is no shell and no way to run programs, scripts or package installs: iOS apps "
+        "cannot start other processes.",
+    ),
+    ("- Not on this phone:", "- Not on this device:"),
+    ("; the user can add it to the home screen from the file", ""),
+)
+
+_missed: list[str] = []
+
+
+def _replace_all(text: str, changes: tuple[tuple[str, str], ...], where: str) -> str:
+    for old, new in changes:
+        if old in text:
+            text = text.replace(old, new)
+        elif where not in _missed:
+            # The Android wording changed; the rest still applies. Reported in the start-up log.
+            _missed.append(where)
+    return text
+
+
+def _adjust_runtime_controller(module: ModuleType) -> None:
+    suffix = getattr(module, "_ANDROID_SYSTEM_SUFFIX", None)
+    if isinstance(suffix, str):
+        module._ANDROID_SYSTEM_SUFFIX = _replace_all(suffix, _PROMPT_CHANGES, "system prompt")
+
+
+def _adjust_environment(module: ModuleType) -> None:
+    original = module.environment_section
+
+    def environment_section(registry: Any | None) -> str:
+        return _replace_all(original(registry), _ENVIRONMENT_CHANGES, "environment section")
+
+    environment_section.__doc__ = original.__doc__
+    module.environment_section = environment_section
+
+
+def _adjust_android_system(module: ModuleType) -> None:
+    def register_android_system_tools(registry: Any, bridge: Any | None = None) -> dict[str, Any]:
+        """iOS: the screen tools are neither offered nor listed as waiting for a setting."""
+        tools = getattr(registry, "_tools", None)
+        if isinstance(tools, dict):
+            for name in ANDROID_SCREEN_TOOLS:
+                tools.pop(name, None)
+        unavailable = dict(getattr(registry, "_android_unavailable", {}) or {})
+        for name in ANDROID_SCREEN_TOOLS:
+            unavailable.pop(name, None)
+        registry._android_unavailable = unavailable
+        return {
+            "available": False,
+            "enabled": False,
+            "connected": False,
+            "screenshot_supported": False,
+            "reason": "iOS does not let apps operate other apps",
+        }
+
+    module.register_android_system_tools = register_android_system_tools
+
+
+_ALARM_NOTE = (
+    "iOS does not let apps add alarms or timers to the Clock app: at that time the phone shows a "
+    "notification with a sound (silent mode or a Focus can quiet it). Tell the user."
+)
+
+
+def _adjust_clock_calendar(module: ModuleType) -> None:
+    """Alarms and timers are notifications at the time on iOS (App/Native/ClockCalendar.swift)."""
+    original = module._delivery
+
+    def _delivery(summary: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
+        if result.get("delivered") == "notification_at_time":
+            summary["delivered"] = "notification_at_time"
+            summary["note"] = _ALARM_NOTE
+            return summary
+        return original(summary, result)
+
+    module._delivery = _delivery
+    descriptions = {
+        "SetAlarmTool": (
+            "Set an alarm. On this iPhone it is a notification with a sound at that time (apps cannot "
+            "add alarms to the Clock app). Give time as HH:MM (24-hour) for a time of day, or "
+            "in_minutes for an alarm that many minutes from now. days repeats it on those weekdays. "
+            "For a countdown use set_timer instead."
+        ),
+        "SetTimerTool": (
+            "Start a countdown. On this iPhone it ends with a notification and a sound (apps cannot "
+            "start the Clock app's timer)."
+        ),
+    }
+    for name, description in descriptions.items():
+        tool = getattr(module, name, None)
+        spec = getattr(tool, "_SPEC", None)
+        if spec is not None:
+            tool._SPEC = dataclasses.replace(spec, description=description)
+
+
+ADJUSTMENTS: dict[str, Callable[[ModuleType], None]] = {
+    "mobile_runtime_controller": _adjust_runtime_controller,
+    "mobile_environment": _adjust_environment,
+    "android_adapter.android_system": _adjust_android_system,
+    "android_adapter.clock_calendar": _adjust_clock_calendar,
+}
+
+
+class _AdjustingLoader(importlib.abc.Loader):
+    """Runs the module's own loader, then its iOS adjustment."""
+
+    def __init__(self, loader: importlib.abc.Loader, adjust: Callable[[ModuleType], None]) -> None:
+        self._loader = loader
+        self._adjust = adjust
+
+    def create_module(self, spec: importlib.machinery.ModuleSpec) -> ModuleType | None:
+        return self._loader.create_module(spec)
+
+    def exec_module(self, module: ModuleType) -> None:
+        self._loader.exec_module(module)
+        self._adjust(module)
+
+    def __getattr__(self, name: str) -> Any:
+        # get_data, get_resource_reader and the like: the original loader's.
+        return getattr(self._loader, name)
+
+
+class _AdjustingFinder(importlib.abc.MetaPathFinder):
+    def find_spec(self, name: str, path: Any, target: ModuleType | None = None) -> Any:
+        adjust = ADJUSTMENTS.get(name)
+        if adjust is None:
+            return None
+        for finder in sys.meta_path:
+            if finder is self or not hasattr(finder, "find_spec"):
+                continue
+            spec = finder.find_spec(name, path, target)
+            if spec is not None:
+                break
+        else:
+            return None
+        if spec.loader is not None:
+            spec.loader = _AdjustingLoader(spec.loader, adjust)
+        return spec
+
+
+def install() -> None:
+    """Applies the adjustments to modules loaded from now on (and to any already loaded)."""
+    if not any(isinstance(finder, _AdjustingFinder) for finder in sys.meta_path):
+        sys.meta_path.insert(0, _AdjustingFinder())
+    for name, adjust in ADJUSTMENTS.items():
+        module = sys.modules.get(name)
+        if module is not None:
+            adjust(module)
+
+
+def missed() -> list[str]:
+    """Parts whose Android wording was not found (the engine changed since this was written)."""
+    return list(_missed)

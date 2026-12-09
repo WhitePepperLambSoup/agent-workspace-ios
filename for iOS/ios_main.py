@@ -21,9 +21,11 @@ for path in (APP_DIR / "for iOS", APP_DIR / "for Android", APP_DIR / "src"):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from ios_adapter import java_shim  # noqa: E402
+from ios_adapter import adjustments, java_shim  # noqa: E402
 
 java_shim.install()
+# Before any engine module loads: the parts of the Android engine that are true only on Android.
+adjustments.install()
 
 
 def _native(target: str, *arguments: object) -> object:

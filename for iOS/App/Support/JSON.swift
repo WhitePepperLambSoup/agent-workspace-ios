@@ -11,6 +11,11 @@ enum JSON {
         parse(text) as? [String: Any]
     }
 
+    /// An object as text; dictionary literals with mixed value types take their type from here.
+    static func string(_ object: [String: Any]) -> String {
+        string(Optional<Any>.some(object))
+    }
+
     static func string(_ value: Any?) -> String {
         let value = value ?? NSNull()
         guard JSONSerialization.isValidJSONObject([value]),

@@ -7,6 +7,57 @@ extension WebBridge {
         registerProviderMethods()
         registerEngineMethods()
         registerDeviceMethods()
+        registerFileMethods()
+        registerNotificationMethods()
+        registerCalendarMethods()
+    }
+
+    // MARK: Task notifications
+
+    private func registerNotificationMethods() {
+        register("getNotificationSettings") { _ in
+            JSON.string(["enabled": TaskMonitor.notificationsEnabled, "permission_granted": TaskMonitor.permissionGranted()])
+        }
+        register("setTaskNotificationsEnabled") { [weak self] args in
+            let enabled = args.bool(0)
+            TaskMonitor.notificationsEnabled = enabled
+            if enabled {
+                TaskMonitor.requestPermission { _ in
+                    self?.controller?.dispatchPageEvent("agent-notification-settings-changed", detail: [String: Any]())
+                }
+            } else {
+                TaskMonitor.cancelAll()
+            }
+            return nil
+        }
+        register("openNotificationSettings") { [weak self] _ in
+            self?.onMain {
+                let address = UIApplication.openNotificationSettingsURLString
+                if let url = URL(string: address) { UIApplication.shared.open(url) }
+            }
+            return nil
+        }
+    }
+
+    // MARK: Calendar
+
+    private func registerCalendarMethods() {
+        register("getCalendarAccess") { _ in JSON.string(ClockCalendar.access()) }
+        register("requestCalendarAccess") { [weak self] _ in
+            ClockCalendar.requestAccess {
+                self?.controller?.dispatchPageEvent("agent-calendar-access-changed", detail: ClockCalendar.access())
+            }
+            return nil
+        }
+    }
+
+    // MARK: Workspace files
+
+    private func registerFileMethods() {
+        register("workspaceFileAction") { [weak self] args in
+            guard let self else { return JSON.failure("The app is closing") }
+            return self.files.queue(try args.string(0))
+        }
     }
 
     // MARK: Page storage and language

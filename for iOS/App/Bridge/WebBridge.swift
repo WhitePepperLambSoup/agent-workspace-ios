@@ -16,7 +16,10 @@ final class WebBridge {
 
     static let promptMarker = "__aw_bridge__"
 
-    weak var controller: MainViewController?
+    weak var controller: MainViewController? {
+        didSet { files.controller = controller }
+    }
+    let files = WorkspaceFiles()
     private var methods: [String: Method] = [:]
     let queue = DispatchQueue(label: "web-bridge", qos: .userInitiated)
 

@@ -46,8 +46,10 @@ jobs:
         run: xcodegen generate --spec project.yml
 
       - name: Build for the simulator
+        # xcodebuild writes errors and the BUILD FAILED line to stderr: both go to the log, and a
+        # failed build stops the job even though an incomplete .app may exist.
         run: |
-          set -o pipefail
+          status=0
           xcodebuild build \
             -project AgentWorkspace.xcodeproj \
             -scheme AgentWorkspace \
@@ -55,7 +57,9 @@ jobs:
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/dd-sim \
-            | tee build/xcodebuild-sim.log | grep -E "error:|warning: .*Swift|BUILD (SUCCEEDED|FAILED)" || true
+            > build/xcodebuild-sim.log 2>&1 || status=$?
+          grep -E "error:|warning: .*Swift|BUILD (SUCCEEDED|FAILED)|PhaseScriptExecution failed" build/xcodebuild-sim.log | head -200 || true
+          if [ "$status" -ne 0 ]; then tail -60 build/xcodebuild-sim.log; exit "$status"; fi
           test -d build/dd-sim/Build/Products/Debug-iphonesimulator/AgentWorkspace.app
 
       - name: Start in the simulator
@@ -63,7 +67,7 @@ jobs:
 
       - name: Build for devices (unsigned)
         run: |
-          set -o pipefail
+          status=0
           xcodebuild build \
             -project AgentWorkspace.xcodeproj \
             -scheme AgentWorkspace \
@@ -72,7 +76,9 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build/dd-device \
             CODE_SIGNING_ALLOWED=NO \
-            | tee build/xcodebuild-device.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+            > build/xcodebuild-device.log 2>&1 || status=$?
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)|PhaseScriptExecution failed" build/xcodebuild-device.log | head -200 || true
+          if [ "$status" -ne 0 ]; then tail -60 build/xcodebuild-device.log; exit "$status"; fi
           test -d build/dd-device/Build/Products/Release-iphoneos/AgentWorkspace.app
 
       - name: Package IPA

@@ -48,6 +48,9 @@ targets:
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGNING_REQUIRED: NO
         DEVELOPMENT_TEAM: ""
+        # Python's helper installs the extension modules of one architecture (lib-$ARCHS); the
+        # simulator is Apple silicon only, as is every iPhone.
+        "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
     # After resources are copied; the helper converts every .so into a signed framework.
     postBuildScripts:
       - name: Install Python runtime
@@ -62,3 +65,6 @@ targets:
           source "$PROJECT_DIR/Support/Python.xcframework/build/utils.sh"
           rsync -a --delete "$PROJECT_DIR/build/app_packages/" "$CODESIGNING_FOLDER_PATH/app_packages"
           install_python Support/Python.xcframework app app_packages
+          # A bundle without the standard library's extension modules starts and fails at import.
+          ls "$CODESIGNING_FOLDER_PATH"/python/lib/python3.*/lib-dynload/math.*.fwork > /dev/null
+          ls "$CODESIGNING_FOLDER_PATH"/Frameworks/math.framework/math > /dev/null
