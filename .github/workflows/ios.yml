@@ -39,6 +39,16 @@ jobs:
       - name: Prepare Python runtime and packages
         run: bash scripts/prepare_python.sh
 
+      # The Simulator slice is built from source (llama.cpp ships none); about ten minutes, so kept.
+      - name: Restore the on-device model engine
+        uses: actions/cache@v4
+        with:
+          path: |
+            for iOS/Support/llama.xcframework
+            for iOS/Support/llama-headers
+            for iOS/Support/llama-vendor
+          key: llama-b11146-${{ hashFiles('for iOS/scripts/prepare_llama.sh') }}
+
       - name: Prepare the on-device model engine
         run: bash scripts/prepare_llama.sh
 
