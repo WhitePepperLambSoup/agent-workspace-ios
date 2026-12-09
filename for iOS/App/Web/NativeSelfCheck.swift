@@ -1,0 +1,151 @@
+import Foundation
+
+/// The CI start check's test of the native tools the engine calls (launched with --smoke-walk):
+/// writes a PDF as text and as Markdown with math, renders a page with text recognition, makes a
+/// long picture, checks a page and drives the in-app browser. Each result goes to
+/// diagnostics/selfcheck.json, which the start check keeps with its screenshots.
+enum NativeSelfCheck {
+    // Main queue only: the page can become ready more than once (an engine restart reloads it).
+    private static var started = false
+
+    static func runIfRequested() {
+        guard ProcessInfo.processInfo.arguments.contains("--smoke-walk"), !started else { return }
+        started = true
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 3) { run() }
+    }
+
+    private static func run() {
+        var results: [[String: Any]] = []
+        func record(_ name: String, _ body: () throws -> [String: Any]) {
+            let started = Date()
+            var entry: [String: Any] = ["name": name]
+            do {
+                entry.merge(try body()) { _, new in new }
+                entry["ok"] = entry["ok"] ?? true
+            } catch {
+                entry["ok"] = false
+                entry["error"] = String(describing: error)
+            }
+            entry["seconds"] = (Date().timeIntervalSince(started) * 10).rounded() / 10
+            results.append(entry)
+            save(results, done: false)
+        }
+
+        var pdf: URL?
+        record("create_pdf text") {
+            let output = try job { root, id in
+                try call(["action": "create_pdf", "request_id": id, "title": "自检 Self check",
+                          "content": "第一行 first line\n第二行 second line\n" + String(repeating: "长文本 long text ", count: 400)])
+                return root.appendingPathComponent("output.pdf")
+            }
+            pdf = output
+            return ["bytes": size(output)]
+        }
+        record("create_pdf markdown") {
+            try job { _, id in
+                let answer = try call(["action": "create_pdf", "request_id": id, "format": "markdown", "title": "公式",
+                                       "content": "## 二次方程\n\n$$x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}$$\n\n| a | b |\n|---|---|\n| 1 | 2 |"])
+                return ["pages": jsonValue(answer["total_pages"]), "math_errors": jsonValue(answer["math_errors"])]
+            }
+        }
+        record("render_pdf with text recognition") {
+            guard let pdf else { throw Failure("no PDF from the first step") }
+            return try job { root, id in
+                try FileManager.default.copyItem(at: pdf, to: root.appendingPathComponent("input.pdf"))
+                let answer = try call(["action": "render_pdf", "request_id": id, "pages": [1], "ocr": true])
+                let page = (answer["outputs"] as? [[String: Any]])?.first ?? [:]
+                let text = page["ocr_text"] as? String ?? ""
+                guard text.contains("first line") || text.contains("第一行") else { throw Failure("recognized: \(text.prefix(120))") }
+                return ["width": jsonValue(page["width"]), "height": jsonValue(page["height"]), "text": String(text.prefix(80))]
+            }
+        }
+        record("long_image") {
+            guard let pdf else { throw Failure("no PDF from the first step") }
+            return try job { root, id in
+                try FileManager.default.copyItem(at: pdf, to: root.appendingPathComponent("input.pdf"))
+                let answer = try call(["action": "long_image", "request_id": id, "width": 1080])
+                let outputs = answer["outputs"] as? [[String: Any]] ?? []
+                return ["pictures": outputs.count, "height": jsonValue(outputs.first?["height"])]
+            }
+        }
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("selfcheck-\(UUID().uuidString)", isDirectory: true)
+        let page = folder.appendingPathComponent("index.html")
+        record("check_page") {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let html = "<!doctype html><title>Self check</title><h1 id=t>页面自检</h1><img src=\"https://example.com/x.png\">"
+                + "<script>document.getElementById('t').textContent += ' ok'; localStorage.setItem('k', '1');"
+                + " console.error('deliberate error ' + localStorage.getItem('k'));</script>"
+            try Data(html.utf8).write(to: page)
+            let report = PageCheck.run(root: folder.path, path: "index.html")
+            guard report["ok"] as? Bool == true else { throw Failure(JSON.string(report)) }
+            let console = report["console"] as? [[String: Any]] ?? []
+            guard let shown = report["page"] as? [String: Any], (shown["text"] as? Int ?? 0) > 0 else {
+                throw Failure("no page report: \(JSON.string(report))")
+            }
+            guard console.contains(where: { ($0["text"] as? String)?.contains("deliberate error 1") == true }) else {
+                throw Failure("the page's error was not reported: \(JSON.string(console))")
+            }
+            let refused = console.contains(where: { ($0["text"] as? String)?.contains("Content Security Policy") == true })
+            return ["page": shown, "console": console.count, "refused": refused]
+        }
+        record("browser") {
+            let opened = try browser(["action": "open_file", "root": folder.path, "path": "index.html"])
+            let value = try browser(["action": "evaluate", "script": "document.getElementById('t').textContent"])
+            let text = value["value"] as? String ?? ""
+            guard text.contains("页面自检 ok") else { throw Failure("page value: \(text)") }
+            let shot = try browser(["action": "screenshot"])
+            let picture = shot["screenshot"] as? [String: Any] ?? [:]
+            let blocked = try browser(["action": "navigate", "url": "file:///etc/hosts"])
+            _ = try? browser(["action": "close"])
+            return ["title": jsonValue(opened["title"]), "blank": jsonValue(picture["blank"]),
+                    "file_url_refused": blocked["ok"] as? Bool == false]
+        }
+        try? FileManager.default.removeItem(at: folder)
+        save(results, done: true)
+    }
+
+    private struct Failure: Error, CustomStringConvertible {
+        let description: String
+        init(_ description: String) { self.description = description }
+    }
+
+    @discardableResult
+    private static func call(_ request: [String: Any]) throws -> [String: Any] {
+        let answer = JSON.object(DocumentBridge.execute(JSON.string(request))) ?? [:]
+        guard answer["ok"] as? Bool == true else { throw Failure(JSON.string(answer)) }
+        return answer
+    }
+
+    /// A document job, released afterwards whatever happens.
+    private static func job<T>(_ body: (URL, String) throws -> T) throws -> T {
+        let started = JSON.object(DocumentBridge.startJob()) ?? [:]
+        guard let id = started["job_id"] as? String, let root = started["root"] as? String else { throw Failure(JSON.string(started)) }
+        defer { _ = DocumentBridge.release(id) }
+        let result = try body(URL(fileURLWithPath: root), id)
+        if let url = result as? URL {
+            // Kept for the steps after this one.
+            let kept = FileManager.default.temporaryDirectory.appendingPathComponent("selfcheck-\(UUID().uuidString).pdf")
+            try FileManager.default.copyItem(at: url, to: kept)
+            return kept as! T
+        }
+        return result
+    }
+
+    private static func browser(_ request: [String: Any]) throws -> [String: Any] {
+        let answer = JSON.object(AgentBrowser.shared.execute(JSON.string(request))) ?? [:]
+        if request["action"] as? String == "navigate" { return answer }
+        guard answer["ok"] as? Bool == true else { throw Failure(JSON.string(answer)) }
+        return answer
+    }
+
+    private static func size(_ url: URL) -> Int {
+        (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+    }
+
+    private static func save(_ results: [[String: Any]], done: Bool) {
+        let failed = results.filter { $0["ok"] as? Bool != true }.map { $0["name"] as? String ?? "" }
+        let report: [String: Any] = ["done": done, "failed": failed, "results": results]
+        try? Data(JSON.string(report).utf8).write(to: AppPaths.diagnosticsDir.appendingPathComponent("selfcheck.json"), options: .atomic)
+    }
+}

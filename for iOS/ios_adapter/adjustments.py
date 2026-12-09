@@ -38,7 +38,8 @@ _PROMPT_CHANGES = (
     (
         "When advertised, Android read_document automatically uses on-device OCR for scanned or "
         "unmapped PDFs; use next_page",
-        "With read_document, use next_page",
+        "When advertised, read_document automatically uses on-device text recognition for scanned "
+        "or unmapped PDFs; use next_page",
     ),
     (" or keep inspecting raw PDF bytes in the shell when", " or inspect raw PDF bytes when"),
 )

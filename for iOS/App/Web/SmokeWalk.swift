@@ -48,8 +48,9 @@ enum SmokeWalk {
         let step = steps[index]
         main.evaluate("try { \(step.script); true } catch (e) { String(e) }") { value in
             if let problem = value as? String { NSLog("[walk] %@: %@", step.name, problem) }
-            // Rendered and settled, then marked; the script has time to take its picture.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            // Rendered and settled, then marked; the script has time to take its picture. (The CI
+            // simulator draws slowly: at 2 s the pictures showed the page of two steps before.)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
                 mark(step.name)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3) { Self.step(index + 1, main) }
             }

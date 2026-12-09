@@ -34,7 +34,9 @@
 | 备份与恢复（可加口令，与安卓版的备份互通） | 已完成，加密格式在云端检查通过，待真机验证 |
 | 完整模型设置窗口、导出诊断日志、检查更新、分享码签名（与安卓版互认） | 已完成，待真机验证 |
 | 快捷指令、小组件、后台继续任务 | 计划中 |
-| 连接电脑版、PDF 与文字识别、应用内浏览器 | 计划中 |
+| 读 PDF（含扫描件的文字识别，在手机上）、生成 PDF（Markdown、LaTeX 公式）、对话导出长图 | 已完成，待真机验证 |
+| 应用内浏览器（AI 打开网页、点按、填写、截图）、网页预览（AI 写的网页和小工具在应用里隔离运行）、检查网页 | 已完成，待真机验证 |
+| 连接电脑版 | 计划中 |
 | 本地模型 | 计划中 |
 
 ### iOS 上做不到的部分
@@ -100,7 +102,9 @@ Apps signed with a free Apple ID must be signed again after 7 days (Sideloadly a
 | Backup and restore (optionally locked with a passphrase, interchangeable with Android backups) | Done, the encryption format passes the CI check, not yet checked on a device |
 | Full model settings, exporting diagnostics, checking for updates, signed share codes (accepted by the Android app) | Done, not yet checked on a device |
 | Shortcuts, widgets, continuing tasks in the background | Planned |
-| Desktop link, PDF and text recognition, in-app browser | Planned |
+| Reading PDFs (scans recognized on the device), writing PDFs (Markdown, LaTeX math), conversations as long pictures | Done, not yet checked on a device |
+| In-app browser (the AI opens pages, taps, fills in, takes screenshots), HTML preview (pages and small tools the AI writes run isolated in the app), page check | Done, not yet checked on a device |
+| Desktop link | Planned |
 | On-device models | Planned |
 
 ### What iOS does not allow

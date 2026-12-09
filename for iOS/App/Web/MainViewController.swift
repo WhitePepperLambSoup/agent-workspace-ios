@@ -213,6 +213,7 @@ extension MainViewController: WKNavigationDelegate {
                 self.loadingView.hide()
                 StartupRecord.update(page: "ready")
                 SmokeWalk.runIfRequested(self)
+                NativeSelfCheck.runIfRequested()
                 if !self.updateCheckedThisRun, !ProcessInfo.processInfo.arguments.contains("--smoke-walk") {
                     self.updateCheckedThisRun = true
                     UpdateCheck.checkIfDue(from: self, atStart: true)

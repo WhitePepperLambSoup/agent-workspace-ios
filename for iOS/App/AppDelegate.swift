@@ -12,6 +12,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         AudioTranscriber.register(registry)
         PersonalInfo.register(registry)
         SystemSettings.register(registry)
+        DocumentBridge.register(registry)
+        AgentBrowser.register(registry)
         registry.install()
         // Receives notification taps from the first moment, a cold start from a notice included.
         _ = TaskMonitor.shared

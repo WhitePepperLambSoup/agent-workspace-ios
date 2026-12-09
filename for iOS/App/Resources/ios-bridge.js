@@ -42,6 +42,38 @@
   hidden.textContent = "#btnSetupLocal, #btnLocalModelsPage { display: none !important; }";
   (document.head || document.documentElement).appendChild(hidden);
 
+  // Sentences of the shared page that are true only on Android, in each of its languages, and what
+  // they say on iOS. Applied to the listed elements whenever the page writes their text.
+  var wording = {
+    appLockHint: [
+      ["；悬浮球、圈选提问这些快捷入口不受影响。", "。"],
+      ["；懸浮球、圈選提問這些快捷入口不受影響。", "。"],
+      ["; the floating bubble and circle-to-ask are not affected.", "."],
+      ["フローティングボタンや囲んで質問などのショートカットには影響しません。", ""],
+      [" 플로팅 버튼, 동그라미로 질문 같은 바로가기는 영향을 받지 않습니다.", ""],
+      ["（或系统低于 Android 10）", ""],
+      ["（或系統低於 Android 10）", ""],
+      [" (or is older than Android 10)", ""],
+      ["（または Android 10 未満の）", ""],
+      ["(또는 Android 10 미만) ", " "]
+    ]
+  };
+  function reword(element, changes) {
+    var text = element.textContent;
+    var changed = text;
+    changes.forEach(function (change) { changed = changed.split(change[0]).join(change[1]); });
+    if (changed !== text) element.textContent = changed;
+  }
+  document.addEventListener("DOMContentLoaded", function () {
+    Object.keys(wording).forEach(function (id) {
+      var element = document.getElementById(id);
+      if (!element) return;
+      reword(element, wording[id]);
+      new MutationObserver(function () { reword(element, wording[id]); })
+        .observe(element, { childList: true, characterData: true, subtree: true });
+    });
+  });
+
   // Page errors go to the app's diagnostics (the console is not visible on the phone).
   function report(kind, message) {
     try {

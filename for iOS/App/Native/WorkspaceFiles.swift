@@ -222,6 +222,15 @@ final class WorkspaceFiles: NSObject {
     // MARK: The system's file screens (main queue)
 
     private func present(_ request: Request, _ file: Cached, from controller: MainViewController) {
+        // Pages and small tools the agent wrote run in the app's isolated preview (Quick Look would
+        // show them without their scripts).
+        if ["html", "htm"].contains(file.url.pathExtension.lowercased()) {
+            preview = (request, file)
+            HtmlPreviewController.present(file: file.url, from: controller.topPresenter()) { [weak self] in self?.previewClosed() }
+            releasePicker()
+            report(request.result(true))
+            return
+        }
         guard QLPreviewController.canPreview(file.url as NSURL) else {
             // No built-in viewer: the share sheet lists apps that can open it.
             share(request, file, from: controller)
@@ -289,6 +298,10 @@ extension WorkspaceFiles: QLPreviewControllerDataSource, QLPreviewControllerDele
     }
 
     func previewControllerDidDismiss(_ controller: QLPreviewController) {
+        previewClosed()
+    }
+
+    fileprivate func previewClosed() {
         guard let current = preview else { return }
         preview = nil
         try? FileManager.default.removeItem(at: current.file.folder)

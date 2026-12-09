@@ -82,7 +82,7 @@ if [ "$result" = "ready" ]; then
     # One screenshot per step of the page walk; a missing step is not a failure.
     last=""
     walk_start=$(date +%s)
-    while [ $(( $(date +%s) - walk_start )) -lt 120 ]; do
+    while [ $(( $(date +%s) - walk_start )) -lt 240 ]; do
         step="$(cat "$WALK" 2>/dev/null || true)"
         if [ -n "$step" ] && [ "$step" != "$last" ]; then
             [ "$step" = "done" ] && break
@@ -92,6 +92,10 @@ if [ "$result" = "ready" ]; then
         sleep 1
     done
     echo "Page walk: last step ${last:-none}"
+    # The native tools' own test ran alongside the walk (App/Web/NativeSelfCheck.swift).
+    echo "--- native self-check ---"
+    cat "$DATA/Library/Application Support/AgentWorkspace/diagnostics/selfcheck.json" 2>/dev/null || echo "(no self-check record)"
+    echo
 fi
 cp "$STATUS" "$OUT/startup.json" 2>/dev/null || true
 cp -R "$DATA/Library/Application Support/AgentWorkspace/diagnostics" "$OUT/diagnostics" 2>/dev/null || true
