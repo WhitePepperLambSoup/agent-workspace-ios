@@ -92,10 +92,15 @@ final class EngineController {
             let deadline = Date().addingTimeInterval(180)
             while Date() < deadline {
                 guard let self, self.generation == current, PythonEngine.isRunning() || self.state == .starting else { return }
+                // Only the port this engine wrote after it bound it (the files are cleared before each
+                // start): no guessed port, where another app could be listening and get the token.
+                // (Android checks /mobile/identity because its engine is a separate service; this one
+                // runs in the app's own process.)
                 if let token = try? String(contentsOf: AppPaths.serveToken, encoding: .utf8)
-                    .trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty {
-                    let port = (try? String(contentsOf: AppPaths.servePort, encoding: .utf8))
-                        .flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? 8080
+                    .trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty,
+                   let port = (try? String(contentsOf: AppPaths.servePort, encoding: .utf8))
+                    .flatMap({ Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }),
+                   (1...65535).contains(port) {
                     let base = "http://127.0.0.1:\(port)"
                     if Self.healthy(base: base, token: token) {
                         DispatchQueue.main.async {
