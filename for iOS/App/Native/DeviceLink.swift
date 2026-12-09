@@ -21,14 +21,10 @@ enum DeviceLinkNotices {
         registry.register("DeviceLinkNotices", ["execute": { args in DeviceLinkNotices.execute(try args.string(0)) }])
         let copy = UNNotificationAction(identifier: copyAction, title: UiText.of("复制", "Copy"), options: [])
         let open = UNNotificationAction(identifier: openAction, title: UiText.of("打开", "Open"), options: [.foreground])
-        let center = UNUserNotificationCenter.current()
-        center.getNotificationCategories { existing in
-            let text = DeviceLinkNotices.textCategory, link = DeviceLinkNotices.linkCategory
-            var categories = existing.filter { $0.identifier != text && $0.identifier != link }
-            categories.insert(UNNotificationCategory(identifier: text, actions: [copy], intentIdentifiers: [], options: []))
-            categories.insert(UNNotificationCategory(identifier: link, actions: [copy, open], intentIdentifiers: [], options: []))
-            center.setNotificationCategories(categories)
-        }
+        NotificationCategories.add([
+            UNNotificationCategory(identifier: textCategory, actions: [copy], intentIdentifiers: [], options: []),
+            UNNotificationCategory(identifier: linkCategory, actions: [copy, open], intentIdentifiers: [], options: []),
+        ])
     }
 
     static func execute(_ raw: String) -> String {

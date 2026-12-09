@@ -108,38 +108,54 @@ def _adjust_android_system(module: ModuleType) -> None:
 
 
 _ALARM_NOTE = (
-    "iOS does not let apps add alarms or timers to the Clock app: at that time the phone shows a "
-    "notification with a sound (silent mode or a Focus can quiet it). Tell the user."
+    "This iPhone shows a notification with a sound at that time (silent mode or a Focus can quiet "
+    "it): iOS before 26 does not let apps set real alarms. Tell the user."
+)
+_ALARMS_OFF_NOTE = (
+    "Alarms are turned off for this app (iOS Settings → Agent Workspace → Alarms), so the phone "
+    "shows a notification with a sound at that time instead, which silent mode or a Focus can "
+    "quiet. Tell the user, and how to turn alarms on."
+)
+_SYSTEM_ALARM_NOTE = (
+    "It is a system alarm: it rings in silent mode and fills the Lock Screen, like the Clock app's, "
+    "but the Clock app does not list it. list_alarms shows it and cancel_alarm removes it."
 )
 
 
 def _adjust_clock_calendar(module: ModuleType) -> None:
-    """Alarms and timers are notifications at the time on iOS (App/Native/ClockCalendar.swift)."""
+    """Alarms and timers are system alarms on iOS 26 and notifications before (App/Native/ClockCalendar.swift)."""
     original = module._delivery
 
     def _delivery(summary: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
-        if result.get("delivered") == "notification_at_time":
+        delivered = result.get("delivered")
+        if delivered == "system_alarm":
+            summary["delivered"] = "system_alarm"
+            summary["id"] = result.get("id")
+            summary["note"] = _SYSTEM_ALARM_NOTE
+            return summary
+        if delivered == "notification_at_time":
             summary["delivered"] = "notification_at_time"
-            summary["note"] = _ALARM_NOTE
+            summary["note"] = _ALARMS_OFF_NOTE if result.get("alarms_off") else _ALARM_NOTE
             return summary
         return original(summary, result)
 
     module._delivery = _delivery
     descriptions = {
         "SetAlarmTool": (
-            "Set an alarm. On this iPhone it is a notification with a sound at that time (apps cannot "
-            "add alarms to the Clock app). Give time as HH:MM (24-hour) for a time of day, or "
-            "in_minutes for an alarm that many minutes from now. days repeats it on those weekdays. "
-            "For a countdown use set_timer instead."
+            "Set an alarm. On iOS 26 and later it is a system alarm that rings in silent mode "
+            "(not listed in the Clock app: list_alarms and cancel_alarm manage it); on older iOS, "
+            "or when alarms are off for this app, it is a notification with a sound. Give time as HH:MM "
+            "(24-hour) for a time of day, or in_minutes for an alarm that many minutes from now. "
+            "days repeats it on those weekdays. For a countdown use set_timer instead."
         ),
         "SetTimerTool": (
-            "Start a countdown. On this iPhone it ends with a notification and a sound (apps cannot "
-            "start the Clock app's timer)."
+            "Start a countdown. On iOS 26 and later it ends with a system alarm (list_alarms "
+            "and cancel_alarm manage it); before that with a notification and a sound, since apps "
+            "cannot start the Clock app's timer."
         ),
     }
     for name, description in descriptions.items():
         _describe(module, name, description)
-
 
 def _describe(module: ModuleType, tool_name: str, description: str) -> None:
     tool = getattr(module, tool_name, None)
@@ -178,8 +194,12 @@ def _adjust_personal_tools(module: ModuleType) -> None:
     original = module.personal_tools
 
     def personal_tools() -> dict[str, Any]:
+        from .ios_tools import ios_tools
+
         tools = dict(original())
         tools.pop("recent_notifications", None)
+        # run_shortcut in place of the switches iOS keeps from apps; the alarm list for iOS 26.
+        tools.update(ios_tools())
         return tools
 
     module.personal_tools = personal_tools
@@ -197,7 +217,8 @@ def _adjust_personal_tools(module: ModuleType) -> None:
             description=(
                 "Set the screen brightness (action brightness, percent). iOS does not let apps change "
                 "volume, Do Not Disturb, Wi-Fi or Bluetooth, or control another app's playback: for "
-                "those, tell the user to use Control Center."
+                "those use run_shortcut with a shortcut the user has for it, or tell the user to use "
+                "Control Center."
             ),
             input_schema={
                 "type": "object",

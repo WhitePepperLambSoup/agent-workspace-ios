@@ -126,6 +126,8 @@
 	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
 	<string>在你批准后把 AI 整理的日程加入日历。</string>
 	<!-- The app lock (Settings → Privacy). -->
+	<key>NSAlarmKitUsageDescription</key>
+	<string>AI 按你的要求设的闹钟和计时器会像系统闹钟一样响铃，静音模式下也会响。</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>开启应用锁后，用面容 ID 解锁应用。</string>
 	<!-- find_contacts and current_location. -->

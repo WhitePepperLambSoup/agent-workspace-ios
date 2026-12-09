@@ -7,3 +7,4 @@
 "NSContactsUsageDescription" = "让 AI 按名字查联系人的电话号码。";
 "NSLocationWhenInUseUsageDescription" = "让 AI 查看手机现在的位置，用于导航、附近地点和求助短信。";
 "NSSpeechRecognitionUsageDescription" = "把你说的话转成文字发给 AI，以及把工作区里的录音转成文字（在手机上进行，录音不会上传）。";
+"NSAlarmKitUsageDescription" = "AI 按你的要求设的闹钟和计时器会像系统闹钟一样响铃，静音模式下也会响。";

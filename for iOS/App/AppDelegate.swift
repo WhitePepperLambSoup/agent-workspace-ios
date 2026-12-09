@@ -21,6 +21,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         ScheduleNotices.register(registry)
         TriggerEvents.register(registry)
         WidgetData.register(registry)
+        IosAlarms.register(registry)
+        ShortcutRunner.register(registry)
+        NotificationReply.registerCategory()
         registry.install()
         // Receives notification taps from the first moment, a cold start from a notice included.
         _ = TaskMonitor.shared

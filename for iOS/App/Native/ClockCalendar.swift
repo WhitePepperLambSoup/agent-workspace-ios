@@ -1,12 +1,15 @@
+import AlarmKit
 import EventKit
 import UIKit
 import UserNotifications
 
 /// The clock and calendar tools' native side (Android: AndroidClockCalendar).
 ///
-/// Android hands alarms and timers to the Clock app. iOS has no way for an app to add those, so
-/// here they are notifications with a sound at the time (the engine tells the model so, see
-/// ios_adapter/adjustments.py). The calendar is the system calendar through EventKit.
+/// Android hands alarms and timers to the Clock app. iOS has no way for an app to add those. On
+/// iOS 26 they are the system's own alarms through AlarmKit (SystemAlarms); before that, or when
+/// the user turned alarms off for the app, they are notifications with a sound at the time (the
+/// engine tells the model which, see ios_adapter/adjustments.py). The calendar is the system
+/// calendar through EventKit.
 enum ClockCalendar {
     private static let store = EKEventStore()
 
@@ -45,6 +48,26 @@ enum ClockCalendar {
         let label = String((request.string("label") ?? "").prefix(60))
         // java.util.Calendar days (Sunday = 1) are also Foundation's weekday numbers.
         let days = (request["days"] as? [NSNumber] ?? []).map(\.intValue).filter { (1...7).contains($0) }
+        let time = String(format: "%02d:%02d", hour, minute)
+        var alarmsOff = false
+        if #available(iOS 26.0, *) {
+            let schedule: Alarm.Schedule
+            if let minutes = request.int("in_minutes") {
+                schedule = .fixed(Date().addingTimeInterval(TimeInterval(minutes * 60)))
+            } else {
+                let at = Alarm.Schedule.Relative.Time(hour: hour, minute: minute)
+                schedule = .relative(Alarm.Schedule.Relative(time: at, repeats: days.isEmpty ? .never : .weekly(SystemAlarms.weekdays(days))))
+            }
+            let title = label.isEmpty ? UiText.of("闹钟", "Alarm") : label
+            switch SystemAlarms.schedule(schedule, title: title, record: ["kind": "alarm", "time": time, "days": days]) {
+            case .scheduled(let id):
+                return JSON.string(["ok": true, "delivered": "system_alarm", "time": time, "id": id])
+            case .notAllowed:
+                alarmsOff = true
+            case .failed(let message):
+                NSLog("[clock] system alarm failed, using a notification: %@", message)
+            }
+        }
         let content = UNMutableNotificationContent()
         content.title = label.isEmpty ? UiText.of("闹钟", "Alarm") : label
         content.body = String(format: "%02d:%02d", hour, minute)
@@ -59,7 +82,7 @@ enum ClockCalendar {
             }
         }
         if let problem = schedule(content, triggers, prefix: "agent-alarm") { return problem }
-        return JSON.string(["ok": true, "delivered": "notification_at_time", "time": String(format: "%02d:%02d", hour, minute)])
+        return JSON.string(["ok": true, "delivered": "notification_at_time", "time": time, "alarms_off": alarmsOff])
     }
 
     static func setTimer(_ requestJson: String) -> String {
@@ -67,6 +90,19 @@ enum ClockCalendar {
             return failure("invalid", "Timer length is out of range")
         }
         let label = String((request.string("label") ?? "").prefix(60))
+        var alarmsOff = false
+        if #available(iOS 26.0, *) {
+            let title = label.isEmpty ? UiText.of("计时结束", "Timer done") : label
+            let ends = Date().addingTimeInterval(TimeInterval(seconds))
+            switch SystemAlarms.schedule(.fixed(ends), title: title, record: ["kind": "timer", "seconds": seconds, "ends": Int(ends.timeIntervalSince1970)]) {
+            case .scheduled(let id):
+                return JSON.string(["ok": true, "delivered": "system_alarm", "id": id])
+            case .notAllowed:
+                alarmsOff = true
+            case .failed(let message):
+                NSLog("[clock] system timer failed, using a notification: %@", message)
+            }
+        }
         let content = UNMutableNotificationContent()
         content.title = label.isEmpty ? UiText.of("计时结束", "Timer done") : label
         content.body = UiText.of("\((seconds + 59) / 60) 分钟计时结束", "\((seconds + 59) / 60)-minute timer finished")
@@ -74,7 +110,7 @@ enum ClockCalendar {
         content.interruptionLevel = .timeSensitive
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(seconds), repeats: false)
         if let problem = schedule(content, [trigger], prefix: "agent-timer") { return problem }
-        return JSON.string(["ok": true, "delivered": "notification_at_time"])
+        return JSON.string(["ok": true, "delivered": "notification_at_time", "alarms_off": alarmsOff])
     }
 
     /// Adds the notifications; a failure answer, or nil when they are scheduled.

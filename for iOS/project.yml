@@ -48,6 +48,8 @@ targets:
         SWIFT_OBJC_BRIDGING_HEADER: App/AgentWorkspace-Bridging-Header.h
         # Shared/ code that only the app runs (the intents' work) is behind this flag.
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) AGENT_APP"
+        # AlarmKit exists from iOS 26; the app also runs on 17 and 18 without it.
+        OTHER_LDFLAGS: "$(inherited) -weak_framework AlarmKit"
         FRAMEWORK_SEARCH_PATHS: "$(PROJECT_DIR)/Support"
         HEADER_SEARCH_PATHS: "$(BUILT_PRODUCTS_DIR)/Python.framework/Headers"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

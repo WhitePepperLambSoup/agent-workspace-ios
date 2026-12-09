@@ -1,4 +1,5 @@
 import ActivityKit
+import AlarmKit
 import CoreImage
 import UIKit
 
@@ -246,9 +247,19 @@ enum NativeSelfCheck {
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .secondsSince1970
             guard try decoder.decode(WidgetState.self, from: try encoder.encode(state)) == state else { throw Failure("state round trip") }
+            let encoded = AgentLinks.query([("t", "a+b&c=d 中")])
+            guard encoded == "t=a%2Bb%26c%3Dd%20%E4%B8%AD" else { throw Failure("query: \(encoded)") }
+            guard let back = URL(string: "agentworkspace://shortcut/success/no-such-run?result=a%2Bb"),
+                  ShortcutRunner.shared.finish(back) else { throw Failure("shortcut callback not recognized") }
             let embedded = Bundle.main.builtInPlugInsURL?.appendingPathComponent("AgentWidgets.appex")
             guard let embedded, FileManager.default.fileExists(atPath: embedded.path) else { throw Failure("no widget extension in the app") }
             return ["app_group": WidgetStore.available, "live_activities": ActivityAuthorizationInfo().areActivitiesEnabled]
+        }
+        record("system alarms") {
+            // Reads only: setting one would wait for the permission prompt.
+            guard #available(iOS 26.0, *) else { return ["available": false] }
+            return ["available": true, "authorization": String(describing: AlarmManager.shared.authorizationState),
+                    "listed": SystemAlarms.list().count]
         }
         record("trigger from an automation") {
             let (status, answer) = try HTTP.engine("POST", "/mobile/triggers/fire", body: ["kind": "charging", "value": "", "previous": ""])

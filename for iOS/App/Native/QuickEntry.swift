@@ -8,7 +8,7 @@ import UIKit
 enum QuickEntry {
     private static let modes = ["quick-ask": "text", "quick-voice": "voice", "quick-camera": "camera", "voice-note": "note"]
     // Main queue only: an entry that arrived before the page's screen existed.
-    private static var pending: (mode: String, text: String?)?
+    private static var pending: (mode: String, text: String?, batch: String?)?
     private static var screenShown = false
 
     /// The app icon's long-press menu, in the app's current language.
@@ -33,13 +33,14 @@ enum QuickEntry {
         return true
     }
 
-    /// "text", "voice", "camera" or "note"; `text` is put in the message box, not sent.
-    static func open(mode: String, text: String? = nil) {
+    /// "text", "voice", "camera" or "note"; `text` is put in the message box, not sent; `batch` is
+    /// a share-inbox batch the new conversation takes as attachments.
+    static func open(mode: String, text: String? = nil, batch: String? = nil) {
         guard screenShown, let main = ShareInbox.shared.main else {
-            pending = (mode, text)
+            pending = (mode, text, batch)
             return
         }
-        deliver(mode, text, main)
+        deliver(mode, text, batch, main)
     }
 
     /// The page's screen is on screen: an entry that started the app can be shown now.
@@ -47,7 +48,7 @@ enum QuickEntry {
         screenShown = true
         guard let entry = pending else { return }
         pending = nil
-        deliver(entry.mode, entry.text, main)
+        deliver(entry.mode, entry.text, entry.batch, main)
     }
 
     /// agentworkspace://quick?mode=…&text=… and agentworkspace://session?id=… (widgets, Live
@@ -63,13 +64,16 @@ enum QuickEntry {
         case "session":
             guard let id = query["id"], !id.isEmpty, id.count <= 128 else { return false }
             open(mode: "session", text: id)
+        case "shortcut":
+            // The Shortcuts app coming back from run_shortcut.
+            return ShortcutRunner.shared.finish(url)
         default:
             return false
         }
         return true
     }
 
-    private static func deliver(_ mode: String, _ text: String?, _ main: MainViewController) {
+    private static func deliver(_ mode: String, _ text: String?, _ batch: String?, _ main: MainViewController) {
         if mode == "session" {
             if let text { NotificationCenter.default.post(name: .openSessionRequested, object: nil, userInfo: ["session_id": text]) }
             return
@@ -80,6 +84,7 @@ enum QuickEntry {
         }
         var options: [String: Any] = ["mode": mode]
         if let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty { options["text"] = String(text.prefix(8000)) }
+        if let batch { options["share_batch"] = batch }
         main.quickAsk(options)
     }
 }
@@ -133,6 +138,45 @@ struct VoiceNoteIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         QuickEntry.open(mode: "note")
+        return .result()
+    }
+}
+
+/// Pictures, screenshots or files from the Shortcuts app into a new conversation, for example
+/// "Take Screenshot → Send to Agent" on Back Tap or the Action button.
+struct SendToAgentIntent: AppIntent {
+    static let title: LocalizedStringResource = "交给 Agent"
+    static let description: IntentDescription? = IntentDescription("把图片、截屏或文件放进一个新对话，可以先填好要问的话（不会自动发送）。和「截屏」一起放进快捷指令，再设为辅助功能里的「轻点背面」或操作按钮，就能截屏后直接问 Agent。")
+    static let openAppWhenRun = true
+
+    @Parameter(title: "文件")
+    var files: [IntentFile]
+
+    @Parameter(title: "要问的话")
+    var question: String?
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let batch = ShareInbox.newId()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("send-\(batch)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var incoming: [ShareInbox.Incoming] = []
+        for (index, file) in files.prefix(20).enumerated() {
+            let cleaned = file.filename.replacingOccurrences(of: "/", with: "_").trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+            let name = String((cleaned.isEmpty ? "file-\(index + 1)" : cleaned).prefix(120))
+            let target = folder.appendingPathComponent("\(index)-\(name)")
+            if let source = file.fileURL {
+                // Copied, not read into memory: a shortcut can hand over a long video.
+                let scoped = source.startAccessingSecurityScopedResource()
+                defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+                try FileManager.default.copyItem(at: source, to: target)
+            } else {
+                try file.data.write(to: target)
+            }
+            incoming.append(ShareInbox.Incoming(url: target, name: name))
+        }
+        if !incoming.isEmpty { ShareInbox.shared.capture(incoming, batch: batch) }
+        QuickEntry.open(mode: "text", text: question, batch: incoming.isEmpty ? nil : batch)
         return .result()
     }
 }

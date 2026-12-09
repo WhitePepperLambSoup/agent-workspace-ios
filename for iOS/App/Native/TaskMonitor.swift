@@ -130,6 +130,10 @@ final class TaskMonitor: NSObject {
         content.sound = change.task.state == "waiting_approval" ? .default : nil
         content.userInfo = ["session_id": change.task.sessionId, "task_id": change.task.taskId]
         content.threadIdentifier = change.task.sessionId
+        if change.task.state == "succeeded" || change.task.state == "failed" {
+            // Long-press to reply: the conversation goes on (NotificationReply).
+            content.categoryIdentifier = NotificationReply.category
+        }
         center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
     }
 
@@ -259,6 +263,7 @@ extension TaskMonitor: UNUserNotificationCenterDelegate {
             completionHandler()
             return
         }
+        if NotificationReply.handle(response, done: completionHandler) { return }
         if let session = response.notification.request.content.userInfo["session_id"] as? String {
             NotificationCenter.default.post(name: .openSessionRequested, object: nil, userInfo: ["session_id": session])
         }

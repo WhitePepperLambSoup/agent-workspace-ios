@@ -32,7 +32,7 @@
 | 工作区文件（预览、分享、另存）、导入照片和文件 | 已完成，待真机验证 |
 | 在「文件」App 里的工作区（「我的 iPhone › Agent Workspace」下新建，或选 iCloud 云盘等处的文件夹），从工作区页直接打开「文件」App | 已完成，待真机验证 |
 | 附件收件箱：从其他应用或「文件」用 Agent Workspace 打开文件、拍照和选照片（HEIC 和大图自动转换）、录音速记（在手机上转写并整理纪要） | 已完成，待真机验证 |
-| 任务通知（等待批准、失败、完成）、日历、闹钟和计时 | 已完成，待真机验证 |
+| 任务通知（等待批准、失败、完成；可直接回复）、日历、闹钟和计时（iOS 26 起为系统闹钟） | 已完成，待真机验证 |
 | 朗读、语音输入、录音转文字（在手机上识别）、应用锁 | 已完成，待真机验证 |
 | 联系人、位置、编辑短信、电量与亮度 | 已完成，待真机验证 |
 | 备份与恢复（可加口令，与安卓版的备份互通） | 已完成，加密格式在云端检查通过，待真机验证 |
@@ -46,14 +46,22 @@
 | 连接电脑版（扫描配对码、查找同一网络里的电脑、互发文件和文字、交接任务、电脑消息通知） | 已完成，待真机验证；应用退到后台后暂停收发 |
 | 本地模型 | 计划中 |
 
-### iOS 上做不到的部分
+### iOS 的限制和替代做法
 
-iOS 不允许应用做下面这些事，所以 iOS 版不会有：
+| 安卓版的做法 | iOS 不允许的地方 | iOS 版的替代做法 |
+| --- | --- | --- |
+| 在「时钟」里设闹钟和计时器 | 应用不能往「时钟」里加闹钟 | iOS 26 起是系统级闹钟：静音模式下也响，锁屏全屏提醒；「时钟」里看不到，问 AI「我有哪些闹钟」可以查看和删除。更早的系统用到点响铃的通知 |
+| 调音量、勿扰模式、Wi‑Fi、蓝牙 | 应用不能改这些开关 | AI 可以运行你在「快捷指令」里做好的快捷指令（每次先请你批准），例如用「设定音量」「设定专注模式」「设定无线局域网」做几个快捷指令，告诉 AI 名字即可；也可以去控制中心 |
+| 截屏提问、圈选提问 | 应用不能截取其他应用的画面 | 快捷指令里有「交给 Agent」：把「截屏」和它放进一个快捷指令，设为辅助功能里的「轻点背面」或操作按钮，截屏后直接问 |
+| 通知里直接回复 | — | 长按「任务已完成」的通知可以直接回复，对话在后台接着进行 |
+| 定时任务准点在后台运行 | 应用不能常驻后台 | 到点发通知，打开应用即运行；或用快捷指令的「特定时间」自动化运行「运行到期的 Agent 定时任务」 |
+| 充电、Wi‑Fi、打开应用等自动触发 | 应用收不到这些系统事件 | 应用在前台时直接响应；其他时候用快捷指令的自动化运行「触发 Agent 自动规则」 |
+
+下面这些 iOS 版没有，也没有替代做法：
 
 - 用无障碍服务操作其他应用、悬浮球、后台屏幕；
 - 读取其他应用的通知、应用体检；
-- Linux 工具链和终端（iOS 应用不能启动其他进程）；
-- 往「时钟」应用里加闹钟（iOS 版用到点响铃的通知代替）、调音量、开关勿扰模式、Wi-Fi 和蓝牙。
+- Linux 工具链和终端（iOS 应用不能启动其他进程）。
 
 ## 自己构建
 
@@ -107,7 +115,7 @@ The same run also has `AgentWorkspace-widget-data-unsigned-ipa`: the same app, a
 | Workspace files (preview, share, save), importing photos and files | Done, not yet checked on a device |
 | Workspaces in the Files app (created under On My iPhone › Agent Workspace, or a folder you pick, iCloud Drive included), opened in Files from the workspace page | Done, not yet checked on a device |
 | Attachment inbox: files opened in Agent Workspace from other apps or Files, camera and photo picks (HEIC and large pictures converted), voice notes (transcribed on the device and turned into minutes) | Done, not yet checked on a device |
-| Task notifications (waiting for approval, failed, finished), calendar, alarms and timers | Done, not yet checked on a device |
+| Task notifications (waiting for approval, failed, finished; reply from the notification), calendar, alarms and timers (system alarms from iOS 26) | Done, not yet checked on a device |
 | Read aloud, voice input, transcribing recordings (on the device), app lock | Done, not yet checked on a device |
 | Contacts, location, composing a text message, battery and brightness | Done, not yet checked on a device |
 | Backup and restore (optionally locked with a passphrase, interchangeable with Android backups) | Done, the encryption format passes the CI check, not yet checked on a device |
@@ -121,14 +129,22 @@ The same run also has `AgentWorkspace-widget-data-unsigned-ipa`: the same app, a
 | Desktop link (scanning the pairing code, finding computers on the same network, sending files and text both ways, handing over tasks, notices from the computer) | Done, not yet checked on a device; pauses while the app is in the background |
 | On-device models | Planned |
 
-### What iOS does not allow
+### iOS limits and what the iOS version does instead
 
-iOS does not let apps do the following, so the iOS version will not have them:
+| On Android | What iOS does not allow | On iOS |
+| --- | --- | --- |
+| Alarms and timers in the Clock app | Apps cannot add alarms to the Clock app | From iOS 26 they are system alarms: they ring in silent mode and fill the Lock Screen. The Clock app does not list them; ask the AI which alarms you have to see or remove them. Older iOS versions get a notification with a sound |
+| Volume, Do Not Disturb, Wi‑Fi, Bluetooth | Apps cannot change these switches | The AI can run shortcuts you made in the Shortcuts app (asking you each time), for example a few built with Set Volume, Set Focus or Set Wi-Fi: tell the AI their names. Control Center works too |
+| Asking about the screen, circle to ask | Apps cannot capture other apps' screens | Shortcuts has Send to Agent: put it after Take Screenshot in a shortcut and set that as Back Tap in Accessibility or as the Action button |
+| Replying from a notification | — | Long-press a Task completed notification to reply; the conversation goes on in the background |
+| Schedules that run on time in the background | Apps cannot stay running in the background | A notification at the due time, and the task runs when you open the app; or a Time of Day automation in Shortcuts running Run due Agent schedules |
+| Automatic triggers (charging, Wi‑Fi, opening an app and others) | Apps do not get these system events | Handled directly while the app is in front; at other times a Shortcuts automation runs Run Agent rule |
+
+The iOS version does not have these, and there is no way around them:
 
 - operating other apps through accessibility, the floating ball, the background screen;
 - reading other apps' notifications, the app check;
-- the Linux toolchain and terminal (iOS apps cannot start other processes);
-- adding alarms to the Clock app (the iOS version uses a notification with a sound instead), changing the volume, Do Not Disturb, Wi-Fi or Bluetooth.
+- the Linux toolchain and terminal (iOS apps cannot start other processes).
 
 ## Build it yourself
 

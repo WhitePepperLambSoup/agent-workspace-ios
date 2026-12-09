@@ -27,3 +27,6 @@
 "打开 Agent Workspace" = "Open Agent Workspace";
 "方式" = "Mode";
 "新对话" = "New chat";
+"交给 Agent" = "Send to Agent";
+"把图片、截屏或文件放进一个新对话，可以先填好要问的话（不会自动发送）。和「截屏」一起放进快捷指令，再设为辅助功能里的「轻点背面」或操作按钮，就能截屏后直接问 Agent。" = "Puts pictures, screenshots or files in a new conversation, with your question filled in (not sent). Put it after Take Screenshot in a shortcut and set that shortcut as Back Tap in Accessibility or as the Action button to ask Agent about the screen.";
+"文件" = "Files";

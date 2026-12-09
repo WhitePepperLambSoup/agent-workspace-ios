@@ -9,22 +9,23 @@ import Foundation
 enum AgentLinks {
     static let scheme = "agentworkspace"
 
+    // Only unreserved ASCII stays as is: URLComponents leaves "+" (and other delimiters) in query
+    // values, which other apps then read as a space or a separator.
+    private static let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+
+    /// name=value pairs, every value percent-encoded.
+    static func query(_ items: [(String, String)]) -> String {
+        items.map { "\($0.0)=\($0.1.addingPercentEncoding(withAllowedCharacters: unreserved) ?? "")" }.joined(separator: "&")
+    }
+
     static func quick(_ mode: String, text: String? = nil) -> URL {
-        var parts = URLComponents()
-        parts.scheme = scheme
-        parts.host = "quick"
-        var query = [URLQueryItem(name: "mode", value: mode)]
-        if let text { query.append(URLQueryItem(name: "text", value: text)) }
-        parts.queryItems = query
-        return parts.url ?? URL(string: "agentworkspace://quick")!
+        var items = [("mode", mode)]
+        if let text { items.append(("text", text)) }
+        return URL(string: "\(scheme)://quick?\(query(items))") ?? URL(string: "agentworkspace://quick")!
     }
 
     static func session(_ id: String) -> URL {
-        var parts = URLComponents()
-        parts.scheme = scheme
-        parts.host = "session"
-        parts.queryItems = [URLQueryItem(name: "id", value: id)]
-        return parts.url ?? URL(string: "agentworkspace://quick")!
+        URL(string: "\(scheme)://session?\(query([("id", id)]))") ?? URL(string: "agentworkspace://quick")!
     }
 }
 

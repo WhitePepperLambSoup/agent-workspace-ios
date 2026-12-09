@@ -7,3 +7,4 @@
 "NSContactsUsageDescription" = "Let the AI look up a contact's phone number by name.";
 "NSLocationWhenInUseUsageDescription" = "Let the AI see where the phone is, for directions, places nearby and a call-for-help message.";
 "NSSpeechRecognitionUsageDescription" = "Turn what you say into text for the AI, and recordings in your workspace into text (on the phone; recordings are not uploaded).";
+"NSAlarmKitUsageDescription" = "Alarms and timers the AI sets for you ring like the system's own alarms, also in silent mode.";
