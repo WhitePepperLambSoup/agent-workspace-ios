@@ -16,6 +16,7 @@ extension WebBridge {
         registerBackupMethods()
         registerSupportMethods()
         registerDeviceLinkMethods()
+        registerShareInboxMethods()
     }
 
     // MARK: Device connections (pairing code, files for a computer, computers nearby)
@@ -26,6 +27,23 @@ extension WebBridge {
         register("pickForComputer") { args in try link.pickForComputer(String(args.string(0).prefix(10))) }
         register("discardComputerFiles") { args in ComputerSend.discard(try args.string(0)) }
         register("discoverComputers") { _ in link.discoverComputers() }
+    }
+
+    // MARK: Attachment inbox (files from other apps, the message box's pickers, voice notes)
+
+    private func registerShareInboxMethods() {
+        let inbox = ShareInbox.shared
+        register("getShareInbox") { _ in inbox.snapshot() }
+        register("confirmShareInbox") { args in inbox.confirm(try args.string(0)) }
+        register("discardShareInbox") { args in inbox.discard(try args.string(0)) }
+        register("ackShareInbox") { args in inbox.acknowledge(try args.string(0)) }
+        register("pickShareInboxFiles") { _ in inbox.pick("files") }
+        register("pickShareInboxPhotos") { _ in inbox.pick("photos") }
+        register("captureShareInboxPhoto") { _ in inbox.pick("camera") }
+        register("startVoiceNote") { _ in
+            DispatchQueue.main.async { inbox.startVoiceNote() }
+            return nil
+        }
     }
 
     // MARK: Model settings, diagnostics, updates, share codes

@@ -362,7 +362,7 @@ enum ComputerSend {
             let size = (try? source.url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             guard size <= maxFileBytes else {
                 errors.append("\(name): > 100 MiB")
-                try? FileManager.default.removeItem(at: source.url)
+                TemporaryPick.discard(source.url)
                 continue
             }
             let target = folder.appendingPathComponent(stagedName(name))
@@ -372,11 +372,13 @@ enum ComputerSend {
             } catch {
                 errors.append("\(name): unreadable")
             }
-            // The folder a picked photo was copied into (DeviceLinkPickers.temporaryCopy).
-            let parent = source.url.deletingLastPathComponent()
-            if parent.lastPathComponent.hasPrefix("to-computer-") { try? FileManager.default.removeItem(at: parent) }
+            // The "pick-" folder a picked item was copied into.
+            TemporaryPick.discard(source.url)
         }
-        if sources.count > maxFiles { errors.append("only the first \(maxFiles) files") }
+        if sources.count > maxFiles {
+            sources.dropFirst(maxFiles).forEach { TemporaryPick.discard($0.url) }
+            errors.append("only the first \(maxFiles) files")
+        }
         return ["ok": !files.isEmpty, "files": files, "errors": errors]
     }
 
@@ -396,15 +398,13 @@ enum ComputerSend {
 /// The Device connections page's native parts (Android: WebUiActivity's pairing scan, computer
 /// picks and discovery). Results reach the page as events: agent-pairing-scan, agent-computer-files,
 /// agent-computers-found.
-final class DeviceLinkPickers: NSObject {
+final class DeviceLinkPickers {
     static let shared = DeviceLinkPickers()
     weak var main: MainViewController?
 
     private let lock = NSLock()
     private var scanning = false
     private var picking = false
-    // Main queue only.
-    private var pickingPairingPicture = false
 
     private func claim(_ flag: ReferenceWritableKeyPath<DeviceLinkPickers, Bool>) -> Bool {
         lock.lock()
@@ -432,19 +432,21 @@ final class DeviceLinkPickers: NSObject {
         guard claim(\.scanning) else { return JSON.failure("A scan is already open") }
         DispatchQueue.main.async {
             guard let presenter = self.main?.topPresenter() else {
-                self.scanFinished(nil, camera: camera, cancelled: true)
-                return
+                return self.scanFinished(nil, camera: camera, cancelled: true)
             }
             if camera {
                 QrScannerController.present(from: presenter) { text in self.scanFinished(text, camera: true, cancelled: text == nil) }
-            } else {
-                self.pickingPairingPicture = true
-                var configuration = PHPickerConfiguration()
-                configuration.filter = .images
-                configuration.selectionLimit = 1
-                let picker = PHPickerViewController(configuration: configuration)
-                picker.delegate = self
-                presenter.present(picker, animated: true)
+                return
+            }
+            TemporaryPick.present("images", from: presenter) { sources, _ in
+                guard let source = sources?.first else {
+                    return self.scanFinished(nil, camera: false, cancelled: sources?.isEmpty ?? true)
+                }
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let text = UIImage(contentsOfFile: source.url.path).flatMap(DeviceLinkPickers.decodeQr)
+                    sources?.forEach { TemporaryPick.discard($0.url) }
+                    self.scanFinished(text, camera: false, cancelled: false)
+                }
             }
         }
         return JSON.ok()
@@ -486,57 +488,28 @@ final class DeviceLinkPickers: NSObject {
     func pickForComputer(_ kind: String) -> String {
         guard claim(\.picking) else { return JSON.failure("A picker is already open") }
         DispatchQueue.main.async {
-            guard let presenter = self.main?.topPresenter() else { return self.picked(nil) }
-            switch kind {
-            case "camera":
-                guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
-                    self.main?.showToast(UiText.of("这台设备没有可用的相机", "No camera is available"))
-                    return self.picked(nil)
-                }
-                let camera = UIImagePickerController()
-                camera.sourceType = .camera
-                camera.mediaTypes = [UTType.image.identifier]
-                camera.delegate = self
-                presenter.present(camera, animated: true)
-            case "photos":
-                var configuration = PHPickerConfiguration()
-                configuration.filter = .any(of: [.images, .videos])
-                configuration.selectionLimit = 20
-                configuration.preferredAssetRepresentationMode = .current
-                let picker = PHPickerViewController(configuration: configuration)
-                picker.delegate = self
-                presenter.present(picker, animated: true)
-            default:
-                let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
-                picker.allowsMultipleSelection = true
-                picker.delegate = self
-                presenter.present(picker, animated: true)
+            guard let presenter = self.main?.topPresenter(),
+                  TemporaryPick.present(kind, from: presenter, completion: { sources, errors in self.picked(sources, errors: errors) })
+            else {
+                if kind == "camera" { self.main?.showToast(UiText.of("这台设备没有可用的相机", "No camera is available")) }
+                return self.picked(nil)
             }
         }
         return JSON.ok()
     }
 
     /// nil: cancelled.
-    private func picked(_ sources: [(url: URL, name: String)]?, errors: [String] = []) {
+    private func picked(_ sources: [TemporaryPick.Source]?, errors: [String] = []) {
         guard let sources, !sources.isEmpty || !errors.isEmpty else {
             release(\.picking)
             send("agent-computer-files", ["ok": false, "cancelled": true])
             return
         }
         DispatchQueue.global(qos: .userInitiated).async {
-            let staged = ComputerSend.stage(sources, moreErrors: errors)
+            let staged = ComputerSend.stage(sources, moreErrors: errors.map { "\($0): unreadable" })
             self.release(\.picking)
             self.send("agent-computer-files", staged)
         }
-    }
-
-    /// A temporary copy of a picked item that this app owns, for ComputerSend to move.
-    private static func temporaryCopy(of url: URL, name: String) throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("to-computer-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let target = folder.appendingPathComponent(ComputerSend.safeName(name))
-        try FileManager.default.copyItem(at: url, to: target)
-        return target
     }
 
     // MARK: Discovery
@@ -546,81 +519,6 @@ final class DeviceLinkPickers: NSObject {
             self.send("agent-computers-found", ["computers": found.map(\.json)])
         }
         return JSON.ok()
-    }
-}
-
-extension DeviceLinkPickers: PHPickerViewControllerDelegate {
-    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
-        picker.dismiss(animated: true)
-        if pickingPairingPicture {
-            pickingPairingPicture = false
-            guard let provider = results.first?.itemProvider, provider.canLoadObject(ofClass: UIImage.self) else {
-                return scanFinished(nil, camera: false, cancelled: results.isEmpty)
-            }
-            provider.loadObject(ofClass: UIImage.self) { object, _ in
-                let text = (object as? UIImage).flatMap(DeviceLinkPickers.decodeQr)
-                self.scanFinished(text, camera: false, cancelled: false)
-            }
-            return
-        }
-        guard !results.isEmpty else { return picked(nil) }
-        // Each item as the file it is (a photo's HEIC or JPEG, a video), copied while the system lends it.
-        let group = DispatchGroup()
-        let lock = NSLock()
-        var sources: [(url: URL, name: String)] = []
-        var errors: [String] = []
-        for result in results {
-            let provider = result.itemProvider
-            guard let type = provider.registeredTypeIdentifiers.first(where: {
-                UTType($0)?.conforms(to: .image) == true || UTType($0)?.conforms(to: .movie) == true
-            }) else { continue }
-            group.enter()
-            provider.loadFileRepresentation(forTypeIdentifier: type) { url, _ in
-                defer { group.leave() }
-                let ext = url?.pathExtension ?? UTType(type)?.preferredFilenameExtension ?? ""
-                let base = provider.suggestedName ?? "photo"
-                let name = ext.isEmpty || base.lowercased().hasSuffix(".\(ext.lowercased())") ? base : "\(base).\(ext)"
-                lock.lock()
-                defer { lock.unlock() }
-                if let url, let copy = try? DeviceLinkPickers.temporaryCopy(of: url, name: name) {
-                    sources.append((url: copy, name: name))
-                } else {
-                    errors.append("\(ComputerSend.safeName(name)): unreadable")
-                }
-            }
-        }
-        group.notify(queue: .main) { self.picked(sources, errors: errors) }
-    }
-}
-
-extension DeviceLinkPickers: UIDocumentPickerDelegate {
-    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        // asCopy: the system already copied them into this app's inbox.
-        picked(urls.map { (url: $0, name: $0.lastPathComponent) })
-    }
-
-    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        picked(nil)
-    }
-}
-
-extension DeviceLinkPickers: UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-    func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-        picker.dismiss(animated: true)
-        guard let image = info[.originalImage] as? UIImage, let data = image.jpegData(compressionQuality: 0.9) else { return picked(nil) }
-        let stamp = Int(Date().timeIntervalSince1970 * 1000)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("photo-\(stamp).jpg")
-        do {
-            try data.write(to: url)
-            picked([(url: url, name: "photo-\(stamp).jpg")])
-        } catch {
-            picked([], errors: ["photo-\(stamp).jpg: unreadable"])
-        }
-    }
-
-    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
-        picker.dismiss(animated: true)
-        picked(nil)
     }
 }
 

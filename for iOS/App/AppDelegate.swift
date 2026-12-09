@@ -38,6 +38,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
         self.window = window
         AppLock.shared.attach(window)
+        // Started by "Open in Agent Workspace" from another app's share sheet or Files.
+        ShareInbox.shared.receive(connectionOptions.urlContexts)
+    }
+
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        ShareInbox.shared.receive(URLContexts)
     }
 
     func sceneWillResignActive(_ scene: UIScene) { AppLock.shared.willResignActive() }

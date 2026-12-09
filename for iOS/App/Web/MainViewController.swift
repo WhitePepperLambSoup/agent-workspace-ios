@@ -19,8 +19,12 @@ final class MainViewController: UIViewController {
         bridge.controller = self
         BackupController.shared.main = self
         DeviceLinkPickers.shared.main = self
+        ShareInbox.shared.main = self
         // Files staged for a computer (up to 50 × 100 MB) would otherwise wait for the next pick.
-        DispatchQueue.global(qos: .utility).async { ComputerSend.sweep() }
+        DispatchQueue.global(qos: .utility).async {
+            ComputerSend.sweep()
+            ShareInbox.sweepSystemInbox()
+        }
         // Before the engine starts: it swaps in a restore the app confirmed.
         BackupController.finishInterrupted()
         setUpWebView()
@@ -51,6 +55,16 @@ final class MainViewController: UIViewController {
         engine.onStateChange = { [weak self] state in self?.engineStateChanged(state) }
         engineStateChanged(engine.state)
         if engine.state == .stopped { engine.start() }
+    }
+
+    /// Opens a fresh conversation the way a global entry does (a finished voice note: "note" with the
+    /// recording's inbox batch), waiting while the page loads or is busy.
+    func quickAsk(_ options: [String: Any], attempt: Int = 0) {
+        let script = "(function(){return window.AgentMobileUi?.quickAsk?.(\(JSON.string(options))) === true;})()"
+        webView.evaluateJavaScript(script) { [weak self] value, _ in
+            guard (value as? Bool) != true, attempt < 60 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self?.quickAsk(options, attempt: attempt + 1) }
+        }
     }
 
     /// Opens a paired computer's page at a section (approvals, jobs, inbox), waiting for the page.

@@ -117,7 +117,7 @@ enum NativeSelfCheck {
             return found
         }
         record("files for a computer") {
-            let picked = FileManager.default.temporaryDirectory.appendingPathComponent("to-computer-\(UUID().uuidString)", isDirectory: true)
+            let picked = FileManager.default.temporaryDirectory.appendingPathComponent("pick-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: picked, withIntermediateDirectories: true)
             let source = picked.appendingPathComponent("报告 report.txt")
             try Data("self check".utf8).write(to: source)
@@ -142,6 +142,64 @@ enum NativeSelfCheck {
             }
             guard done.wait(timeout: .now() + 6) == .success, let found else { throw Failure("the search never finished") }
             return ["found": found.count]
+        }
+        record("share inbox") {
+            // A picture over the pixel budget: shrunk to JPEG on the way in, then uploaded to a conversation.
+            let (status, listed) = try HTTP.engine("GET", "/sessions")
+            guard status == 200, let session = (listed["sessions"] as? [[String: Any]])?.first,
+                  let sessionId = session["id"] as? String, let workspaceId = session["workspace_id"] as? String
+            else { throw Failure("no conversation to import into (\(status))") }
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("pick-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let picture = folder.appendingPathComponent("selfcheck.png")
+            let renderer = UIGraphicsImageRenderer(size: CGSize(width: 3000, height: 2400), format: {
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1
+                format.opaque = true
+                return format
+            }())
+            try renderer.pngData { context in
+                UIColor.systemTeal.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 3000, height: 2400))
+                UIColor.white.setFill()
+                context.fill(CGRect(x: 300, y: 300, width: 1200, height: 900))
+            }.write(to: picture)
+            let batch = ShareInbox.newId()
+            ShareInbox.shared.capture([ShareInbox.Incoming(url: picture, name: "selfcheck.png")], batch: batch)
+            func mine() -> [[String: Any]] {
+                let snapshot = JSON.object(ShareInbox.shared.snapshot()) ?? [:]
+                return (snapshot["items"] as? [[String: Any]] ?? []).filter { $0["batch_id"] as? String == batch }
+            }
+            var arrived: [String: Any]?
+            for _ in 0..<100 where arrived == nil {
+                if let item = mine().first, item["state"] as? String != "staging" { arrived = item } else { Thread.sleep(forTimeInterval: 0.1) }
+            }
+            guard let item = arrived, item["state"] as? String == "pending", let id = item["id"] as? String else {
+                throw Failure("did not arrive: \(JSON.string(mine()))")
+            }
+            let fitted = ["name": jsonValue(item["name"]), "media_type": jsonValue(item["media_type"]), "size": jsonValue(item["size"])]
+            guard item["media_type"] as? String == "image/jpeg", item["name"] as? String == "selfcheck.jpg" else {
+                throw Failure("not shrunk: \(JSON.string(fitted))")
+            }
+            let confirmed = JSON.object(ShareInbox.shared.confirm(JSON.string(["request_id": "selfcheck-\(UUID().uuidString)",
+                "workspace_id": workspaceId, "session_id": sessionId, "item_ids": [id]]))) ?? [:]
+            guard confirmed["ok"] as? Bool == true else { throw Failure(JSON.string(confirmed)) }
+            // The page attaches a ready item to its conversation and acknowledges it, which removes it.
+            var outcome = "importing"
+            var attachment: Any = NSNull()
+            for _ in 0..<300 {
+                guard let current = mine().first else { outcome = "attached by the page"; break }
+                outcome = current["state"] as? String ?? "?"
+                if outcome == "ready" {
+                    attachment = jsonValue(current["attachment"])
+                    _ = ShareInbox.shared.acknowledge(JSON.string(["item_ids": [id]]))
+                    break
+                }
+                if outcome == "error" { throw Failure("import failed: \(JSON.string(current))") }
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+            guard outcome == "ready" || outcome == "attached by the page" else { throw Failure("still \(outcome)") }
+            return ["fitted": fitted, "outcome": outcome, "attachment": attachment]
         }
         record("device link notice") {
             let answer = JSON.object(DeviceLinkNotices.execute(JSON.string(
