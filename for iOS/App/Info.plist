@@ -75,9 +75,10 @@
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).task.*</string>
 	</array>
-	<!-- The attachment button's "Take Photo" / "Take Video" (the page's file input). -->
+	<!-- The attachment button's "Take Photo" / "Take Video" (the page's file input), the desktop's
+	     pairing code, and photos sent to a paired computer. -->
 	<key>NSCameraUsageDescription</key>
-	<string>拍照或录像后作为附件发给 AI。</string>
+	<string>拍照或录像后作为附件发给 AI，扫描电脑上的配对码，或拍照发给已配对的电脑。</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>语音输入，以及录像作为附件时录下声音。</string>
 	<!-- The calendar tools: list_calendar_events and add_calendar_event. -->
@@ -99,5 +100,10 @@
 	<!-- Ollama on a computer at home, and the desktop app over Wi-Fi. -->
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>连接局域网里的模型服务（如电脑上的 Ollama）或电脑版 Agent Workspace。</string>
+	<!-- "Find computers on this network": the desktop announces itself under this service. -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_agentworkspace._tcp</string>
+	</array>
 </dict>
 </plist>

@@ -1,8 +1,10 @@
-import Foundation
+import CoreImage
+import UIKit
 
 /// The CI start check's test of the native tools the engine calls (launched with --smoke-walk):
 /// writes a PDF as text and as Markdown with math, renders a page with text recognition, makes a
-/// long picture, checks a page and drives the in-app browser. Each result goes to
+/// long picture, checks a page, drives the in-app browser, reads a pairing code from a picture,
+/// stages a file for a computer, looks for computers and posts a device link notice. Each result goes to
 /// diagnostics/selfcheck.json, which the start check keeps with its screenshots.
 enum NativeSelfCheck {
     // Main queue only: the page can become ready more than once (an engine restart reloads it).
@@ -102,7 +104,71 @@ enum NativeSelfCheck {
                     "file_url_refused": blocked["ok"] as? Bool == false]
         }
         try? FileManager.default.removeItem(at: folder)
+
+        record("pairing code from a picture") {
+            let link = "agentworkspace://pair?host=selfcheck&code=123456"
+            var found: [String: Any] = [:]
+            for (name, inverted) in [("dark on light", false), ("light on dark", true)] {
+                guard let picture = qrPicture(link, inverted: inverted) else { throw Failure("could not draw a code") }
+                let text = DeviceLinkPickers.decodeQr(picture)
+                guard text == link else { throw Failure("\(name): read \(text ?? "nothing")") }
+                found[name] = true
+            }
+            return found
+        }
+        record("files for a computer") {
+            let picked = FileManager.default.temporaryDirectory.appendingPathComponent("to-computer-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: picked, withIntermediateDirectories: true)
+            let source = picked.appendingPathComponent("报告 report.txt")
+            try Data("self check".utf8).write(to: source)
+            let staged = ComputerSend.stage([(url: source, name: "../报告 report.txt")])
+            guard let file = (staged["files"] as? [[String: Any]])?.first, let name = file["staged"] as? String else {
+                throw Failure(JSON.string(staged))
+            }
+            let target = ComputerSend.folder.appendingPathComponent(name)
+            guard FileManager.default.fileExists(atPath: target.path), !FileManager.default.fileExists(atPath: picked.path) else {
+                throw Failure("not moved: \(JSON.string(staged))")
+            }
+            _ = ComputerSend.discard(JSON.string([name, "../agent-data"]))
+            guard !FileManager.default.fileExists(atPath: target.path) else { throw Failure("discard left \(name)") }
+            return ["name": jsonValue(file["name"]), "staged": name]
+        }
+        record("computers nearby") {
+            let done = DispatchSemaphore(value: 0)
+            var found: [ComputerDiscovery.Found]?
+            ComputerDiscovery.discover(timeout: 2) { result in
+                found = result
+                done.signal()
+            }
+            guard done.wait(timeout: .now() + 6) == .success, let found else { throw Failure("the search never finished") }
+            return ["found": found.count]
+        }
+        record("device link notice") {
+            let answer = JSON.object(DeviceLinkNotices.execute(JSON.string(
+                ["action": "text", "host": "Self check", "host_id": "selfcheck", "text": "https://example.com/", "link": true]))) ?? [:]
+            guard answer["ok"] as? Bool == true else { throw Failure(JSON.string(answer)) }
+            _ = DeviceLinkNotices.execute(JSON.string(["action": "cancel", "tag": "text:selfcheck"]))
+            return ["posted": jsonValue(answer["posted"])]
+        }
         save(results, done: true)
+    }
+
+    /// A QR code as a picture, as the desktop shows it (or as a dark-mode screenshot shows it).
+    private static func qrPicture(_ text: String, inverted: Bool) -> UIImage? {
+        guard let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
+        filter.setValue(Data(text.utf8), forKey: "inputMessage")
+        filter.setValue("M", forKey: "inputCorrectionLevel")
+        guard var image = filter.outputImage else { return nil }
+        if inverted, let invert = CIFilter(name: "CIColorInvert") {
+            invert.setValue(image, forKey: kCIInputImageKey)
+            image = invert.outputImage ?? image
+        }
+        let scaled = image.transformed(by: CGAffineTransform(scaleX: 12, y: 12))
+        // A quiet zone around it, in the background colour.
+        let padded = scaled.transformed(by: CGAffineTransform(translationX: 48, y: 48))
+            .composited(over: CIImage(color: inverted ? .black : .white).cropped(to: scaled.extent.insetBy(dx: -48, dy: -48).offsetBy(dx: 48, dy: 48)))
+        guard let cgImage = CIContext().createCGImage(padded, from: padded.extent) else { return nil }
+        return UIImage(cgImage: cgImage)
     }
 
     private struct Failure: Error, CustomStringConvertible {

@@ -15,6 +15,17 @@ extension WebBridge {
         registerAppLockMethods()
         registerBackupMethods()
         registerSupportMethods()
+        registerDeviceLinkMethods()
+    }
+
+    // MARK: Device connections (pairing code, files for a computer, computers nearby)
+
+    private func registerDeviceLinkMethods() {
+        let link = DeviceLinkPickers.shared
+        register("scanPairingQr") { args in link.scanPairingQr(camera: args.bool(0)) }
+        register("pickForComputer") { args in try link.pickForComputer(String(args.string(0).prefix(10))) }
+        register("discardComputerFiles") { args in ComputerSend.discard(try args.string(0)) }
+        register("discoverComputers") { _ in link.discoverComputers() }
     }
 
     // MARK: Model settings, diagnostics, updates, share codes

@@ -245,6 +245,10 @@ extension TaskMonitor: UNUserNotificationCenterDelegate {
     /// A tapped notice opens its conversation.
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
+        if DeviceLinkNotices.handle(response) {
+            completionHandler()
+            return
+        }
         if let session = response.notification.request.content.userInfo["session_id"] as? String {
             NotificationCenter.default.post(name: .openSessionRequested, object: nil, userInfo: ["session_id": session])
         }

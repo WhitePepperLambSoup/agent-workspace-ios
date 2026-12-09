@@ -139,7 +139,10 @@ enum PageCheck {
         let drawn = DispatchSemaphore(value: 0)
         var image: UIImage?
         DispatchQueue.main.async {
-            guard let view = session.view else { return drawn.signal() }
+            guard let view = session.view else {
+                drawn.signal()
+                return
+            }
             let configuration = WKSnapshotConfiguration()
             configuration.afterScreenUpdates = true
             view.takeSnapshot(with: configuration) { snapshot, _ in

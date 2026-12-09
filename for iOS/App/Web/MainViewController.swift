@@ -18,6 +18,9 @@ final class MainViewController: UIViewController {
         view.backgroundColor = UIColor(named: "LaunchBackground") ?? .systemBackground
         bridge.controller = self
         BackupController.shared.main = self
+        DeviceLinkPickers.shared.main = self
+        // Files staged for a computer (up to 50 × 100 MB) would otherwise wait for the next pick.
+        DispatchQueue.global(qos: .utility).async { ComputerSend.sweep() }
         // Before the engine starts: it swaps in a restore the app confirmed.
         BackupController.finishInterrupted()
         setUpWebView()
@@ -32,11 +35,43 @@ final class MainViewController: UIViewController {
             guard let session = note.userInfo?["session_id"] as? String else { return }
             self?.openSession(session, attempt: 0)
         }
+        // A tapped device link notice: its conversation, the computer's page or the hand-off list.
+        NotificationCenter.default.addObserver(forName: .deviceLinkNoticeOpened, object: nil, queue: .main) { [weak self] note in
+            let info = note.userInfo ?? [:]
+            if let session = info["session_id"] as? String, !session.isEmpty {
+                self?.openSession(session, attempt: 0)
+            } else if let page = info["page"] as? String, !page.isEmpty {
+                self?.openMenuPage(page, attempt: 0)
+            } else if let host = info["host_id"] as? String, !host.isEmpty {
+                self?.openComputer(host, section: info["section"] as? String ?? "", attempt: 0)
+            }
+        }
 
         let engine = EngineController.shared
         engine.onStateChange = { [weak self] state in self?.engineStateChanged(state) }
         engineStateChanged(engine.state)
         if engine.state == .stopped { engine.start() }
+    }
+
+    /// Opens a paired computer's page at a section (approvals, jobs, inbox), waiting for the page.
+    private func openComputer(_ hostId: String, section: String, attempt: Int) {
+        let target = JSON.string(["host_id": String(hostId.prefix(128)), "section": String(section.prefix(20))])
+        webView.evaluateJavaScript("(function(){return window.AgentDeviceLink?.openComputer?.(\(target)) === true;})()") { [weak self] value, _ in
+            guard (value as? Bool) != true, attempt < 40 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self?.openComputer(hostId, section: section, attempt: attempt + 1) }
+        }
+    }
+
+    /// Opens a page of the menu by its button, once a conversation is open.
+    private func openMenuPage(_ button: String, attempt: Int) {
+        let script = "(function(){var button=document.getElementById(\(JSON.string(button)));"
+            + "if(!button||!window.AgentMobileUi||!document.getElementById('sessionSelector')?.value)return false;"
+            + "if(!document.getElementById('elderScreen')?.hidden)return true;"
+            + "window.AgentMobileUi.openMenu();button.click();return true;})()"
+        webView.evaluateJavaScript(script) { [weak self] value, _ in
+            guard (value as? Bool) != true, attempt < 40 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self?.openMenuPage(button, attempt: attempt + 1) }
+        }
     }
 
     /// Opens a conversation (a tapped notice), waiting while the page loads or switches.

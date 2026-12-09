@@ -14,6 +14,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         SystemSettings.register(registry)
         DocumentBridge.register(registry)
         AgentBrowser.register(registry)
+        DeviceLinkNotices.register(registry)
+        ComputerDiscovery.register(registry)
         registry.install()
         // Receives notification taps from the first moment, a cold start from a notice included.
         _ = TaskMonitor.shared
