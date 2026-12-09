@@ -84,6 +84,7 @@ enum ScheduleNotices {
             throw UserFacingError("invalid schedule list")
         }
         let notices = plan(items)
+        WidgetData.nextSchedule(notices.first)
         let byId = Dictionary(items.compactMap { item in item.string("schedule_id").map { ($0, item) } }, uniquingKeysWith: { first, _ in first })
         queue.async {
             ScheduleNotices.clearHandled(byId)

@@ -21,3 +21,9 @@
 "Wi-Fi 名称、应用名称或耳机名称，与规则里填写的一致；不填只匹配没有填名称的规则。" = "The Wi-Fi network, app or headphone name, as in the rule; left empty, only rules without a name match.";
 "运行到期的 Agent 定时任务" = "Run due Agent schedules";
 "在后台开始已经到时间的定时任务。可以放在「快捷指令」App 的「特定时间」自动化里，让定时任务不用打开应用也准时开始；较长的任务在打开应用后继续。" = "Starts the scheduled tasks that are due, in the background. Put it in a Time of Day automation in the Shortcuts app so schedules start on time without opening the app; long tasks go on when you open the app.";
+
+"停止 Agent 任务" = "Stop Agent task";
+"任务" = "Task";
+"打开 Agent Workspace" = "Open Agent Workspace";
+"方式" = "Mode";
+"新对话" = "New chat";

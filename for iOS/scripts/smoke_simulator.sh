@@ -92,9 +92,15 @@ if [ "$result" = "ready" ]; then
         sleep 1
     done
     echo "Page walk: last step ${last:-none}"
-    # The native tools' own test ran alongside the walk (App/Web/NativeSelfCheck.swift).
+    # The native tools' own test runs alongside the walk and can outlast it (App/Web/NativeSelfCheck.swift).
+    CHECK="$DATA/Library/Application Support/AgentWorkspace/diagnostics/selfcheck.json"
+    check_start=$(date +%s)
+    while [ $(( $(date +%s) - check_start )) -lt 300 ]; do
+        python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("done") else 1)' "$CHECK" 2>/dev/null && break
+        sleep 2
+    done
     echo "--- native self-check ---"
-    cat "$DATA/Library/Application Support/AgentWorkspace/diagnostics/selfcheck.json" 2>/dev/null || echo "(no self-check record)"
+    cat "$CHECK" 2>/dev/null || echo "(no self-check record)"
     echo
 fi
 cp "$STATUS" "$OUT/startup.json" 2>/dev/null || true

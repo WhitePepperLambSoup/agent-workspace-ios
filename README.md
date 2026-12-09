@@ -16,7 +16,9 @@
 2. 用 [Sideloadly](https://sideloadly.io/) 或 [AltStore](https://altstore.io/) 以你自己的 Apple ID 签名并安装。
 3. 在 iPhone 的「设置 → 通用 → VPN 与设备管理」里信任你的开发者证书；iOS 16 及以上还要在「设置 → 隐私与安全性」里打开「开发者模式」。
 
-免费 Apple ID 签名的应用 7 天后需要重新签名（Sideloadly / AltStore 可以自动续签），同一账号最多同时装 3 个这样的应用。
+免费 Apple ID 签名的应用 7 天后需要重新签名（Sideloadly / AltStore 可以自动续签），同一账号最多同时装 3 个这样的应用。应用带一个小组件扩展，签名时会多用一个 App ID（免费账号每周 10 个）。
+
+同一次运行里还有 `AgentWorkspace-widget-data-unsigned-ipa`：内容相同，但申请了 App Group，让「任务」和「AI 卡片」小组件能读到应用的数据。签名工具要能为你的 Apple ID 注册 App Group 才能装上；装不上就用上面那个，其他功能都一样。
 
 - 需要 iOS 17.0 及以上。
 - 首次使用需要填写模型服务（DeepSeek、OpenAI 兼容接口、Anthropic、Gemini、局域网里的 Ollama 等）和 API 密钥；密钥保存在系统钥匙串里，只留在这台设备上。
@@ -38,7 +40,7 @@
 | 快捷指令和 Siri、长按应用图标的菜单（新对话、语音提问、拍照提问、录音速记） | 已完成，待真机验证 |
 | 后台继续任务（iOS 26 起离开应用后任务继续，系统显示进度） | 已完成，待真机验证 |
 | 定时任务（到时间发通知，打开应用即运行；用快捷指令的「特定时间」自动化可以不打开应用准时开始）、自动触发（应用在前台时直接响应充电、Wi‑Fi、电量、耳机；其他时候由快捷指令的自动化触发；日程触发照常） | 已完成，待真机验证 |
-| 小组件 | 计划中 |
+| 小组件（问 Agent、快捷任务；「任务」和「AI 卡片」需要含小组件数据的安装包）、控制中心按钮、锁屏和灵动岛上的任务进度（可以直接停止）；需要 iOS 18 | 已完成，待真机验证 |
 | 读 PDF（含扫描件的文字识别，在手机上）、生成 PDF（Markdown、LaTeX 公式）、对话导出长图 | 已完成，待真机验证 |
 | 应用内浏览器（AI 打开网页、点按、填写、截图）、网页预览（AI 写的网页和小工具在应用里隔离运行）、检查网页 | 已完成，待真机验证 |
 | 连接电脑版（扫描配对码、查找同一网络里的电脑、互发文件和文字、交接任务、电脑消息通知） | 已完成，待真机验证；应用退到后台后暂停收发 |
@@ -89,7 +91,9 @@ GitHub Actions builds every push on a cloud Mac and starts the app in the iOS Si
 2. Sign and install `AgentWorkspace-unsigned.ipa` with your own Apple ID using [Sideloadly](https://sideloadly.io/) or [AltStore](https://altstore.io/).
 3. Trust your developer certificate under Settings → General → VPN & Device Management; on iOS 16 and later, also turn on Developer Mode under Settings → Privacy & Security.
 
-Apps signed with a free Apple ID must be signed again after 7 days (Sideloadly and AltStore can do it automatically), and one account can have at most 3 such apps installed.
+Apps signed with a free Apple ID must be signed again after 7 days (Sideloadly and AltStore can do it automatically), and one account can have at most 3 such apps installed. The app has a widget extension, which takes one more App ID when signing (a free account gets 10 a week).
+
+The same run also has `AgentWorkspace-widget-data-unsigned-ipa`: the same app, asking for an App Group so the Tasks and AI card widgets can read the app's data. It installs only where the signing tool can register an App Group for your Apple ID; otherwise use the plain IPA, which has everything else.
 
 - Requires iOS 17.0 or later.
 - On first use, enter a model provider (DeepSeek, OpenAI-compatible endpoints, Anthropic, Gemini, Ollama on your network and others) and its API key. Keys are kept in the system Keychain and stay on the device.
@@ -111,7 +115,7 @@ Apps signed with a free Apple ID must be signed again after 7 days (Sideloadly a
 | Shortcuts and Siri, the app icon's long-press menu (new chat, ask by voice, ask about a photo, voice note) | Done, not yet checked on a device |
 | Tasks that go on after you leave the app (iOS 26 and later, with the system showing progress) | Done, not yet checked on a device |
 | Schedules (a notification at the due time, the task runs when you open the app; a Time of Day automation in Shortcuts starts it on time without opening the app), automatic triggers (charging, Wi‑Fi, battery and headphones while the app is in front; Shortcuts automations at other times; calendar triggers as before) | Done, not yet checked on a device |
-| Widgets | Planned |
+| Widgets (Ask Agent, quick tasks; Tasks and AI card need the IPA with widget data), Control Center buttons, the running task on the Lock Screen and in the Dynamic Island (with a stop button); iOS 18 | Done, not yet checked on a device |
 | Reading PDFs (scans recognized on the device), writing PDFs (Markdown, LaTeX math), conversations as long pictures | Done, not yet checked on a device |
 | In-app browser (the AI opens pages, taps, fills in, takes screenshots), HTML preview (pages and small tools the AI writes run isolated in the app), page check | Done, not yet checked on a device |
 | Desktop link (scanning the pairing code, finding computers on the same network, sending files and text both ways, handing over tasks, notices from the computer) | Done, not yet checked on a device; pauses while the app is in the background |

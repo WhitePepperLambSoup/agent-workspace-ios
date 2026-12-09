@@ -32,6 +32,8 @@ extension WebBridge {
     // MARK: Attachment inbox (files from other apps, the message box's pickers, voice notes)
 
     private func registerShareInboxMethods() {
+        // The quick-task widget shows the composer's quick tasks.
+        register("setWidgetQuickTasks") { args in WidgetData.quickTasks(try args.string(0)) }
         let inbox = ShareInbox.shared
         register("getShareInbox") { _ in inbox.snapshot() }
         register("confirmShareInbox") { args in inbox.confirm(try args.string(0)) }

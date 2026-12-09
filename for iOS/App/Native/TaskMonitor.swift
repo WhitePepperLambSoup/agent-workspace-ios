@@ -58,7 +58,10 @@ final class TaskMonitor: NSObject {
         queue.async {
             self.running = false
             self.generation += 1
-            DispatchQueue.main.async { self.tasksChanged(active: false, sequence: 0, preview: nil) }
+            DispatchQueue.main.async {
+                TaskActivities.shared.sync([])
+                self.tasksChanged(active: false, sequence: 0, preview: nil)
+            }
         }
     }
 
@@ -81,7 +84,9 @@ final class TaskMonitor: NSObject {
         let enabled = Self.notificationsEnabled
         let changes = tracker.accept(snapshots, enabled: enabled)
         let active = snapshots.filter { $0.state == "running" || $0.state == "queued" }
+        WidgetData.tasks(snapshots)
         DispatchQueue.main.async {
+            TaskActivities.shared.sync(snapshots)
             for change in changes { self.publish(change) }
             self.tasksChanged(active: !active.isEmpty, sequence: active.map(\.sequence).max() ?? 0,
                               preview: active.first?.preview)
@@ -94,7 +99,10 @@ final class TaskMonitor: NSObject {
     private func unreachable() -> TimeInterval {
         failures += 1
         if failures >= 3 {
-            DispatchQueue.main.async { self.tasksChanged(active: false, sequence: 0, preview: nil) }
+            DispatchQueue.main.async {
+                TaskActivities.shared.sync([])
+                self.tasksChanged(active: false, sequence: 0, preview: nil)
+            }
             return 10
         }
         return 2

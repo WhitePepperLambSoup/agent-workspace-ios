@@ -92,6 +92,7 @@ jobs:
           grep -E "error:|BUILD (SUCCEEDED|FAILED)|PhaseScriptExecution failed" build/xcodebuild-device.log | head -200 || true
           if [ "$status" -ne 0 ]; then tail -60 build/xcodebuild-device.log; exit "$status"; fi
           test -d build/dd-device/Build/Products/Release-iphoneos/AgentWorkspace.app
+          test -d build/dd-device/Build/Products/Release-iphoneos/AgentWorkspace.app/PlugIns/AgentWidgets.appex
 
       - name: Package IPA
         run: bash scripts/make_unsigned_ipa.sh build/dd-device/Build/Products/Release-iphoneos/AgentWorkspace.app build/AgentWorkspace-unsigned.ipa
@@ -102,6 +103,21 @@ jobs:
           name: AgentWorkspace-unsigned-ipa
           path: for iOS/build/AgentWorkspace-unsigned.ipa
           if-no-files-found: error
+
+      # The same build asking for an App Group, for the task and AI card widgets (README). Optional:
+      # the plain IPA above does not depend on it.
+      - name: Package IPA with widget data
+        continue-on-error: true
+        run: |
+          brew install ldid
+          bash scripts/make_widget_data_ipa.sh build/dd-device/Build/Products/Release-iphoneos/AgentWorkspace.app build/AgentWorkspace-widget-data-unsigned.ipa
+
+      - name: Upload IPA with widget data
+        uses: actions/upload-artifact@v4
+        with:
+          name: AgentWorkspace-widget-data-unsigned-ipa
+          path: for iOS/build/AgentWorkspace-widget-data-unsigned.ipa
+          if-no-files-found: warn
 
       - name: Upload logs and screenshots
         if: always()

@@ -1,3 +1,4 @@
+import ActivityKit
 import CoreImage
 import UIKit
 
@@ -229,6 +230,25 @@ enum NativeSelfCheck {
                   abs(once.due.timeIntervalSince1970 - 4_071_006_245.123456) < 0.01 else { throw Failure("once missing or wrong time") }
             guard !notices.contains(where: { ["past", "off"].contains($0.scheduleId) }) else { throw Failure("past or disabled schedule planned") }
             return ["notices": notices.count]
+        }
+        record("widgets") {
+            let prompt = "总结下面的内容 & list?\n"
+            let link = AgentLinks.quick("text", text: prompt)
+            let query = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            guard link.scheme == "agentworkspace", query.first(where: { $0.name == "text" })?.value == prompt else {
+                throw Failure("link: \(link.absoluteString)")
+            }
+            let state = WidgetState(tasks: WidgetState.Tasks(active: 1, waiting: 0, preview: "p", sessionId: "s"),
+                                    nextSchedule: WidgetState.Schedule(title: "t", due: Date(timeIntervalSince1970: 1_800_000_000)),
+                                    card: nil, quickTasks: [WidgetState.QuickTask(title: "a", detail: "b", prompt: "c")])
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .secondsSince1970
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .secondsSince1970
+            guard try decoder.decode(WidgetState.self, from: try encoder.encode(state)) == state else { throw Failure("state round trip") }
+            let embedded = Bundle.main.builtInPlugInsURL?.appendingPathComponent("AgentWidgets.appex")
+            guard let embedded, FileManager.default.fileExists(atPath: embedded.path) else { throw Failure("no widget extension in the app") }
+            return ["app_group": WidgetStore.available, "live_activities": ActivityAuthorizationInfo().areActivitiesEnabled]
         }
         record("trigger from an automation") {
             let (status, answer) = try HTTP.engine("POST", "/mobile/triggers/fire", body: ["kind": "charging", "value": "", "previous": ""])

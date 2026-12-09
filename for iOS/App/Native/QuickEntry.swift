@@ -50,7 +50,30 @@ enum QuickEntry {
         deliver(entry.mode, entry.text, main)
     }
 
+    /// agentworkspace://quick?mode=…&text=… and agentworkspace://session?id=… (widgets, Live
+    /// Activity); false for other links.
+    @discardableResult
+    static func openLink(_ url: URL) -> Bool {
+        guard url.scheme == AgentLinks.scheme, let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return false }
+        let query = Dictionary((parts.queryItems ?? []).map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { first, _ in first })
+        switch parts.host {
+        case "quick":
+            let mode = query["mode"] ?? "text"
+            open(mode: ["text", "voice", "camera", "note"].contains(mode) ? mode : "text", text: query["text"])
+        case "session":
+            guard let id = query["id"], !id.isEmpty, id.count <= 128 else { return false }
+            open(mode: "session", text: id)
+        default:
+            return false
+        }
+        return true
+    }
+
     private static func deliver(_ mode: String, _ text: String?, _ main: MainViewController) {
+        if mode == "session" {
+            if let text { NotificationCenter.default.post(name: .openSessionRequested, object: nil, userInfo: ["session_id": text]) }
+            return
+        }
         if mode == "note" {
             ShareInbox.shared.startVoiceNote()
             return

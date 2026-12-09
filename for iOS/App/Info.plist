@@ -48,6 +48,22 @@
 			</array>
 		</dict>
 	</array>
+	<!-- agentworkspace://quick?mode=… and agentworkspace://session?id=…: the widgets and the Live
+	     Activity open the app with these (QuickEntry.openLink). -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>agentworkspace</string>
+			</array>
+		</dict>
+	</array>
+	<!-- The running task on the Lock Screen and in the Dynamic Island (TaskActivities). -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 	<key>UILaunchScreen</key>

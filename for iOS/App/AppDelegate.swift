@@ -20,6 +20,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         ComputerDiscovery.register(registry)
         ScheduleNotices.register(registry)
         TriggerEvents.register(registry)
+        WidgetData.register(registry)
         registry.install()
         // Receives notification taps from the first moment, a cold start from a notice included.
         _ = TaskMonitor.shared
@@ -43,8 +44,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
         self.window = window
         AppLock.shared.attach(window)
-        // Started by "Open in Agent Workspace" from another app's share sheet or Files.
-        ShareInbox.shared.receive(connectionOptions.urlContexts)
+        // Started from a widget or the Live Activity, or by "Open in Agent Workspace" from another
+        // app's share sheet or Files.
+        receive(connectionOptions.urlContexts)
         // Started from the app icon's long-press menu.
         if let item = connectionOptions.shortcutItem { QuickEntry.perform(item) }
     }
@@ -55,7 +57,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
-        ShareInbox.shared.receive(URLContexts)
+        receive(URLContexts)
+    }
+
+    private func receive(_ contexts: Set<UIOpenURLContext>) {
+        let links = contexts.filter { $0.url.scheme == AgentLinks.scheme }
+        for context in links { QuickEntry.openLink(context.url) }
+        ShareInbox.shared.receive(contexts.subtracting(links))
     }
 
     func sceneWillResignActive(_ scene: UIScene) { AppLock.shared.willResignActive() }
