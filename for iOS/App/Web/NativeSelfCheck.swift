@@ -268,7 +268,14 @@ enum NativeSelfCheck {
         }
         record("local models") {
             // The engine library loads and takes the private model folder; no model is installed here.
+            var seconds: [String: Double] = [:]
+            var mark = Date()
+            func lap(_ name: String) {
+                seconds[name] = (Date().timeIntervalSince(mark) * 10).rounded() / 10
+                mark = Date()
+            }
             let status = JSON.object(LocalModels.status()) ?? [:]
+            lap("status")
             guard (status["available"] as? NSNumber)?.boolValue == true else {
                 throw Failure("engine not available: \(JSON.string(status))")
             }
@@ -278,6 +285,7 @@ enum NativeSelfCheck {
             let plan = JSON.object(LocalModels.contextPlan("qwen3.5-0.8b-q4-k-m")) ?? [:]
             let planCode = ((plan["error"] as? [String: Any])?["code"] as? String) ?? ""
             guard planCode == "model_not_installed" else { throw Failure("context plan without a model: \(JSON.string(plan))") }
+            lap("context_plan")
             // Vectors: one unit vector against itself and its opposite.
             let query = Data([127, 0, 0, 0]).base64EncodedString()
             let matrix = Data([127, 0, 0, 0, 129, 0, 0, 0]).base64EncodedString()
@@ -285,11 +293,15 @@ enum NativeSelfCheck {
             guard scores.count == 2, abs(scores[0] - 1) < 0.001, abs(scores[1] + 1) < 0.001 else {
                 throw Failure("similarities \(scores)")
             }
+            lap("similarities")
             var embedRefused = false
             do { _ = try LocalModels.embedBase64("embeddinggemma-300m-q8-0", "[\"a\"]", 256) } catch { embedRefused = true }
             guard embedRefused else { throw Failure("embedding without an installed model") }
+            lap("embed_refused")
+            let accelerator = LocalModels.acceleratorStatus()
+            lap("accelerator")
             return ["model_root": status["model_root"] ?? NSNull(), "gpu_build": status["gpu_build"] ?? NSNull(),
-                    "accelerator": LocalModels.acceleratorStatus()]
+                    "accelerator": accelerator, "steps": seconds]
         }
         save(results, done: true)
     }

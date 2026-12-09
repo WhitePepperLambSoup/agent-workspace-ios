@@ -2,8 +2,12 @@ import Foundation
 
 /// The CI start check's page walk (launched with --smoke-walk): after the page is ready it opens
 /// the menu and a few settings pages one by one and writes each step's name to
-/// diagnostics/walk.txt, where scripts/smoke_simulator.sh takes a screenshot of it.
+/// diagnostics/walk.txt, where scripts/smoke_simulator.sh takes a screenshot of it. The script
+/// writes the name back to diagnostics/walk-shot.txt once it has the picture, and the walk waits
+/// for that: on a busy CI simulator a fixed pause gave pictures of the next page, or none.
 enum SmokeWalk {
+    private static var shotFile: URL { AppPaths.diagnosticsDir.appendingPathComponent("walk-shot.txt") }
+
     private static let steps: [(name: String, script: String)] = {
         let scroll = "document.getElementById('settingsScrollBody').scrollTop += 1200"
         func page(_ button: String) -> String {
@@ -27,10 +31,41 @@ enum SmokeWalk {
 
     static func runIfRequested(_ main: MainViewController) {
         guard ProcessInfo.processInfo.arguments.contains("--smoke-walk") else { return }
-        // The start check's own screenshot of the first screen comes first.
+        // The start check's own screenshot of the first screen comes first; then it writes "watching".
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
             recordGlass(main)
-            step(0, main)
+            afterShot(of: "watching", limit: 180) { step(0, main) }
+        }
+    }
+
+    /// Runs `next` once walk-shot.txt says `name`, or after `limit` seconds.
+    private static func afterShot(of name: String, limit: TimeInterval, then next: @escaping () -> Void) {
+        let deadline = Date().addingTimeInterval(limit)
+        func poll() {
+            let shot = (try? String(contentsOf: shotFile, encoding: .utf8))?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if shot == name || Date() > deadline {
+                next()
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: poll)
+        }
+        poll()
+    }
+
+    /// Text the iOS wording replaces, as the pages show it after the walk, in diagnostics/walk-text.json.
+    private static func recordText(_ main: MainViewController, then next: @escaping () -> Void) {
+        let script = """
+        (function () {
+          function text(selector) { var element = document.querySelector(selector); return element ? element.textContent : null; }
+          return JSON.stringify({ style_hint: text("#stylePicker + .setting-hint"), doctor_status: text("#doctorStatus"),
+            doctor_summary: text("#doctorSummary") });
+        })()
+        """
+        main.evaluate(script) { value in
+            let text = value as? String ?? "{\"error\": \"no answer\"}"
+            try? Data(text.utf8).write(to: AppPaths.diagnosticsDir.appendingPathComponent("walk-text.json"), options: .atomic)
+            next()
         }
     }
 
@@ -64,21 +99,25 @@ enum SmokeWalk {
     private static func step(_ index: Int, _ main: MainViewController) {
         if index == steps.count {
             // Last, the native model settings sheet (the page's provider button opens it).
-            ProviderSettingsController.present(from: main)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                mark("provider-settings")
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { mark("done") }
+            recordText(main) {
+                ProviderSettingsController.present(from: main)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                    mark("provider-settings")
+                    afterShot(of: "provider-settings", limit: 30) { mark("done") }
+                }
             }
             return
         }
         let step = steps[index]
         main.evaluate("try { \(step.script); true } catch (e) { String(e) }") { value in
             if let problem = value as? String { NSLog("[walk] %@: %@", step.name, problem) }
-            // Rendered and settled, then marked; the script has time to take its picture. (The CI
-            // simulator draws slowly: at 2 s the pictures showed the page of two steps before.)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+            // Rendered and settled (the CI simulator draws slowly), marked, and kept until the
+            // script has its picture.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
                 mark(step.name)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { Self.step(index + 1, main) }
+                afterShot(of: step.name, limit: 30) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { Self.step(index + 1, main) }
+                }
             }
         }
     }

@@ -98,7 +98,9 @@ enum LocalModels {
                 throw LocalModelRequestError("engine_unavailable", "Private model directory is outside app storage")
             }
             state.started = true
+            let began = Date()
             let answer = root.withCString { LocalModels.take(aw_llm_initialize($0)) }
+            NSLog("[local models] engine start took %.1f s", Date().timeIntervalSince(began))
             guard let answer, let value = JSON.object(answer), value["error"] == nil else {
                 throw LocalModelRequestError("engine_unavailable", "Native inference initialization failed")
             }

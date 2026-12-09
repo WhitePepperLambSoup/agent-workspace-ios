@@ -273,7 +273,39 @@ def _adjust_semantic(module: ModuleType) -> None:
     engine_class.similarities = similarities
 
 
-ADJUSTMENTS: dict[str, Callable[[ModuleType], None]] = {    "android_adapter.personal_tools": _adjust_personal_tools,
+_NO_PROCESSES = "iOS apps cannot start other processes"
+
+
+def _adjust_command_guard(module: ModuleType) -> None:
+    """There is nothing to guard: no command can start on iOS. Android probes the guard and, while
+    it is off, tells the user to restart the app and the model to try again in a few minutes; here
+    the state stays "unknown" (the page shows no guard row or warning) and a command is refused at
+    once with the reason."""
+    state = {"state": "unknown", "reason": _NO_PROCESSES}
+
+    def status() -> dict[str, Any]:
+        return dict(state)
+
+    def known() -> dict[str, Any]:
+        return dict(state)
+
+    def guard(argv: list[str], cwd: Any, workspace: Any | None = None) -> None:
+        if not argv:
+            return None
+        raise module.ToolError(
+            f"This command was not run: {_NO_PROCESSES}, so there are no commands, scripts or "
+            "package installs on this device. Do the task with the other tools, or tell the user "
+            "it needs a computer."
+        )
+
+    module.status = status
+    module.known = known
+    module.guard = guard
+
+
+ADJUSTMENTS: dict[str, Callable[[ModuleType], None]] = {
+    "android_adapter.personal_tools": _adjust_personal_tools,
+    "android_adapter.command_guard": _adjust_command_guard,
     "mobile_runtime_controller": _adjust_runtime_controller,
     "mobile_environment": _adjust_environment,
     "android_adapter.android_system": _adjust_android_system,

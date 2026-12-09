@@ -79,14 +79,18 @@ done
 sleep 3
 xcrun simctl io "$UDID" screenshot "$OUT/screen-final.png" >/dev/null 2>&1 || true
 if [ "$result" = "ready" ]; then
-    # One screenshot per step of the page walk; a missing step is not a failure.
+    # One screenshot per step of the page walk; a missing step is not a failure. The walk waits
+    # for each picture: the step's name written back to walk-shot.txt ("watching" starts it).
+    SHOT="$DATA/Library/Application Support/AgentWorkspace/diagnostics/walk-shot.txt"
+    printf 'watching' > "$SHOT"
     last=""
     walk_start=$(date +%s)
-    while [ $(( $(date +%s) - walk_start )) -lt 240 ]; do
+    while [ $(( $(date +%s) - walk_start )) -lt 300 ]; do
         step="$(cat "$WALK" 2>/dev/null || true)"
         if [ -n "$step" ] && [ "$step" != "$last" ]; then
             [ "$step" = "done" ] && break
             xcrun simctl io "$UDID" screenshot "$OUT/walk-$step.png" >/dev/null 2>&1 || true
+            printf '%s' "$step" > "$SHOT"
             last="$step"
         fi
         sleep 1

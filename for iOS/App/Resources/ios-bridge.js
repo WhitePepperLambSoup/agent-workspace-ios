@@ -81,6 +81,19 @@
       ["このスマホの GPU にはまだ対応していません（GPU アクセラレーションは Qualcomm Snapdragon の Adreno 7xx/8xx に対応）。CPU を使います。", "使える GPU がないため、CPU を使います。"],
       ["이 휴대폰의 GPU는 아직 지원되지 않습니다(GPU 가속은 퀄컴 스냅드래곤 Adreno 7xx/8xx 지원). CPU를 사용합니다.", "사용할 수 있는 GPU가 없어 CPU를 사용합니다."]
     ],
+    // Liquid glass: WebKit has no refraction for web pages, so on iOS it is frosted glass (ios-glass.css).
+    "#stylePicker + .setting-hint": [
+      ["液态玻璃让顶栏、输入区和菜单变成会折射光线的玻璃，内容从下方经过时会在边缘弯曲。在较旧的手机上更耗电。",
+        "液态玻璃让顶栏、输入区和菜单变成磨砂玻璃，背景和下方经过的内容会透出来。在较旧的 iPhone 上更耗电。"],
+      ["液態玻璃讓頂欄、輸入區和選單變成會折射光線的玻璃，內容從下方經過時會在邊緣彎曲。在較舊的手機上更耗電。",
+        "液態玻璃讓頂欄、輸入區和選單變成霧面玻璃，背景和下方經過的內容會透出來。在較舊的 iPhone 上更耗電。"],
+      ["Liquid glass turns the top bar, composer and menus into glass that refracts light: content passing underneath bends at their edges. Uses more power on older phones.",
+        "Liquid glass turns the top bar, composer and menus into frosted glass that the backdrop and passing content show through. Uses more power on older iPhones."],
+      ["リキッドグラスは、上部バー、入力欄、メニューを光を屈折させるガラスにします。下を通る内容は縁で曲がって見えます。古いスマホでは電池の消費が増えます。",
+        "リキッドグラスは、上部バー、入力欄、メニューをすりガラスにし、背景や下を通る内容が透けて見えます。古い iPhone では電池の消費が増えます。"],
+      ["리퀴드 글래스는 상단 바, 입력창, 메뉴를 빛을 굴절시키는 유리로 바꿉니다. 아래로 지나가는 내용은 가장자리에서 휘어 보입니다. 오래된 휴대폰에서는 전력을 더 씁니다.",
+        "리퀴드 글래스는 상단 바, 입력창, 메뉴를 반투명 유리로 바꿔 배경과 아래로 지나가는 내용이 비쳐 보입니다. 오래된 iPhone에서는 전력을 더 씁니다."]
+    ],
     // Workspaces: the Files app instead of Android's document provider and shared Documents folder.
     btnBrowseWorkspaceSystem: [
       ["在系统文件浏览器中查看当前工作区", "在「文件」App 中查看当前工作区"],
