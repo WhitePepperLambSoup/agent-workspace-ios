@@ -19,6 +19,18 @@ const TAIL_KEEP = 16 * 1024;
 const FILE_LIMIT = 32 * 1024 * 1024;
 const SAVE_LIMIT = 64 * 1024 * 1024;
 const PYPI_INDEX = `${BASE}pypi/{package_name}/json`;
+// micropip downloads wheels only from http(s) addresses, so the app lists PyPI's files under this
+// one (PythonSandbox.swift) and the worker fetches them from the app instead.
+const PYPI_FILES = "https://pypi-files.invalid/";
+
+const nativeFetch = self.fetch.bind(self);
+self.fetch = (input, init) => {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input && input.url;
+  if (typeof url === "string" && url.startsWith(PYPI_FILES)) {
+    return nativeFetch(`${BASE}pypi-files/${url.slice(PYPI_FILES.length)}`, init);
+  }
+  return nativeFetch(input, init);
+};
 
 let pyodide = null;
 let runner = null;

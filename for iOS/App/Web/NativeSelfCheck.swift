@@ -404,7 +404,10 @@ enum NativeSelfCheck {
             """
             let (first, firstSeconds) = try python(["mode": "code", "code": code, "packages": ["openpyxl"], "timeout_seconds": 60], timeout: 300)
             let packages = (first["files"] as? [String: Any])?["packages"] as? [String: Any] ?? [:]
-            guard first["exit_code"] as? Int == 0, exists("out.xlsx") else { throw Failure("pandas + openpyxl: \(JSON.string(first).prefix(1500))") }
+            guard first["exit_code"] as? Int == 0, exists("out.xlsx") else {
+                throw Failure("pandas + openpyxl: failed \(JSON.string(packages["failed"]).prefix(800)); "
+                    + "stderr …\((first["stderr"] as? String ?? "").suffix(500)); \(JSON.string(first["error"]).prefix(300))")
+            }
             let (again, againSeconds) = try python(["mode": "code", "code": code, "timeout_seconds": 60], timeout: 120)
             guard again["exit_code"] as? Int == 0 else { throw Failure("second run: \(JSON.string(again).prefix(800))") }
             try? FileManager.default.removeItem(at: root)

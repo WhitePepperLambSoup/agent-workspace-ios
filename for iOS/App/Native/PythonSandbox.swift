@@ -680,9 +680,11 @@ extension PythonSandbox: WKURLSchemeHandler {
             guard let list = files as? [[String: Any]] else { return files }
             return list.map { entry -> [String: Any] in
                 var entry = entry
+                // micropip downloads only from http(s) addresses: the worker sends this made-up one
+                // to pypi-files on this scheme (worker.js, PYPI_FILES).
                 if let text = entry["url"] as? String, let absolute = URL(string: text, relativeTo: source)?.absoluteURL,
                    let host = absolute.host, pypiFileHosts.contains(host) {
-                    entry["url"] = "\(scheme)://\(self.host)/pypi-files/\(host)\(absolute.path)"
+                    entry["url"] = "https://pypi-files.invalid/\(host)\(absolute.path)"
                 }
                 return entry
             }
