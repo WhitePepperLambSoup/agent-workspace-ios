@@ -111,11 +111,16 @@ enum SmokeWalk {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: poll)
                 return
             }
+            // The page fills its tool list (and the sections above the self-check) after it opens, which
+            // moves the section down: scroll to it again and again for a few seconds.
             let script = "window.AgentMobileUi.setSettingsPage('home'); document.getElementById('btnDoctorPage').click();"
-                + " setTimeout(function () { document.getElementById('iosSelfCheckSection').scrollIntoView({ block: 'start' }); }, 500)"
+                + " var tries = 0; var timer = setInterval(function () { tries += 1;"
+                + " var tools = document.getElementById('doctorTools');"
+                + " if (tools && tools.children.length) document.getElementById('iosSelfCheckSection').scrollIntoView({ block: 'start' });"
+                + " if (tries >= 15) clearInterval(timer); }, 300)"
             main.evaluate("try { \(script); true } catch (e) { String(e) }") { value in
                 if let problem = value as? String { NSLog("[walk] selfcheck: %@", problem) }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
                     mark("selfcheck")
                     afterShot(of: "selfcheck", limit: 30) { mark("done") }
                 }
