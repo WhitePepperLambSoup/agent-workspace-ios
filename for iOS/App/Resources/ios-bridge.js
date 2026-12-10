@@ -239,7 +239,8 @@
   }
 
   // 设备与工具: 运行自检 runs the app's test of its native parts on this device (App/Web/NativeSelfCheck.swift)
-  // and lists the results, which the diagnostics file also carries. Texts per language: zh, zh-Hant, en, ja, ko.
+  // and lists the results, which the diagnostics file (导出诊断日志 on 关于与更新) also carries.
+  // Texts per language: zh, zh-Hant, en, ja, ko.
   var selfCheckLanguages = ["zh", "zh-Hant", "en", "ja", "ko"];
   var selfCheckText = {
     title: ["自检", "自我檢查", "Self-check", "セルフチェック", "자가 점검"],
@@ -297,6 +298,7 @@
     var bridge = window.AndroidBridge;
     var page = document.getElementById("settingsDoctor");
     if (!page || typeof bridge.getSelfCheckStatus !== "function" || typeof bridge.startSelfCheck !== "function") return;
+    if (document.getElementById("iosSelfCheckSection")) return;
     var overlay = document.getElementById("settingsOverlay");
     var section = document.createElement("div");
     section.className = "management-section";
@@ -323,11 +325,10 @@
     list.className = "usage-summary";
     list.hidden = true;
     section.append(title, hint, toolbar, status, list);
-    // Above 诊断日志, which carries the results.
-    var diagnostics = document.getElementById("btnShareDiagnostics");
-    var anchor = diagnostics && diagnostics.closest(".management-section");
-    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(section, anchor);
-    else page.appendChild(section);
+    // Under the page's summary, above its long tool list.
+    var summary = document.getElementById("doctorSummary");
+    if (summary && summary.parentNode === page) summary.insertAdjacentElement("afterend", section);
+    else page.insertBefore(section, page.firstChild);
 
     function label(name) { return selfCheckLabels[name] ? inLanguage(selfCheckLabels[name]) : name; }
     function when(stamp) {

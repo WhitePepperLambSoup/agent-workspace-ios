@@ -20,7 +20,7 @@
 
 同一次运行里还有 `AgentWorkspace-widget-data-unsigned-ipa`：内容相同，但申请了 App Group，让「任务」和「AI 卡片」小组件能读到应用的数据。签名工具要能为你的 Apple ID 注册 App Group 才能装上；装不上就用上面那个，其他功能都一样。
 
-装好后，可以在「菜单 → 设备与工具」里点「运行自检」，检查文档、浏览器、通知、小组件、本机模型和 Python 沙盒在你的手机上能否正常工作，CI 在模拟器里跑的也是这套检查。遇到问题时，同一页的「导出诊断日志」会把自检结果一起带上。
+装好后，可以在「菜单 → 设备与工具」里点「运行自检」，检查文档、浏览器、通知、小组件、本机模型和 Python 沙盒在你的手机上能否正常工作，CI 在模拟器里跑的也是这套检查。遇到问题时，「菜单 → 关于与更新」里的「导出诊断日志」会把自检结果一起带上。
 
 - 需要 iOS 17.0 及以上。
 - 首次使用需要填写模型服务（DeepSeek、OpenAI 兼容接口、Anthropic、Gemini、局域网里的 Ollama 等）和 API 密钥；密钥保存在系统钥匙串里，只留在这台设备上。
@@ -109,7 +109,7 @@ Apps signed with a free Apple ID must be signed again after 7 days (Sideloadly a
 
 The same run also has `AgentWorkspace-widget-data-unsigned-ipa`: the same app, asking for an App Group so the Tasks and AI card widgets can read the app's data. It installs only where the signing tool can register an App Group for your Apple ID; otherwise use the plain IPA, which has everything else.
 
-Once installed, Menu → Device & tools → Run self-check tests whether documents, the browser, notifications, widgets, on-device models and the Python sandbox work on your phone; it is the same set of checks CI runs in the Simulator. If something goes wrong, Export diagnostic logs on the same page includes the self-check results.
+Once installed, Menu → Device & tools → Run self-check tests whether documents, the browser, notifications, widgets, on-device models and the Python sandbox work on your phone; it is the same set of checks CI runs in the Simulator. If something goes wrong, Menu → About and updates → Export diagnostic logs includes the self-check results.
 
 - Requires iOS 17.0 or later.
 - On first use, enter a model provider (DeepSeek, OpenAI-compatible endpoints, Anthropic, Gemini, Ollama on your network and others) and its API key. Keys are kept in the system Keychain and stay on the device.
