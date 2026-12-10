@@ -700,7 +700,8 @@ extension PythonSandbox: WKURLSchemeHandler {
     private func pypiFile(_ task: WKURLSchemeTask, host: String, path: String) {
         guard let source = URL(string: "https://\(host)/\(path)") else { return respond(task, status: 404) }
         let name = (path as NSString).lastPathComponent
-        guard name.hasSuffix(".whl") || name.hasSuffix(".tar.gz") || name.hasSuffix(".zip") else { return respond(task, status: 404) }
+        // A wheel's .metadata file (PEP 658) is what micropip reads first to resolve dependencies.
+        guard [".whl", ".whl.metadata", ".tar.gz", ".zip"].contains(where: name.hasSuffix) else { return respond(task, status: 404) }
         let kept = Self.cacheDir.appendingPathComponent("pypi-files/\(Self.sha256(Data(path.utf8)).prefix(16))-\(name)")
         if FileManager.default.fileExists(atPath: kept.path) { return serve(task, file: kept) }
         // micropip checks the file against the digest PyPI lists for it.
