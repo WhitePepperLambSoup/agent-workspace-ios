@@ -3,24 +3,85 @@ import AlarmKit
 import CoreImage
 import UIKit
 
-/// The CI start check's test of the native tools the engine calls (launched with --smoke-walk):
-/// writes a PDF as text and as Markdown with math, renders a page with text recognition, makes a
-/// long picture, checks a page, drives the in-app browser, reads a pairing code from a picture,
-/// stages a file for a computer, looks for computers and posts a device link notice. Each result goes to
-/// diagnostics/selfcheck.json, which the start check keeps with its screenshots.
+/// A test of the native tools the engine calls: writes a PDF as text and as Markdown with math,
+/// renders a page with text recognition, makes a long picture, checks a page, drives the in-app
+/// browser, reads a pairing code from a picture, stages a file for a computer, looks for computers,
+/// takes in a large picture, posts a device link notice, plans schedule notices, then the widgets,
+/// alarms, automations, the on-device model engine and the Python sandbox. Started by 运行自检 on
+/// 设备与工具 (Resources/ios-bridge.js); the CI start check's page walk presses it (--smoke-walk).
+/// Each result goes to diagnostics/selfcheck.json, which the diagnostics report includes.
 enum NativeSelfCheck {
-    // Main queue only: the page can become ready more than once (an engine restart reloads it).
-    private static var started = false
+    /// The checks in the order they run (the page shows progress against this list).
+    static let checks = [
+        "create_pdf text", "create_pdf markdown", "render_pdf with text recognition", "long_image", "check_page", "browser",
+        "pairing code from a picture", "files for a computer", "computers nearby", "share inbox", "device link notice",
+        "schedule notices", "widgets", "system alarms", "trigger from an automation", "local models", "python sandbox",
+        "python packages from the network",
+    ]
 
-    static func runIfRequested() {
-        guard ProcessInfo.processInfo.arguments.contains("--smoke-walk"), !started else { return }
-        started = true
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 3) { run() }
+    /// On someone's phone a check leaves their data alone; the start check's simulator has none.
+    private enum Origin: String {
+        case startCheck = "start check"
+        case user = "button"
     }
 
-    private static func run() {
+    private static let stateLock = NSLock()
+    private static var running = false
+    private static var current: String?
+    private static var completed = 0
+
+    private static func locked<T>(_ body: () -> T) -> T {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return body()
+    }
+
+    static var isRunning: Bool { locked { running } }
+
+    /// Off the main queue (a bridge call). Refused while a task runs: the checks use the agent's
+    /// browser and Python sandbox, which the task may be using.
+    static func start() -> String {
+        let reply: (Int, [String: Any])
+        do {
+            reply = try HTTP.engine("GET", "/mobile/tasks?active=1", timeout: 3)
+        } catch {
+            return JSON.failure(UiText.of("引擎还没有启动好，请稍后再试", "The engine is not ready yet; try again shortly"))
+        }
+        guard (200..<300).contains(reply.0), let tasks = reply.1["tasks"] as? [[String: Any]] else {
+            return JSON.failure(UiText.of("引擎还没有启动好，请稍后再试", "The engine is not ready yet; try again shortly"))
+        }
+        if tasks.contains(where: { ["running", "queued", "waiting_approval"].contains($0["state"] as? String ?? "") }) {
+            return JSON.failure(UiText.of("有任务正在进行，结束后再运行自检", "A task is in progress; run the self-check after it ends"))
+        }
+        let fresh = locked { () -> Bool in
+            guard !running else { return false }
+            running = true
+            current = nil
+            completed = 0
+            return true
+        }
+        guard fresh else { return JSON.ok(["running": true]) }
+        let origin: Origin = ProcessInfo.processInfo.arguments.contains("--smoke-walk") ? .startCheck : .user
+        DispatchQueue.global(qos: .userInitiated).async { run(origin) }
+        return JSON.ok(["started": true])
+    }
+
+    /// Whether a check is running, which one, and the last record (also after a restart of the app).
+    static func status() -> String {
+        let (isRunning, step, done) = locked { (running, current, completed) }
+        let file = AppPaths.diagnosticsDir.appendingPathComponent("selfcheck.json")
+        let report = (try? String(contentsOf: file, encoding: .utf8)).flatMap { JSON.object($0) }
+        return JSON.string(["running": isRunning, "current": jsonValue(step), "completed": done, "total": checks.count,
+                            "report": jsonValue(report)])
+    }
+
+    private static func run(_ origin: Origin) {
+        defer { locked { () -> Void in running = false; current = nil } }
+        let header: [String: Any] = ["origin": origin.rawValue, "started_at": ISO8601DateFormatter().string(from: Date()),
+                                     "app": Diagnostics.appVersion(), "device": Diagnostics.device()]
         var results: [[String: Any]] = []
         func record(_ name: String, _ body: () throws -> [String: Any]) {
+            locked { current = name }
             let started = Date()
             var entry: [String: Any] = ["name": name]
             do {
@@ -32,7 +93,8 @@ enum NativeSelfCheck {
             }
             entry["seconds"] = (Date().timeIntervalSince(started) * 10).rounded() / 10
             results.append(entry)
-            save(results, done: false)
+            locked { completed = results.count }
+            save(results, done: false, header: header)
         }
 
         var pdf: URL?
@@ -146,11 +208,16 @@ enum NativeSelfCheck {
             return ["found": found.count]
         }
         record("share inbox") {
-            // A picture over the pixel budget: shrunk to JPEG on the way in, then uploaded to a conversation.
-            let (status, listed) = try HTTP.engine("GET", "/sessions")
-            guard status == 200, let session = (listed["sessions"] as? [[String: Any]])?.first,
-                  let sessionId = session["id"] as? String, let workspaceId = session["workspace_id"] as? String
-            else { throw Failure("no conversation to import into (\(status))") }
+            // A picture over the pixel budget: shrunk to JPEG on the way in. The start check then uploads
+            // it to a conversation; on someone's phone it is discarded, so no conversation of theirs gets it.
+            var target: (session: String, workspace: String)?
+            if origin == .startCheck {
+                let (status, listed) = try HTTP.engine("GET", "/sessions")
+                guard status == 200, let session = (listed["sessions"] as? [[String: Any]])?.first,
+                      let sessionId = session["id"] as? String, let workspaceId = session["workspace_id"] as? String
+                else { throw Failure("no conversation to import into (\(status))") }
+                target = (sessionId, workspaceId)
+            }
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("pick-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let picture = folder.appendingPathComponent("selfcheck.png")
@@ -176,15 +243,22 @@ enum NativeSelfCheck {
             for _ in 0..<100 where arrived == nil {
                 if let item = mine().first, item["state"] as? String != "staging" { arrived = item } else { Thread.sleep(forTimeInterval: 0.1) }
             }
+            try? FileManager.default.removeItem(at: folder)
             guard let item = arrived, item["state"] as? String == "pending", let id = item["id"] as? String else {
                 throw Failure("did not arrive: \(JSON.string(mine()))")
             }
             let fitted = ["name": jsonValue(item["name"]), "media_type": jsonValue(item["media_type"]), "size": jsonValue(item["size"])]
             guard item["media_type"] as? String == "image/jpeg", item["name"] as? String == "selfcheck.jpg" else {
+                _ = ShareInbox.shared.discard(JSON.string(["item_ids": [id]]))
                 throw Failure("not shrunk: \(JSON.string(fitted))")
             }
+            guard let target else {
+                let removed = JSON.object(ShareInbox.shared.discard(JSON.string(["item_ids": [id]]))) ?? [:]
+                guard removed["ok"] as? Bool == true, mine().isEmpty else { throw Failure("not discarded: \(JSON.string(removed))") }
+                return ["fitted": fitted, "outcome": "discarded"]
+            }
             let confirmed = JSON.object(ShareInbox.shared.confirm(JSON.string(["request_id": "selfcheck-\(UUID().uuidString)",
-                "workspace_id": workspaceId, "session_id": sessionId, "item_ids": [id]]))) ?? [:]
+                "workspace_id": target.workspace, "session_id": target.session, "item_ids": [id]]))) ?? [:]
             guard confirmed["ok"] as? Bool == true else { throw Failure(JSON.string(confirmed)) }
             // The page attaches a ready item to its conversation and acknowledges it, which removes it.
             var outcome = "importing"
@@ -262,9 +336,13 @@ enum NativeSelfCheck {
                     "listed": SystemAlarms.list().count]
         }
         record("trigger from an automation") {
-            let (status, answer) = try HTTP.engine("POST", "/mobile/triggers/fire", body: ["kind": "charging", "value": "", "previous": ""])
-            guard status == 200, answer["started"] is [Any] else { throw Failure("HTTP \(status): \(JSON.string(answer))") }
-            return ["started": (answer["started"] as? [Any])?.count ?? -1, "online": TriggerEvents.shared.isOnline]
+            // The route the "Run Agent rule" intent posts to, with an event no rule starts from it (calendar
+            // triggers fire from the engine's own clock), so none of the phone owner's rules runs.
+            let (status, answer) = try HTTP.engine("POST", "/mobile/triggers/fire", body: ["kind": "calendar", "value": "", "previous": ""])
+            guard status == 200, let started = answer["started"] as? [Any], started.isEmpty else {
+                throw Failure("HTTP \(status): \(JSON.string(answer))")
+            }
+            return ["online": TriggerEvents.shared.isOnline]
         }
         record("local models") {
             // The engine library loads and takes the private model folder; no model is installed here.
@@ -304,7 +382,9 @@ enum NativeSelfCheck {
                     "accelerator": accelerator, "steps": seconds]
         }
         pythonChecks(record)
-        save(results, done: true)
+        var finished = header
+        finished["finished_at"] = ISO8601DateFormatter().string(from: Date())
+        save(results, done: true, header: finished)
     }
 
     /// run_python's sandbox (App/Native/PythonSandbox.swift) in a folder of its own: a cold start with
@@ -473,9 +553,12 @@ enum NativeSelfCheck {
         (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
     }
 
-    private static func save(_ results: [[String: Any]], done: Bool) {
+    private static func save(_ results: [[String: Any]], done: Bool, header: [String: Any]) {
         let failed = results.filter { $0["ok"] as? Bool != true }.map { $0["name"] as? String ?? "" }
-        let report: [String: Any] = ["done": done, "failed": failed, "results": results]
+        var report = header
+        report["done"] = done
+        report["failed"] = failed
+        report["results"] = results
         try? Data(JSON.string(report).utf8).write(to: AppPaths.diagnosticsDir.appendingPathComponent("selfcheck.json"), options: .atomic)
     }
 }

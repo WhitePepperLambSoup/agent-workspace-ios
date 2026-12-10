@@ -81,11 +81,12 @@ xcrun simctl io "$UDID" screenshot "$OUT/screen-final.png" >/dev/null 2>&1 || tr
 if [ "$result" = "ready" ]; then
     # One screenshot per step of the page walk; a missing step is not a failure. The walk waits
     # for each picture: the step's name written back to walk-shot.txt ("watching" starts it).
+    # 14 minutes: its last step waits up to 8 for the self-check it started on 设备与工具.
     SHOT="$DATA/Library/Application Support/AgentWorkspace/diagnostics/walk-shot.txt"
     printf 'watching' > "$SHOT"
     last=""
     walk_start=$(date +%s)
-    while [ $(( $(date +%s) - walk_start )) -lt 300 ]; do
+    while [ $(( $(date +%s) - walk_start )) -lt 840 ]; do
         step="$(cat "$WALK" 2>/dev/null || true)"
         if [ -n "$step" ] && [ "$step" != "$last" ]; then
             [ "$step" = "done" ] && break
@@ -96,7 +97,8 @@ if [ "$result" = "ready" ]; then
         sleep 1
     done
     echo "Page walk: last step ${last:-none}"
-    # The native tools' own test runs alongside the walk and can outlast it (App/Web/NativeSelfCheck.swift).
+    # The native tools' own test (App/Web/NativeSelfCheck.swift), which the walk starts with the
+    # 运行自检 button and waits for; this wait only matters when the walk stopped early.
     CHECK="$DATA/Library/Application Support/AgentWorkspace/diagnostics/selfcheck.json"
     check_start=$(date +%s)
     # 8 minutes: the Python sandbox's checks start Pyodide cold and fetch packages that are not in the app.

@@ -20,6 +20,8 @@
 
 同一次运行里还有 `AgentWorkspace-widget-data-unsigned-ipa`：内容相同，但申请了 App Group，让「任务」和「AI 卡片」小组件能读到应用的数据。签名工具要能为你的 Apple ID 注册 App Group 才能装上；装不上就用上面那个，其他功能都一样。
 
+装好后，可以在「菜单 → 设备与工具」里点「运行自检」，检查文档、浏览器、通知、小组件、本机模型和 Python 沙盒在你的手机上能否正常工作，CI 在模拟器里跑的也是这套检查。遇到问题时，同一页的「导出诊断日志」会把自检结果一起带上。
+
 - 需要 iOS 17.0 及以上。
 - 首次使用需要填写模型服务（DeepSeek、OpenAI 兼容接口、Anthropic、Gemini、局域网里的 Ollama 等）和 API 密钥；密钥保存在系统钥匙串里，只留在这台设备上。
 
@@ -36,7 +38,7 @@
 | 朗读、语音输入、录音转文字（在手机上识别）、应用锁 | 已完成，待真机验证 |
 | 联系人、位置、编辑短信、电量与亮度 | 已完成，待真机验证 |
 | 备份与恢复（可加口令，与安卓版的备份互通） | 已完成，加密格式在云端检查通过，待真机验证 |
-| 完整模型设置窗口、导出诊断日志、检查更新、分享码签名（与安卓版互认） | 已完成，待真机验证 |
+| 完整模型设置窗口、导出诊断日志、设备自检、检查更新、分享码签名（与安卓版互认） | 已完成，待真机验证 |
 | 快捷指令和 Siri、长按应用图标的菜单（新对话、语音提问、拍照提问、录音速记） | 已完成，待真机验证 |
 | 后台继续任务（iOS 26 起离开应用后任务继续，系统显示进度） | 已完成，待真机验证 |
 | 定时任务（到时间发通知，打开应用即运行；用快捷指令的「特定时间」自动化可以不打开应用准时开始）、自动触发（应用在前台时直接响应充电、Wi‑Fi、电量、耳机；其他时候由快捷指令的自动化触发；日程触发照常） | 已完成，待真机验证 |
@@ -107,6 +109,8 @@ Apps signed with a free Apple ID must be signed again after 7 days (Sideloadly a
 
 The same run also has `AgentWorkspace-widget-data-unsigned-ipa`: the same app, asking for an App Group so the Tasks and AI card widgets can read the app's data. It installs only where the signing tool can register an App Group for your Apple ID; otherwise use the plain IPA, which has everything else.
 
+Once installed, Menu → Device & tools → Run self-check tests whether documents, the browser, notifications, widgets, on-device models and the Python sandbox work on your phone; it is the same set of checks CI runs in the Simulator. If something goes wrong, Export diagnostic logs on the same page includes the self-check results.
+
 - Requires iOS 17.0 or later.
 - On first use, enter a model provider (DeepSeek, OpenAI-compatible endpoints, Anthropic, Gemini, Ollama on your network and others) and its API key. Keys are kept in the system Keychain and stay on the device.
 
@@ -123,7 +127,7 @@ The same run also has `AgentWorkspace-widget-data-unsigned-ipa`: the same app, a
 | Read aloud, voice input, transcribing recordings (on the device), app lock | Done, not yet checked on a device |
 | Contacts, location, composing a text message, battery and brightness | Done, not yet checked on a device |
 | Backup and restore (optionally locked with a passphrase, interchangeable with Android backups) | Done, the encryption format passes the CI check, not yet checked on a device |
-| Full model settings, exporting diagnostics, checking for updates, signed share codes (accepted by the Android app) | Done, not yet checked on a device |
+| Full model settings, exporting diagnostics, a self-check of the device, checking for updates, signed share codes (accepted by the Android app) | Done, not yet checked on a device |
 | Shortcuts and Siri, the app icon's long-press menu (new chat, ask by voice, ask about a photo, voice note) | Done, not yet checked on a device |
 | Tasks that go on after you leave the app (iOS 26 and later, with the system showing progress) | Done, not yet checked on a device |
 | Schedules (a notification at the due time, the task runs when you open the app; a Time of Day automation in Shortcuts starts it on time without opening the app), automatic triggers (charging, Wi‑Fi, battery and headphones while the app is in front; Shortcuts automations at other times; calendar triggers as before) | Done, not yet checked on a device |

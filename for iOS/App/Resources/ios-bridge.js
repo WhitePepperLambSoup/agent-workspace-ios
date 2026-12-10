@@ -203,6 +203,7 @@
       new MutationObserver(function () { dropAndroidTerms(summary); }).observe(summary, { childList: true });
     }
     addIosNotes();
+    addSelfCheck();
   });
 
   // What iOS adds to a page: notes in the page's language (MobileI18n.language).
@@ -235,6 +236,157 @@
       ja: "iOS では、アプリが前面にないときはこれらのイベントを受け取れません。「ショートカット」App の「オートメーション」で対応するオートメーション（充電器に接続、Wi‑Fi に接続、App を開く、バッテリー残量が下回る、Bluetooth に接続）を作り、アクションに「Run Agent rule」を選んで同じイベントを指定してください。Wi‑Fi、アプリ、イヤホンの名前はここで入力したものと同じにします。カレンダーのトリガーは設定不要です。",
       ko: "iOS에서는 앱이 화면에 없을 때 이 이벤트를 받지 못합니다. ‘단축어’ 앱의 ‘자동화’에서 해당 자동화(충전기 연결, Wi‑Fi 연결, 앱 열기, 배터리 잔량 미만, Bluetooth 연결)를 만들고 동작으로 ‘Run Agent rule’을 골라 같은 이벤트를 지정하세요. Wi‑Fi, 앱, 이어폰 이름은 여기에 입력한 것과 같아야 합니다. 캘린더 트리거는 설정이 필요 없습니다."
     });
+  }
+
+  // 设备与工具: 运行自检 runs the app's test of its native parts on this device (App/Web/NativeSelfCheck.swift)
+  // and lists the results, which the diagnostics file also carries. Texts per language: zh, zh-Hant, en, ja, ko.
+  var selfCheckLanguages = ["zh", "zh-Hant", "en", "ja", "ko"];
+  var selfCheckText = {
+    title: ["自检", "自我檢查", "Self-check", "セルフチェック", "자가 점검"],
+    hint: [
+      "检查文档、应用内浏览器、配对码识别、通知、小组件、本机模型引擎和 Python 沙盒在这台设备上是否正常，需要几分钟，期间请留在应用里。第一次会下载 pandas 等 Python 包，建议连接 Wi‑Fi；iOS 可能会询问是否允许查找本地网络上的设备。结果会写进诊断日志。",
+      "檢查文件、應用內瀏覽器、配對碼辨識、通知、小工具、本機模型引擎和 Python 沙盒在這台裝置上是否正常，需要幾分鐘，期間請留在應用中。第一次會下載 pandas 等 Python 套件，建議連接 Wi‑Fi；iOS 可能會詢問是否允許尋找區域網路上的裝置。結果會寫入診斷日誌。",
+      "Checks that documents, the in-app browser, pairing-code reading, notifications, widgets, the on-device model engine and the Python sandbox work on this device. It takes a few minutes; stay in the app meanwhile. The first run downloads pandas and other Python packages, so Wi‑Fi is better; iOS may ask whether the app can find devices on your local network. The results go into the diagnostics file.",
+      "書類、アプリ内ブラウザ、ペアリングコードの読み取り、通知、ウィジェット、端末内モデルのエンジン、Python サンドボックスがこのデバイスで正しく動くかを確かめます。数分かかるので、その間はアプリを開いたままにしてください。初回は pandas などの Python パッケージをダウンロードするため、Wi‑Fi をおすすめします。iOS がローカルネットワーク上のデバイスを探す許可を求めることがあります。結果は診断ログに含まれます。",
+      "문서, 앱 내 브라우저, 페어링 코드 인식, 알림, 위젯, 기기 내 모델 엔진, Python 샌드박스가 이 기기에서 제대로 동작하는지 확인합니다. 몇 분 걸리며 그동안 앱을 열어 두세요. 처음에는 pandas 등 Python 패키지를 내려받으므로 Wi‑Fi를 권장합니다. iOS가 로컬 네트워크의 기기를 찾도록 허용할지 물을 수 있습니다. 결과는 진단 로그에 포함됩니다."
+    ],
+    run: ["运行自检", "執行自我檢查", "Run self-check", "セルフチェックを実行", "자가 점검 실행"],
+    starting: ["正在开始…", "正在開始…", "Starting…", "開始しています…", "시작하는 중…"],
+    running: ["正在检查：{name}（{n}/{total}）", "正在檢查：{name}（{n}/{total}）", "Checking: {name} ({n}/{total})",
+      "確認中：{name}（{n}/{total}）", "확인 중: {name} ({n}/{total})"],
+    allPassed: ["{time} 完成，{total} 项全部通过", "{time} 完成，{total} 項全部通過", "Finished {time}: all {total} checks passed",
+      "{time} 完了：{total} 項目すべて合格", "{time} 완료: {total}개 항목 모두 통과"],
+    someFailed: ["{time} 完成，{failed} 项未通过", "{time} 完成，{failed} 項未通過", "Finished {time}: {failed} failed",
+      "{time} 完了：{failed} 項目が不合格", "{time} 완료: {failed}개 항목 실패"],
+    unfinished: ["上次自检没有做完，可能是中途离开了应用", "上次自我檢查沒有完成，可能是中途離開了應用",
+      "The last self-check did not finish; the app may have been left while it ran",
+      "前回のセルフチェックは終わっていません。途中でアプリを離れた可能性があります", "지난 자가 점검이 끝나지 않았습니다. 도중에 앱을 벗어났을 수 있습니다"],
+    passedItem: ["通过，{s} 秒", "通過，{s} 秒", "Passed in {s} s", "合格（{s} 秒）", "통과 ({s}초)"],
+    failedItem: ["未通过，{s} 秒：{error}", "未通過，{s} 秒：{error}", "Failed after {s} s: {error}", "不合格（{s} 秒）：{error}", "실패 ({s}초): {error}"],
+    couldNotStart: ["无法开始自检", "無法開始自我檢查", "The self-check could not start", "セルフチェックを開始できません", "자가 점검을 시작할 수 없습니다"]
+  };
+  // NativeSelfCheck.checks, by name.
+  var selfCheckLabels = {
+    "create_pdf text": ["生成 PDF（文字）", "產生 PDF（文字）", "Create a PDF (text)", "PDF 作成（テキスト）", "PDF 만들기(텍스트)"],
+    "create_pdf markdown": ["生成 PDF（Markdown 和公式）", "產生 PDF（Markdown 與公式）", "Create a PDF (Markdown and math)", "PDF 作成（Markdown と数式）", "PDF 만들기(Markdown과 수식)"],
+    "render_pdf with text recognition": ["PDF 转图片并识别文字", "PDF 轉圖片並辨識文字", "Render a PDF and recognize its text", "PDF を画像にして文字認識", "PDF를 이미지로 바꾸고 글자 인식"],
+    long_image: ["拼长图", "拼長圖", "Long picture", "縦長画像の作成", "긴 이미지 만들기"],
+    check_page: ["网页检查", "網頁檢查", "Page check", "ページのチェック", "페이지 검사"],
+    browser: ["应用内浏览器", "應用內瀏覽器", "In-app browser", "アプリ内ブラウザ", "앱 내 브라우저"],
+    "pairing code from a picture": ["从图片识别配对码", "從圖片辨識配對碼", "Pairing code from a picture", "画像からペアリングコードを読み取る", "이미지에서 페어링 코드 읽기"],
+    "files for a computer": ["准备发给电脑的文件", "準備傳給電腦的檔案", "Files for a computer", "パソコンに送るファイルの準備", "컴퓨터로 보낼 파일 준비"],
+    "computers nearby": ["查找附近的电脑", "尋找附近的電腦", "Computers nearby", "近くのパソコンを探す", "주변 컴퓨터 찾기"],
+    "share inbox": ["附件收件箱（压缩大图）", "附件收件匣（壓縮大圖）", "Attachment inbox (large picture shrunk)", "添付ファイルの受信箱（大きな画像の縮小）", "첨부 파일 받은편지함(큰 이미지 축소)"],
+    "device link notice": ["设备连接通知", "裝置連線通知", "Device link notice", "デバイス連携の通知", "기기 연결 알림"],
+    "schedule notices": ["定时任务提醒", "定時任務提醒", "Schedule notices", "スケジュールの通知", "예약 작업 알림"],
+    widgets: ["小组件和快捷指令回调", "小工具與捷徑回呼", "Widgets and Shortcuts callbacks", "ウィジェットとショートカットのコールバック", "위젯과 단축어 콜백"],
+    "system alarms": ["系统闹钟", "系統鬧鐘", "System alarms", "システムのアラーム", "시스템 알람"],
+    "trigger from an automation": ["快捷指令自动化触发", "捷徑自動化觸發", "Trigger from an automation", "オートメーションからのトリガー", "자동화에서 트리거"],
+    "local models": ["本机模型引擎", "本機模型引擎", "On-device model engine", "端末内モデルのエンジン", "기기 내 모델 엔진"],
+    "python sandbox": ["Python 沙盒", "Python 沙盒", "Python sandbox", "Python サンドボックス", "Python 샌드박스"],
+    "python packages from the network": ["联网下载 Python 包", "連網下載 Python 套件", "Python packages from the network", "ネットから Python パッケージを取得", "네트워크에서 Python 패키지 받기"]
+  };
+  function inLanguage(texts) {
+    var index = selfCheckLanguages.indexOf((window.MobileI18n && window.MobileI18n.language) || "zh");
+    return texts[index < 0 ? 2 : index] || texts[2];
+  }
+  function fill(template, values) {
+    return template.replace(/\{(\w+)\}/g, function (all, key) { return values[key] === undefined ? all : String(values[key]); });
+  }
+  function addSelfCheck() {
+    var bridge = window.AndroidBridge;
+    var page = document.getElementById("settingsDoctor");
+    if (!page || typeof bridge.getSelfCheckStatus !== "function" || typeof bridge.startSelfCheck !== "function") return;
+    var overlay = document.getElementById("settingsOverlay");
+    var section = document.createElement("div");
+    section.className = "management-section";
+    section.id = "iosSelfCheckSection";
+    var title = document.createElement("strong");
+    title.textContent = inLanguage(selfCheckText.title);
+    var hint = document.createElement("p");
+    hint.className = "setting-hint";
+    hint.textContent = inLanguage(selfCheckText.hint);
+    var toolbar = document.createElement("div");
+    toolbar.className = "page-toolbar";
+    var button = document.createElement("button");
+    button.id = "btnSelfCheck";
+    button.className = "button-secondary";
+    button.type = "button";
+    button.textContent = inLanguage(selfCheckText.run);
+    toolbar.appendChild(button);
+    var status = document.createElement("p");
+    status.id = "selfCheckStatus";
+    status.className = "page-status";
+    status.setAttribute("role", "status");
+    var list = document.createElement("dl");
+    list.id = "selfCheckResults";
+    list.className = "usage-summary";
+    list.hidden = true;
+    section.append(title, hint, toolbar, status, list);
+    // Above 诊断日志, which carries the results.
+    var diagnostics = document.getElementById("btnShareDiagnostics");
+    var anchor = diagnostics && diagnostics.closest(".management-section");
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(section, anchor);
+    else page.appendChild(section);
+
+    function label(name) { return selfCheckLabels[name] ? inLanguage(selfCheckLabels[name]) : name; }
+    function when(stamp) {
+      var date = stamp ? new Date(stamp) : null;
+      if (!date || isNaN(date.getTime())) return "";
+      return date.toLocaleString(document.documentElement.lang || undefined,
+        { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    }
+    function render(state) {
+      var report = state && state.report && typeof state.report === "object" ? state.report : null;
+      var results = report && Array.isArray(report.results) ? report.results : [];
+      button.disabled = !!(state && state.running);
+      if (state && state.running) {
+        status.textContent = state.current
+          ? fill(inLanguage(selfCheckText.running), { name: label(state.current), n: Math.min((state.completed || 0) + 1, state.total), total: state.total })
+          : inLanguage(selfCheckText.starting);
+      } else if (report && report.done) {
+        var failed = Array.isArray(report.failed) ? report.failed.length : 0;
+        status.textContent = failed
+          ? fill(inLanguage(selfCheckText.someFailed), { time: when(report.finished_at), failed: failed })
+          : fill(inLanguage(selfCheckText.allPassed), { time: when(report.finished_at), total: results.length });
+      } else {
+        status.textContent = report ? inLanguage(selfCheckText.unfinished) : "";
+      }
+      list.textContent = "";
+      results.forEach(function (item) {
+        var term = document.createElement("dt");
+        term.textContent = label(item.name);
+        var value = document.createElement("dd");
+        value.textContent = item.ok
+          ? fill(inLanguage(selfCheckText.passedItem), { s: item.seconds })
+          : fill(inLanguage(selfCheckText.failedItem), { s: item.seconds, error: String(item.error || "").slice(0, 240) });
+        list.append(term, value);
+      });
+      list.hidden = results.length === 0;
+    }
+    // Polled each second while a check runs and the page is in view; the check goes on without it.
+    var timer = null;
+    function shown() { return !page.hidden && !(overlay && overlay.hidden); }
+    function refresh() {
+      var state = null;
+      try { state = JSON.parse(bridge.getSelfCheckStatus()); } catch (error) { state = null; }
+      render(state);
+      clearTimeout(timer);
+      timer = state && state.running && shown() ? setTimeout(refresh, 1000) : null;
+    }
+    button.addEventListener("click", function () {
+      var answer = null;
+      try { answer = JSON.parse(bridge.startSelfCheck()); } catch (error) { answer = null; }
+      if (!answer || answer.ok === false) {
+        status.textContent = (answer && answer.error) || inLanguage(selfCheckText.couldNotStart);
+        return;
+      }
+      refresh();
+    });
+    var watch = function () { if (shown()) refresh(); };
+    new MutationObserver(watch).observe(page, { attributes: true, attributeFilter: ["hidden"] });
+    if (overlay) new MutationObserver(watch).observe(overlay, { attributes: true, attributeFilter: ["hidden"] });
+    watch();
   }
 
   // Page errors go to the app's diagnostics (the console is not visible on the phone).

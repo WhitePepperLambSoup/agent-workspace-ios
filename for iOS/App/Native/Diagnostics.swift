@@ -48,7 +48,8 @@ enum Diagnostics {
         section(&report, "Engine status") {
             "state: \(engineState)" + (engineError.map { "\nlast error:\n\($0)" } ?? "")
         }
-        for name in ["startup.json", "page-errors.log"] {
+        // selfcheck.json: the last 运行自检 on 设备与工具 (NativeSelfCheck).
+        for name in ["startup.json", "selfcheck.json", "page-errors.log"] {
             let file = AppPaths.diagnosticsDir.appendingPathComponent(name)
             if FileManager.default.fileExists(atPath: file.path) { section(&report, name) { try tail(file, logTailBytes) } }
         }

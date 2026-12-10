@@ -106,6 +106,9 @@ extension WebBridge {
         }
         register("shareDiagnostics") { _ in withMain { Diagnostics.share(from: $0) }; return JSON.ok() }
         register("exportDiagnostics") { _ in withMain { Diagnostics.export(from: $0) }; return JSON.ok() }
+        // 运行自检 on 设备与工具 (ios-bridge.js adds the button).
+        register("startSelfCheck") { _ in NativeSelfCheck.start() }
+        register("getSelfCheckStatus") { _ in NativeSelfCheck.status() }
         register("getUpdateSettings") { _ in UpdateCheck.statusJson() }
         register("setAutoUpdateCheck") { args in UpdateCheck.autoCheck = args.bool(0); return nil }
         register("checkForUpdates") { _ in withMain { UpdateCheck.check(from: $0, userAsked: true) }; return nil }

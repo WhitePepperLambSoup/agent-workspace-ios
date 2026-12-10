@@ -5,6 +5,7 @@ import Foundation
 /// diagnostics/walk.txt, where scripts/smoke_simulator.sh takes a screenshot of it. The script
 /// writes the name back to diagnostics/walk-shot.txt once it has the picture, and the walk waits
 /// for that: on a busy CI simulator a fixed pause gave pictures of the next page, or none.
+/// On 设备与工具 it presses 运行自检 (NativeSelfCheck), and last it shows that check's results.
 enum SmokeWalk {
     private static var shotFile: URL { AppPaths.diagnosticsDir.appendingPathComponent("walk-shot.txt") }
 
@@ -17,7 +18,7 @@ enum SmokeWalk {
             // The first-use model sheet is open on a fresh install.
             ("menu", "document.getElementById('btnSetupClose')?.click(); window.AgentMobileUi.openMenu()"),
             ("menu-2", scroll),
-            ("doctor", page("btnDoctorPage")),
+            ("doctor", page("btnDoctorPage") + "; document.getElementById('btnSelfCheck').click()"),
             ("doctor-2", scroll),
             ("doctor-3", scroll),
             ("doctor-4", scroll),
@@ -67,7 +68,7 @@ enum SmokeWalk {
           });
           var tools = document.getElementById("doctorTools");
           return JSON.stringify({ style_hint: text("#stylePicker + .setting-hint"), doctor_status: text("#doctorStatus"),
-            doctor_summary: text("#doctorSummary"), android_controls_shown: shown,
+            doctor_summary: text("#doctorSummary"), android_controls_shown: shown, self_check_status: text("#selfCheckStatus"),
             no_process_reason_in_chinese: !!tools && tools.textContent.indexOf("iOS 不允许应用启动其他程序") >= 0 });
         })()
         """
@@ -101,6 +102,28 @@ enum SmokeWalk {
         }
     }
 
+    /// The self-check the doctor step started, once it has finished (8 minutes at most: the Python
+    /// checks start Pyodide cold and fetch packages), with its results on 设备与工具.
+    private static func showSelfCheck(_ main: MainViewController) {
+        let deadline = Date().addingTimeInterval(480)
+        func poll() {
+            if NativeSelfCheck.isRunning, Date() < deadline {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: poll)
+                return
+            }
+            let script = "window.AgentMobileUi.setSettingsPage('home'); document.getElementById('btnDoctorPage').click();"
+                + " setTimeout(function () { document.getElementById('iosSelfCheckSection').scrollIntoView({ block: 'start' }); }, 500)"
+            main.evaluate("try { \(script); true } catch (e) { String(e) }") { value in
+                if let problem = value as? String { NSLog("[walk] selfcheck: %@", problem) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                    mark("selfcheck")
+                    afterShot(of: "selfcheck", limit: 30) { mark("done") }
+                }
+            }
+        }
+        poll()
+    }
+
     private static func mark(_ text: String) {
         try? Data(text.utf8).write(to: AppPaths.diagnosticsDir.appendingPathComponent("walk.txt"), options: .atomic)
     }
@@ -112,7 +135,10 @@ enum SmokeWalk {
                 ProviderSettingsController.present(from: main)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                     mark("provider-settings")
-                    afterShot(of: "provider-settings", limit: 30) { mark("done") }
+                    afterShot(of: "provider-settings", limit: 30) {
+                        main.presentedViewController?.dismiss(animated: false)
+                        showSelfCheck(main)
+                    }
                 }
             }
             return
