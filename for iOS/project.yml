@@ -33,6 +33,11 @@ targets:
       - path: build/Resources/app
         type: folder
         buildPhase: resources
+      # run_python's sandbox: Pyodide, bundled packages, the chart font and the page
+      # (scripts/prepare_pyodide.sh, App/Native/PythonSandbox.swift).
+      - path: build/Resources/python
+        type: folder
+        buildPhase: resources
     dependencies:
       - framework: Support/Python.xcframework
         embed: true

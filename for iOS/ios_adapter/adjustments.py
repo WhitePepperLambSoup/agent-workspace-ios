@@ -30,8 +30,9 @@ _PROMPT_CHANGES = (
     (
         "Do not assume Windows cmd, PowerShell, desktop binaries, or a separately installed Termux "
         "environment are available.",
-        "There is no shell: iOS apps cannot start other processes, so commands, scripts and package "
-        "installs are not possible.",
+        "There is no shell: iOS apps cannot start other processes, so there are no commands or "
+        "system package installs. Python code runs in a sandbox with run_python when it is in the "
+        "tool list.",
     ),
     (
         "embedded document parsing works without a Python executable in the shell. ",
@@ -58,6 +59,29 @@ _ENVIRONMENT_CHANGES = (
     ("; the user can add it to the home screen from the file", ""),
 )
 
+# With run_python (python_tool.py) in the tool list, in place of the lines above that say no code
+# runs here.
+_PYTHON_CHANGES = (
+    (
+        "- There is no shell and no way to run programs, scripts or package installs: iOS apps "
+        "cannot start other processes.",
+        "- There is no shell: iOS apps cannot start other processes, so there are no commands, Git "
+        "or system package installs. Python 3 runs with run_python in a sandbox on the device: "
+        "numpy and matplotlib are ready, other packages load when imported (pandas, scipy, "
+        "scikit-learn, sympy, pillow and more; the first use downloads them once), pure-Python "
+        "PyPI packages through its packages list. The code has no network access and cannot start "
+        "processes. In matplotlib charts Chinese, Japanese and Korean text shows without setting a "
+        "font (do not set SimHei or Microsoft YaHei); for Pillow use "
+        "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf.",
+    ),
+    (
+        "a chart or diagram → an HTML file with inline SVG (or a ```mermaid block in the reply)",
+        "a chart from data → run_python with matplotlib, saved with plt.savefig as a PNG in the "
+        "workspace; a diagram → an HTML file with inline SVG (or a ```mermaid block in the reply)",
+    ),
+    ("editing pictures → not possible here", "editing pictures → run_python with Pillow"),
+)
+
 _missed: list[str] = []
 
 
@@ -81,7 +105,11 @@ def _adjust_environment(module: ModuleType) -> None:
     original = module.environment_section
 
     def environment_section(registry: Any | None) -> str:
-        return _replace_all(original(registry), _ENVIRONMENT_CHANGES, "environment section")
+        text = _replace_all(original(registry), _ENVIRONMENT_CHANGES, "environment section")
+        tools = getattr(registry, "_tools", None) if registry is not None else None
+        if isinstance(tools, dict) and "run_python" in tools:
+            text = _replace_all(text, _PYTHON_CHANGES, "environment section (Python)")
+        return text
 
     environment_section.__doc__ = original.__doc__
     module.environment_section = environment_section
@@ -351,6 +379,19 @@ def _adjust_capabilities(module: ModuleType) -> None:
         return original(name, executables)
 
     module._tool_reason = _tool_reason
+    configure = module.configure_android_registry
+
+    def configure_android_registry(registry: Any, workspace: Any | None = None) -> dict[str, Any]:
+        """Android's tools, then run_python, the sandbox iOS has in place of commands."""
+        result = configure(registry, workspace)
+        from .python_tool import add_python_tool
+
+        add_python_tool(registry)
+        if isinstance(result, dict):
+            result["unavailable"] = dict(getattr(registry, "_android_unavailable", {}) or {})
+        return result
+
+    module.configure_android_registry = configure_android_registry
 
 
 ADJUSTMENTS: dict[str, Callable[[ModuleType], None]] = {

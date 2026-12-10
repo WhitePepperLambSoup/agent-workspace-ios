@@ -55,6 +55,15 @@ jobs:
       - name: Assemble engine and web UI
         run: python3 scripts/assemble_resources.py
 
+      - name: Restore the Python sandbox downloads
+        uses: actions/cache@v4
+        with:
+          path: for iOS/Support/pyodide-*
+          key: pyodide-${{ hashFiles('for iOS/scripts/prepare_pyodide.sh') }}
+
+      - name: Prepare the Python sandbox (Pyodide)
+        run: bash scripts/prepare_pyodide.sh
+
       # Locked backups must open in the Android app and back: the Swift code against the format in Python.
       - name: Check backup encryption
         run: |

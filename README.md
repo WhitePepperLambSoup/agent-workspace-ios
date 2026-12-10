@@ -57,12 +57,13 @@
 | 通知里直接回复 | — | 长按「任务已完成」的通知可以直接回复，对话在后台接着进行 |
 | 定时任务准点在后台运行 | 应用不能常驻后台 | 到点发通知，打开应用即运行；或用快捷指令的「特定时间」自动化运行「运行到期的 Agent 定时任务」 |
 | 充电、Wi‑Fi、打开应用等自动触发 | 应用收不到这些系统事件 | 应用在前台时直接响应；其他时候用快捷指令的自动化运行「触发 Agent 自动规则」 |
+| 在终端里运行 Python 脚本、`pip install` | 应用不能启动其他进程 | AI 用「运行 Python」在沙盒里运行代码（[Pyodide](https://pyodide.org/)，Python 3.14 的 WebAssembly 版本，在隔离的网页进程里运行，代码不能联网）。numpy、matplotlib（图表里的中文能正常显示）随应用安装，离线也能用；pandas、scipy 等 Pyodide 自带的包和 PyPI 上的纯 Python 包在第一次用到时下载，之后留在手机上。沙盒在任务开始时提前启动，空闲 5 分钟后释放；每次只拷入改动过的工作区文件 |
 
 下面这些 iOS 版没有，也没有替代做法：
 
 - 用无障碍服务操作其他应用、悬浮球、后台屏幕；
 - 读取其他应用的通知、应用体检；
-- Linux 工具链和终端（iOS 应用不能启动其他进程）。
+- Linux 工具链和终端：Node、Git、编译器和命令行工具都运行不了，Python 只能在上面的沙盒里运行，带 C 扩展、Pyodide 里没有的包装不上。
 
 ## 自己构建
 
@@ -73,6 +74,7 @@ cd "for iOS"
 scripts/prepare_python.sh          # 下载 Python 运行时（BeeWare Python-Apple-support）和依赖
 scripts/prepare_llama.sh           # 下载本机模型用的 llama.cpp（与安卓版同一版本）
 python3.12 scripts/assemble_resources.py
+scripts/prepare_pyodide.sh         # 下载「运行 Python」沙盒用的 Pyodide、numpy、matplotlib 和中文字体
 xcodegen generate --spec project.yml
 open AgentWorkspace.xcodeproj
 ```
@@ -142,12 +144,13 @@ The same run also has `AgentWorkspace-widget-data-unsigned-ipa`: the same app, a
 | Replying from a notification | — | Long-press a Task completed notification to reply; the conversation goes on in the background |
 | Schedules that run on time in the background | Apps cannot stay running in the background | A notification at the due time, and the task runs when you open the app; or a Time of Day automation in Shortcuts running Run due Agent schedules |
 | Automatic triggers (charging, Wi‑Fi, opening an app and others) | Apps do not get these system events | Handled directly while the app is in front; at other times a Shortcuts automation runs Run Agent rule |
+| Running Python scripts and `pip install` in the terminal | Apps cannot start other processes | The AI runs code in a sandbox with Run Python ([Pyodide](https://pyodide.org/), Python 3.14 built for WebAssembly, running in an isolated web process with no network access for the code). numpy and matplotlib (Chinese text in charts included) come with the app and work offline; pandas, scipy and the other packages Pyodide builds, and pure-Python packages from PyPI, download the first time they are used and stay on the phone. The sandbox starts ahead of time when a task begins and is let go after 5 idle minutes; only workspace files that changed are copied in |
 
 The iOS version does not have these, and there is no way around them:
 
 - operating other apps through accessibility, the floating ball, the background screen;
 - reading other apps' notifications, the app check;
-- the Linux toolchain and terminal (iOS apps cannot start other processes).
+- the Linux toolchain and terminal: Node, Git, compilers and command-line tools cannot run, Python runs only in the sandbox above, and packages with C extensions that Pyodide does not build cannot be installed.
 
 ## Build it yourself
 
@@ -158,6 +161,7 @@ cd "for iOS"
 scripts/prepare_python.sh          # downloads the Python runtime (BeeWare Python-Apple-support) and dependencies
 scripts/prepare_llama.sh           # downloads llama.cpp for on-device models (the Android app's revision)
 python3.12 scripts/assemble_resources.py
+scripts/prepare_pyodide.sh         # downloads Pyodide, numpy, matplotlib and a CJK font for the Run Python sandbox
 xcodegen generate --spec project.yml
 open AgentWorkspace.xcodeproj
 ```

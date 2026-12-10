@@ -318,6 +318,7 @@
 
   const toolTitles = {
     memory_write: t("更新记忆"), memory_search: t("查找记忆"), app_note: t("记下应用经验"), run_terminal: t("运行命令"),
+    run_python: t("运行 Python"),
     knowledge_search: t("查阅知识库"), knowledge_add: t("添加到知识库"), knowledge_use: t("选择知识库"),
     append_file: t("追加到文件"),
     set_alarm: t("设置闹钟"), set_timer: t("设置计时"), list_calendar_events: t("查看日程"), add_calendar_event: t("添加日程"),
@@ -375,8 +376,9 @@
     }
     return toolTitles[name] || name || t("工具");
   }
-  // Tools whose output the engine streams while they run (long installs and builds).
-  const liveOutputTools = new Set(["run_terminal"]);
+  // Tools whose output the engine streams while they run (long installs and builds; the iOS app's
+  // Python sandbox).
+  const liveOutputTools = new Set(["run_terminal", "run_python"]);
 
   // While helpers work (run_subagents), the step lists what each of them is doing now.
   const helperSteps = new WeakMap();

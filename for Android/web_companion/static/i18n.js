@@ -976,6 +976,7 @@
     "让 AI 运行一个网页服务、机器人或监听程序时，它会出现在这里。": "When you ask the AI to run a web server, a bot or a watcher, it shows up here.",
     "{0} 个服务正在运行（最多 {1} 个）": "{0} service(s) running (at most {1})",
     "运行命令": "Run a command",
+    "运行 Python": "Run Python",
     "启动后台服务": "Start a background service",
     "停止后台服务": "Stop a background service",
     "查看后台服务": "List background services",

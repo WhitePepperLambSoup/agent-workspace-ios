@@ -177,6 +177,8 @@ final class TaskMonitor: NSObject {
         if active {
             if !appActive { beginBackgroundTime() }
             startContinued(sequence: sequence, preview: preview)
+            // The task may run Python: its sandbox gets ready now rather than at the first run.
+            PythonSandbox.shared.taskActive()
         } else {
             endBackgroundTime()
             finishContinued()

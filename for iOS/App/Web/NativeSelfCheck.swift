@@ -303,7 +303,115 @@ enum NativeSelfCheck {
             return ["model_root": status["model_root"] ?? NSNull(), "gpu_build": status["gpu_build"] ?? NSNull(),
                     "accelerator": accelerator, "steps": seconds]
         }
+        pythonChecks(record)
         save(results, done: true)
+    }
+
+    /// run_python's sandbox (App/Native/PythonSandbox.swift) in a folder of its own: a cold start with
+    /// a chart, a warm run, a run past its time and the one after it, a script with arguments and
+    /// input, then packages that are not in the app (Pyodide's CDN, PyPI). The chart is kept as
+    /// diagnostics/python-chart.png.
+    private static func pythonChecks(_ record: (String, () throws -> [String: Any]) -> Void) {
+        let sandbox = PythonSandbox.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("python-\(UUID().uuidString)", isDirectory: true)
+        func python(_ request: [String: Any], timeout: TimeInterval) throws -> (result: [String: Any], seconds: Double) {
+            var request = request
+            request["root"] = root.path
+            let started = Date()
+            let result = sandbox.runToEnd(request, timeout: timeout)
+            if let error = result["error"] as? String { throw Failure(error) }
+            return (result, (Date().timeIntervalSince(started) * 100).rounded() / 100)
+        }
+        func timings(_ result: [String: Any], _ seconds: Double) -> [String: Any] {
+            ["seconds": seconds, "startup": jsonValue(result["startup"]), "sync_ms": jsonValue(result["sync_ms"]),
+             "prepare_ms": jsonValue(result["prepare_ms"]), "run_ms": jsonValue(result["run_ms"])]
+        }
+        func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path) }
+
+        record("python sandbox") {
+            guard PythonSandbox.available else { throw Failure("Pyodide is not in the app") }
+            try FileManager.default.createDirectory(at: root.appendingPathComponent("sub"), withIntermediateDirectories: true)
+            try Data("month,sales\n一月,10\n二月,14\n三月,9\n".utf8).write(to: root.appendingPathComponent("data.csv"))
+            try Data("def double(x):\n    return x * 2\n".utf8).write(to: root.appendingPathComponent("helper.py"))
+            try Data("to be deleted\n".utf8).write(to: root.appendingPathComponent("sub/old.txt"))
+            try Data("import sys\nname = input()\nprint(__name__, sys.argv[1:], name)\nsys.exit(3)\n".utf8)
+                .write(to: root.appendingPathComponent("sub/main.py"))
+            var steps: [String: Any] = [:]
+
+            let chartCode = """
+            import csv, os
+            import numpy as np
+            import matplotlib.pyplot as plt
+            from helper import double
+            rows = list(csv.DictReader(open("data.csv", encoding="utf-8")))
+            values = np.array([double(int(r["sales"])) for r in rows])
+            print("rows", len(rows), "total", values.sum())
+            plt.figure(figsize=(4, 3))
+            plt.bar([r["month"] for r in rows], values)
+            plt.title("季度销量 · 第一季度")
+            plt.savefig("chart.png", dpi=100)
+            os.remove("sub/old.txt")
+            """
+            let (cold, coldSeconds) = try python(["mode": "code", "code": chartCode, "timeout_seconds": 60], timeout: 240)
+            let coldOut = cold["stdout"] as? String ?? ""
+            guard cold["exit_code"] as? Int == 0, coldOut.contains("rows 3 total 66") else {
+                throw Failure("chart run: \(JSON.string(cold).prefix(1500))")
+            }
+            guard exists("chart.png"), !exists("sub/old.txt"),
+                  let picture = UIImage(contentsOfFile: root.appendingPathComponent("chart.png").path), picture.size.width >= 300
+            else { throw Failure("chart.png missing or old.txt kept: \(JSON.string(cold["files"]).prefix(800))") }
+            try? FileManager.default.removeItem(at: AppPaths.diagnosticsDir.appendingPathComponent("python-chart.png"))
+            try? FileManager.default.copyItem(at: root.appendingPathComponent("chart.png"),
+                                              to: AppPaths.diagnosticsDir.appendingPathComponent("python-chart.png"))
+            steps["cold_chart"] = timings(cold, coldSeconds)
+            steps["cold_stderr"] = String((cold["stderr"] as? String ?? "").prefix(300))
+            let status = sandbox.status()
+            steps["boot_ms"] = jsonValue(status["boot_ms"])
+            steps["version"] = jsonValue(status["version"])
+
+            let (warm, warmSeconds) = try python(["mode": "code", "code": "import sys\nprint(sys.version.split()[0])", "timeout_seconds": 30], timeout: 60)
+            guard warm["exit_code"] as? Int == 0, warm["startup"] as? String == "warm" else { throw Failure("warm run: \(JSON.string(warm).prefix(800))") }
+            steps["warm_print"] = timings(warm, warmSeconds)
+            steps["python"] = (warm["stdout"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+
+            let (warmChart, warmChartSeconds) = try python(["mode": "code", "code": chartCode.replacingOccurrences(of: "os.remove(\"sub/old.txt\")", with: ""),
+                                                            "timeout_seconds": 30], timeout: 60)
+            guard warmChart["exit_code"] as? Int == 0 else { throw Failure("warm chart: \(JSON.string(warmChart).prefix(800))") }
+            steps["warm_chart"] = timings(warmChart, warmChartSeconds)
+            steps["warm_chart_copied"] = jsonValue((warmChart["files"] as? [String: Any])?["copied"])
+
+            let (late, lateSeconds) = try python(["mode": "code", "code": "print('start', flush=True)\nwhile True:\n    pass", "timeout_seconds": 3], timeout: 60)
+            guard late["timed_out"] as? Bool == true, (late["stdout"] as? String ?? "").contains("start") else {
+                throw Failure("endless loop: \(JSON.string(late).prefix(800))")
+            }
+            steps["timeout"] = ["seconds": lateSeconds]
+
+            let (script, scriptSeconds) = try python(["mode": "script", "script": "sub/main.py", "args": ["a", "b"], "input": "小王\n",
+                                                      "timeout_seconds": 30], timeout: 120)
+            guard script["exit_code"] as? Int == 3, (script["stdout"] as? String ?? "").contains("__main__ ['a', 'b'] 小王") else {
+                throw Failure("script after the timeout: \(JSON.string(script).prefix(800))")
+            }
+            steps["after_timeout_script"] = timings(script, scriptSeconds)
+            return steps
+        }
+        record("python packages from the network") {
+            guard PythonSandbox.available else { throw Failure("Pyodide is not in the app") }
+            let code = """
+            import pandas as pd
+            df = pd.DataFrame({"月份": ["一月", "二月"], "销量": [10, 14]})
+            df.to_excel("out.xlsx", index=False)
+            print(pd.__version__, len(df))
+            """
+            let (first, firstSeconds) = try python(["mode": "code", "code": code, "packages": ["openpyxl"], "timeout_seconds": 60], timeout: 300)
+            let packages = (first["files"] as? [String: Any])?["packages"] as? [String: Any] ?? [:]
+            guard first["exit_code"] as? Int == 0, exists("out.xlsx") else { throw Failure("pandas + openpyxl: \(JSON.string(first).prefix(1500))") }
+            let (again, againSeconds) = try python(["mode": "code", "code": code, "timeout_seconds": 60], timeout: 120)
+            guard again["exit_code"] as? Int == 0 else { throw Failure("second run: \(JSON.string(again).prefix(800))") }
+            try? FileManager.default.removeItem(at: root)
+            return ["first": timings(first, firstSeconds), "loaded": jsonValue(packages["loaded"]),
+                    "second": timings(again, againSeconds)]
+        }
+        try? FileManager.default.removeItem(at: root)
     }
 
     /// A QR code as a picture, as the desktop shows it (or as a dark-mode screenshot shows it).

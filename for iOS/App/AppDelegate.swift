@@ -24,6 +24,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         IosAlarms.register(registry)
         LocalModels.register(registry)
         ShortcutRunner.register(registry)
+        PythonSandbox.register(registry)
         NotificationReply.registerCategory()
         registry.install()
         // Receives notification taps from the first moment, a cold start from a notice included.

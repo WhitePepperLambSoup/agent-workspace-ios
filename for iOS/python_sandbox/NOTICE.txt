@@ -1,0 +1,14 @@
+Third-party software in the Run Python sandbox (python/ in the app), used without changes:
+
+- Pyodide 314.0.8: Mozilla Public License 2.0. Source: https://github.com/pyodide/pyodide
+  It includes CPython 3.14 (Python Software Foundation License) and Emscripten's runtime (MIT).
+- Packages from the Pyodide distribution, as listed in python/pyodide/pyodide-lock.json, each under
+  its own license, among them NumPy (BSD-3-Clause), Matplotlib (Matplotlib License, PSF-based),
+  Pillow (MIT-CMU), contourpy (BSD-3-Clause), cycler (BSD-3-Clause), fonttools (MIT), kiwisolver
+  (BSD-3-Clause), packaging (Apache-2.0 or BSD-2-Clause), pyparsing (MIT), python-dateutil
+  (Apache-2.0 and BSD-3-Clause), pytz (MIT), six (MIT) and micropip (MPL-2.0).
+- Droid Sans Fallback (fonts/DroidSansFallbackFull.ttf): Apache License 2.0, from the Android Open
+  Source Project, as packaged by Alpine Linux (font-droid-nonlatin).
+
+Packages downloaded later, from the Pyodide distribution or PyPI, keep their own licenses in their
+dist-info folders.
