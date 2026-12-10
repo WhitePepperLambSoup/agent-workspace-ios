@@ -112,17 +112,47 @@ enum SmokeWalk {
                 return
             }
             // The page fills its tool list (and the sections above the self-check) after it opens, which
-            // moves the section down: scroll to it again and again for a few seconds.
-            let script = "window.AgentMobileUi.setSettingsPage('home'); document.getElementById('btnDoctorPage').click();"
-                + " var tries = 0; var timer = setInterval(function () { tries += 1;"
-                + " var tools = document.getElementById('doctorTools');"
-                + " if (tools && tools.children.length) document.getElementById('iosSelfCheckSection').scrollIntoView({ block: 'start' });"
-                + " if (tries >= 15) clearInterval(timer); }, 300)"
-            main.evaluate("try { \(script); true } catch (e) { String(e) }") { value in
-                if let problem = value as? String { NSLog("[walk] selfcheck: %@", problem) }
+            // moves the section down: scroll the settings body to it again and again for a few seconds.
+            // Inside a function: a top-level name could clash with one of the page's own.
+            let script = """
+            (function () {
+              window.AgentMobileUi.setSettingsPage('home');
+              document.getElementById('btnDoctorPage').click();
+              var body = document.getElementById('settingsScrollBody');
+              var tries = 0;
+              var timer = setInterval(function () {
+                tries += 1;
+                var section = document.getElementById('iosSelfCheckSection');
+                var tools = document.getElementById('doctorTools');
+                if (body && section && tools && tools.children.length) {
+                  body.scrollTop += section.getBoundingClientRect().top - body.getBoundingClientRect().top - 12;
+                }
+                if (tries >= 15) clearInterval(timer);
+              }, 300);
+              return true;
+            })()
+            """
+            main.evaluate(script) { _ in
                 DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
-                    mark("selfcheck")
-                    afterShot(of: "selfcheck", limit: 30) { mark("done") }
+                    // Where it ended up, in case the picture misses the section.
+                    let probe = """
+                    (function () {
+                      var body = document.getElementById('settingsScrollBody');
+                      var section = document.getElementById('iosSelfCheckSection');
+                      var tools = document.getElementById('doctorTools');
+                      return JSON.stringify({ scroll_top: body ? body.scrollTop : null, scroll_height: body ? body.scrollHeight : null,
+                        section_top: section && body ? section.getBoundingClientRect().top - body.getBoundingClientRect().top : null,
+                        section_height: section ? section.offsetHeight : null, tools: tools ? tools.children.length : null,
+                        doctor_shown: !document.getElementById('settingsDoctor').hidden,
+                        status: section ? document.getElementById('selfCheckStatus').textContent : null });
+                    })()
+                    """
+                    main.evaluate(probe) { value in
+                        let text = value as? String ?? "{\"error\": \"no answer\"}"
+                        try? Data(text.utf8).write(to: AppPaths.diagnosticsDir.appendingPathComponent("walk-selfcheck.json"), options: .atomic)
+                        mark("selfcheck")
+                        afterShot(of: "selfcheck", limit: 30) { mark("done") }
+                    }
                 }
             }
         }
