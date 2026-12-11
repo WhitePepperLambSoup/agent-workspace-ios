@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import sys
 from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
@@ -194,8 +195,9 @@ class OfficeReadTool(_OfficeTool):
             "format GB/T 9704: page, fonts, sizes, line spacing, numbering 一、（一）1.（1）, "
             "发文字号, 成文日期, page numbers); proofread (mechanical problems of Chinese text: "
             "half-width punctuation, unpaired brackets, doubled words, common miswritten words, "
-            "numbers and dates — you judge meaning and word choice yourself); compare (two "
-            "versions of a .docx, .pdf, .txt or .md: what changed); segments (the numbered text "
+            "numbers and dates — you judge meaning and word choice yourself); compare (old and new: "
+            "two versions of a .docx, .pdf, .txt or .md: what changed; tables: spreadsheet "
+            "compare); segments (the numbered text "
             "segments of a .docx, .pptx or .xlsx, for translate in word_document); inspect (an "
             ".xlsx or .csv: sheets, values and formulas); email (an .eml or Outlook .msg: headers, "
             "body, attachments); pdf_info; invoices (e-invoices from .xml, .ofd or .pdf files or "
@@ -409,9 +411,9 @@ class WordDocumentTool(_OfficeTool):
             "Change and make Word documents of the folder. Actions: revise (edits as tracked "
             "changes the user accepts or rejects in Word, with optional comments; each edit finds "
             "text within one paragraph — read it with office_read paragraphs first; replace '' "
-            "deletes, a comment without replace only comments); compare (two versions of a .docx: "
-            "a copy of the new one with the differences as tracked changes, and a summary); "
-            "fix_official (a copy laid out to GB/T 9704: page, fonts and sizes by role, line "
+            "deletes, a comment without replace only comments); compare (old and new, both "
+            "required: two versions of a .docx: a copy of the new one with the differences as "
+            "tracked changes, and a summary); fix_official (a copy laid out to GB/T 9704: page, fonts and sizes by role, line "
             "spacing, numbering, 发文字号, dates, page numbers); create_official (file: the new "
             ".docx; an official document — 通知, 请示, 报告, 函, 纪要 — laid out to GB/T 9704 "
             "from document: title, "
@@ -730,12 +732,13 @@ class SpreadsheetTool(_OfficeTool):
             "[{range, type: greater_than|less_than|between|equal|duplicates|formula|color_scale|"
             "data_bar, value, formula, color}], charts [{type: column|bar|line|pie, title, "
             "categories 'A2:A9', series [{name, values 'B2:B9'}], at 'H2', stacked}]); merge "
-            "(tables one under another with a source column, or how=join to look up columns of "
-            "the others by key columns like VLOOKUP); compare (two tables by key columns: rows only "
-            "in one, cells that differ highlighted); payslips (工资条: each row under its own "
-            "header, a blank row between); invoices (an e-invoice summary workbook from .xml, "
-            ".ofd and .pdf files or folders: details, totals by seller and category with formulas, "
-            "duplicates and problems).",
+            "(inputs: tables one under another with a source column, or how=join to look up "
+            "columns of the others by key columns like VLOOKUP); compare (first and second: two "
+            "tables by key columns: rows only in one, cells that differ highlighted); payslips "
+            "(工资条 from the table in file, or first: each row under its own header, a blank row "
+            "between); invoices (paths: an e-invoice summary workbook from .xml, .ofd and .pdf "
+            "files or folders: details, totals by seller and category with formulas, duplicates "
+            "and problems). Results go to output.",
             ["build", "merge", "compare", "payslips", "invoices"],
             {
                 "file": _STR,
@@ -785,8 +788,11 @@ class SpreadsheetTool(_OfficeTool):
             )
             return await self._save(result, arguments.get("output") or "比对结果.xlsx", context)
         if action == "payslips":
-            self._require(arguments, "first")
-            _label, sheet = _table(self.folder, arguments["first"])
+            # One table: models give it as file, the way the other one-file actions take theirs.
+            source = arguments.get("first") or arguments.get("file")
+            if not source:
+                raise ToolArgumentError("the action payslips needs file (or first)")
+            _label, sheet = _table(self.folder, source)
             result = table_ops.payslips(
                 sheet,
                 int(arguments.get("header_rows") or 1),
@@ -940,6 +946,18 @@ def invoice_workbook(summary: dict[str, Any]) -> dict[str, Any]:
 
 # ---- PDF -----------------------------------------------------------------------------------------
 
+# Actions that need Office/WPS/LibreOffice or Windows' text recognition: the desktop app only.
+_COMPUTER_ONLY_PDF = {
+    "office_to_pdf": (
+        "office_to_pdf needs Microsoft Office, WPS or LibreOffice, which only the desktop app "
+        "has; on a phone, create_pdf writes a PDF from text or Markdown"
+    ),
+    "searchable": (
+        "searchable uses Windows' text recognition, which only the desktop app has; on a "
+        "phone, read_document reads the text of scanned pages with on-device recognition"
+    ),
+}
+
 
 class PdfTool(_OfficeTool):
     def __init__(self, folder: Folder, data_dir: Path) -> None:
@@ -993,6 +1011,9 @@ class PdfTool(_OfficeTool):
         self, arguments: dict[str, Any], context: ToolExecutionContext | None
     ) -> dict[str, Any]:
         action = arguments["action"]
+        if action in _COMPUTER_ONLY_PDF and sys.platform != "win32":
+            # The phone apps run this tool too: what to use there instead of "this computer".
+            raise OfficeError(_COMPUTER_ONLY_PDF[action])
         if action == "merge":
             self._require(arguments, "inputs")
             documents = []

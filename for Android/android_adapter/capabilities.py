@@ -494,6 +494,31 @@ class _DeferredTool:
         offered = getattr(tool, "offered", None)
         return tool is not None and (not callable(offered) or bool(offered()))
 
+    # What the runner asks of a tool is defined here, not left to __getattr__: since Python 3.12,
+    # isinstance() with a runtime-checkable protocol (ContextualTool, HardCancellableTool,
+    # ApprovalPreparedTool) looks at the class only. The runner then called execute() without the
+    # session, and export_references failed every time ("requires the current session context"),
+    # reference_library removed works without asking, office files were written without a version
+    # in the turn's file list, and a stuck call could not be cut off.
+    @property
+    def hard_cancellable(self) -> bool:
+        return bool(getattr(self._loaded(), "hard_cancellable", False))
+
+    def prepare_for_approval(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        prepare = getattr(self._real(), "prepare_for_approval", None)
+        return prepare(arguments) if callable(prepare) else dict(arguments)
+
+    async def execute(self, arguments: dict[str, Any]) -> str:
+        return await self._real().execute(arguments)
+
+    async def execute_with_context(self, arguments: dict[str, Any], context: Any) -> str:
+        from agent_workspace.application.ports import ContextualTool
+
+        tool = self._real()
+        if isinstance(tool, ContextualTool):
+            return await tool.execute_with_context(arguments, context)
+        return await tool.execute(arguments)
+
     def __getattr__(self, name: str) -> Any:
         if name.startswith("_"):
             raise AttributeError(name)

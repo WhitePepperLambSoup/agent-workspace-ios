@@ -136,7 +136,6 @@ final class MainViewController: UIViewController {
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
 
         webView = WKWebView(frame: view.bounds, configuration: configuration)
-        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         webView.uiDelegate = self
         webView.navigationDelegate = self
         webView.isOpaque = false
@@ -150,6 +149,22 @@ final class MainViewController: UIViewController {
         if #available(iOS 16.4, *) { webView.isInspectable = true }
         #endif
         view.addSubview(webView)
+        // The keyboard shortens the web view, as Android's adjustResize does (the page asks for that
+        // with interactive-widget=resizes-content, which WebKit ignores). Left to itself WebKit keeps
+        // the page full height under the keyboard, the page shrinks to the part above it
+        // (--visible-height), and WebKit then scrolls the whole page up by the keyboard's height to
+        // show the focused field: the composer jumped to the top with an empty band below it.
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        view.keyboardLayoutGuide.usesBottomSafeArea = false // without a keyboard: down to the screen's edge
+        NSLayoutConstraint.activate([
+            webView.topAnchor.constraint(equalTo: view.topAnchor),
+            webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            webView.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+        ])
+        // html and body never scroll (overflow: hidden; the timeline and sheets scroll inside), so
+        // any offset of the page as a whole is WebKit revealing a field: kept at the top.
+        webView.scrollView.delegate = self
 
         // Android's back button: a swipe in from the left edge asks the page to close its top panel.
         let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(backSwipe(_:)))
@@ -237,6 +252,16 @@ final class MainViewController: UIViewController {
         var top: UIViewController = self
         while let presented = top.presentedViewController { top = presented }
         return top
+    }
+}
+
+// MARK: - Keyboard
+
+extension MainViewController: UIScrollViewDelegate {
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        // The page cannot be zoomed (user-scalable=no); an offset is WebKit moving it for a field.
+        guard scrollView.contentOffset != .zero, scrollView.zoomScale <= scrollView.minimumZoomScale + 0.01 else { return }
+        scrollView.contentOffset = .zero
     }
 }
 

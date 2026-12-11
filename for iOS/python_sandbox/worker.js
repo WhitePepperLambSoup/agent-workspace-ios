@@ -151,6 +151,15 @@ function lockIndex() {
 
 const normalize = (name) => name.trim().toLowerCase().replace(/[-_.]+/g, "-");
 
+// loadedPackages is keyed by each package's own spelling ("Pillow"), the lock by the normalized
+// name ("pillow"): pillow, loaded with matplotlib, was reported as "could not be loaded".
+function isLoaded(name) {
+  if (!name) return false;
+  if (pyodide.loadedPackages[name]) return true;
+  const wanted = normalize(name);
+  return Object.keys(pyodide.loadedPackages).some((loaded) => normalize(loaded) === wanted);
+}
+
 async function pipInstall(names, report) {
   if (!names.length) return;
   if (!pyodide.loadedPackages.micropip) {
@@ -189,7 +198,7 @@ async function ensurePackages(imported, asked, report) {
     if (lock[name]) wanted.add(name);
     else if (!installedFromPypi.has(name)) fromPypi.add(name);
   }
-  const missing = [...wanted].filter((name) => !pyodide.loadedPackages[name]);
+  const missing = [...wanted].filter((name) => !isLoaded(name));
   if (missing.length) {
     const errors = [];
     await pyodide.loadPackage(missing, {
@@ -197,7 +206,7 @@ async function ensurePackages(imported, asked, report) {
       errorCallback: (text) => errors.push(text),
     });
     for (const name of missing) {
-      if (pyodide.loadedPackages[name]) report.loaded.push(name);
+      if (isLoaded(name)) report.loaded.push(name);
       else report.failed.push({ name, reason: (errors.find((text) => text.includes(name)) || errors[0] || "could not be loaded").slice(0, 300) });
     }
   }
@@ -205,7 +214,7 @@ async function ensurePackages(imported, asked, report) {
 }
 
 async function setUpFonts() {
-  if (fontReady || !(pyodide.loadedPackages.matplotlib || pyodide.loadedPackages.pillow)) return;
+  if (fontReady || !(isLoaded("matplotlib") || isLoaded("pillow"))) return;
   fontReady = true;
   const FS = pyodide.FS;
   try {
@@ -358,7 +367,7 @@ async function warm(names) {
   const report = { loaded: [], failed: [], notes: [] };
   await ensurePackages(names, [], report);
   await setUpFonts();
-  const modules = names.filter((name) => pyodide.loadedPackages[lockIndex().get(name)]);
+  const modules = names.filter((name) => isLoaded(lockIndex().get(name)));
   runner.warm(pyodide.toPy(modules));
   keepState();
   post({ kind: "warmed", ms: Math.round(now() - started), modules });

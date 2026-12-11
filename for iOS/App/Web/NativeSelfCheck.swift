@@ -460,6 +460,14 @@ enum NativeSelfCheck {
             steps["warm_chart"] = timings(warmChart, warmChartSeconds)
             steps["warm_chart_copied"] = jsonValue((warmChart["files"] as? [String: Any])?["copied"])
 
+            // Pillow comes with matplotlib; named in packages it was reported "could not be loaded".
+            let (pil, _) = try python(["mode": "code", "code": "from PIL import Image\nprint(Image.new('RGB', (2, 3)).size)",
+                                       "packages": ["pillow"], "timeout_seconds": 30], timeout: 120)
+            let pilFailed = ((pil["files"] as? [String: Any])?["packages"] as? [String: Any])?["failed"] as? [Any] ?? []
+            guard pil["exit_code"] as? Int == 0, (pil["stdout"] as? String ?? "").contains("(2, 3)"), pilFailed.isEmpty else {
+                throw Failure("pillow named in packages: \(JSON.string(pil).prefix(800))")
+            }
+
             let (late, lateSeconds) = try python(["mode": "code", "code": "print('start', flush=True)\nwhile True:\n    pass", "timeout_seconds": 3], timeout: 60)
             guard late["timed_out"] as? Bool == true, (late["stdout"] as? String ?? "").contains("start") else {
                 throw Failure("endless loop: \(JSON.string(late).prefix(800))")
