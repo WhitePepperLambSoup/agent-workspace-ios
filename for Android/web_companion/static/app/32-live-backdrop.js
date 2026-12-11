@@ -22,13 +22,22 @@
     { x: 0, y: .8, rx: 1.1, ry: .6, px: 59, py: 43, ax: .15, ay: .1 },
     { x: 1, y: 1, rx: 1.05, ry: .62, px: 37, py: 61, ax: .16, ay: .11 },
   ];
-  // A theme pack's drift over the fields (31-theme-packs.js): petals, snow, sparks or fireflies. Sizes
-  // and speeds are in the canvas's pixels (a sixth of the screen's), speeds per second, falling when
-  // positive; light and dark colours as r, g, b, alpha. Where each one is comes from the time alone,
-  // so nothing is kept between steps, and the slow pace keeps the seven steps a second from showing.
+  // A theme pack's drift over the fields (31-theme-packs.js): petals, leaves, snow, sparks or
+  // fireflies, in one layer or a few. Sizes and speeds are in the canvas's pixels (a sixth of the
+  // screen's), speeds per second, falling when positive; light and dark colours as r, g, b, alpha,
+  // one colour or a list the drops take in turn. Where each one is comes from the time alone, so
+  // nothing is kept between steps, and the slow pace keeps the seven steps a second from showing.
   const liveDrifts = {
-    forest: { count: 12, size: [.8, 1.4], fall: -.7, wind: .5, sway: 3, light: [250, 238, 170, .6], dark: [214, 240, 140, .85], twinkle: true },
-    sakura: { count: 22, size: [1.1, 1.9], fall: 3, wind: 1.6, sway: 4, light: [240, 150, 184, .8], dark: [244, 170, 200, .6], petal: true },
+    forest: [
+      { count: 10, size: [.8, 1.4], fall: -.7, wind: .5, sway: 3, light: [[250, 226, 140, .65], [200, 232, 130, .6]], dark: [[214, 240, 140, .85], [255, 214, 120, .8]], twinkle: true },
+      { count: 9, size: [1, 1.6], fall: 2.2, wind: .9, sway: 4, petal: true,
+        light: [[110, 170, 90, .75], [226, 170, 70, .75], [214, 110, 70, .7]], dark: [[96, 160, 90, .6], [214, 160, 70, .6], [190, 100, 64, .55]] },
+    ],
+    sakura: [
+      { count: 22, size: [1.1, 1.9], fall: 3, wind: 1.6, sway: 4, petal: true,
+        light: [[240, 150, 184, .8], [248, 196, 214, .85], [255, 255, 255, .9], [226, 120, 160, .75]], dark: [[244, 170, 200, .6], [250, 210, 226, .55], [255, 255, 255, .5]] },
+      { count: 4, size: [1, 1.4], fall: 2.4, wind: 1.2, sway: 3, petal: true, light: [140, 190, 100, .7], dark: [120, 170, 90, .5] },
+    ],
     spring: { count: 14, size: [.7, 1.3], fall: -1.2, wind: .3, sway: 2, light: [255, 200, 100, .75], dark: [255, 206, 110, .8], twinkle: true },
     midautumn: { count: 10, size: [.6, 1.1], fall: -.6, wind: .2, sway: 2, light: [255, 226, 160, .7], dark: [255, 228, 170, .85], twinkle: true },
     halloween: { count: 12, size: [.7, 1.2], fall: -1, wind: .4, sway: 2.5, light: [255, 150, 70, .7], dark: [255, 150, 70, .8], twinkle: true },
@@ -79,23 +88,28 @@
       base: [rgb("--wp-base-1"), rgb("--wp-base-2")],
       fields: [1, 2, 3, 4].map((index) => rgb(`--wp-${index}`)),
       alpha: Number.parseFloat(style.getPropertyValue("--wp-a")) || .6,
-      drift: liveDrifts[document.documentElement.dataset.pack] || null,
+      drift: [liveDrifts[document.documentElement.dataset.pack] || []].flat(),
       dark: preferences.theme === "dark" || (preferences.theme === "system" && darkSchemeQuery?.matches === true),
     };
   }
 
   function drawDrift(context, width, height, seconds) {
-    const drift = liveColors.drift;
-    if (!drift) return;
-    const [red, green, blue, alpha] = liveColors.dark ? drift.dark : drift.light;
-    const colour = (strength) => `rgba(${red}, ${green}, ${blue}, ${strength.toFixed(3)})`;
+    liveColors.drift.forEach((drift, layer) => drawDriftLayer(context, width, height, seconds, drift, layer));
+  }
+
+  function drawDriftLayer(context, width, height, seconds, drift, layer) {
+    const shades = liveColors.dark ? drift.dark : drift.light;
+    const palette = Array.isArray(shades[0]) ? shades : [shades];
     const turn = Math.PI * 2;
     // The drift's numbers are for a canvas a sixth of the screen; it is drawn on a finer one.
     const unit = liveColors.unit || 1;
     const spanY = height + 8 * unit;
     context.setTransform(1, 0, 0, 1, 0, 0);
     for (let index = 0; index < drift.count; index += 1) {
-      const seed = (salt) => { const value = Math.sin(index * 127.1 + salt * 311.7) * 43758.5453; return value - Math.floor(value); };
+      const [red, green, blue, alpha] = palette[index % palette.length];
+      const colour = (strength) => `rgba(${red}, ${green}, ${blue}, ${strength.toFixed(3)})`;
+      const drop = index + layer * 97;
+      const seed = (salt) => { const value = Math.sin(drop * 127.1 + salt * 311.7) * 43758.5453; return value - Math.floor(value); };
       const pace = (.7 + seed(1) * .6) * unit;
       const y = ((seed(2) * spanY + drift.fall * pace * seconds) % spanY + spanY) % spanY - 4 * unit;
       const x = ((seed(3) * width + drift.wind * pace * seconds) % width + width) % width + Math.sin(seconds / (3 + seed(4) * 4) + index) * drift.sway * unit;
@@ -181,7 +195,7 @@
     if (on) {
       liveColors = readLiveColors();
       // A drift needs a finer canvas (a third of the screen) for its dots to stay round.
-      const divisor = liveColors.drift ? 3 : 6;
+      const divisor = liveColors.drift.length ? 3 : 6;
       liveColors.unit = 6 / divisor;
       const width = Math.max(48, Math.round(window.innerWidth / divisor));
       const height = Math.max(96, Math.round(window.innerHeight / divisor));

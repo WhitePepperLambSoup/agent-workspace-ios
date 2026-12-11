@@ -1326,26 +1326,32 @@ button.diff-line:focus-visible { outline: none; box-shadow: inset var(--focus-ri
 :root[data-pack="forest"] {
   --accent-l: #2e7d4f; --accent-rgb-l: 46, 125, 79; --accent-hover-l: #256a42; --accent-contrast-l: #ffffff; --accent-soft-text-l: #23633f;
   --accent-d: #7fcf98; --accent-rgb-d: 127, 207, 152; --accent-hover-d: #98dbad; --accent-contrast-d: #0b2214; --accent-soft-text-d: #a6e2b8;
-  --aurora-2: 190, 220, 120; --aurora-3: 96, 180, 150;
+  --aurora-2: 240, 196, 90; --aurora-3: 110, 176, 222;
+  --pk-accent-2-rgb: 232, 170, 60;
+  --pk-ink-1-l: #2e7d4f; --pk-ink-2-l: #a8650f; --pk-ink-3-l: #2f6fa8; --pk-ink-4-l: #b4502e;
+  --pk-ink-1-d: #7fcf98; --pk-ink-2-d: #f0b85a; --pk-ink-3-d: #7fb8ea; --pk-ink-4-d: #f09a72;
   --pk-bg-l: #f1f5ef; --pk-surface-l: #ffffff; --pk-surface-2-l: #e9efe5; --pk-surface-3-l: #dde6d8; --pk-border-l: #d8e2d3; --pk-border-strong-l: #c0cfba;
   --pk-text-l: #17221a; --pk-text-2-l: #4f6152; --pk-text-3-l: #7e8f81;
   --pk-bg-d: #0d1410; --pk-surface-d: #141d17; --pk-surface-2-d: #1b261f; --pk-surface-3-d: #243128; --pk-border-d: #26332a; --pk-border-strong-d: #36463b;
   --pk-text-d: #e3ece5; --pk-text-2-d: #a0b1a4; --pk-text-3-d: #7a8b7e;
-  --pk-wp-l1: 236 244 232; --pk-wp-l2: 226 238 224; --pk-wp-d1: 12 24 16; --pk-wp-d2: 18 34 24;
-  --pk-wp-1: 140 196 140; --pk-wp-2: 206 226 150; --pk-wp-3: 108 176 150; --pk-wp-4: 226 214 160;
+  --pk-wp-l1: 240 245 232; --pk-wp-l2: 234 240 226; --pk-wp-d1: 12 24 16; --pk-wp-d2: 20 32 22;
+  --pk-wp-1: 126 192 132; --pk-wp-2: 246 208 118; --pk-wp-3: 122 184 220; --pk-wp-4: 232 168 120;
   --pk-bar-l: #dfeedb; --pk-bar-d: #142219;
 }
 /* Sakura: blossom pink on a warm white, plum at night. */
 :root[data-pack="sakura"] {
   --accent-l: #c2437a; --accent-rgb-l: 194, 67, 122; --accent-hover-l: #a8356a; --accent-contrast-l: #ffffff; --accent-soft-text-l: #a2325f;
   --accent-d: #f4a3c4; --accent-rgb-d: 244, 163, 196; --accent-hover-d: #f7b9d2; --accent-contrast-d: #3a0f22; --accent-soft-text-d: #f8c3d8;
-  --aurora-2: 255, 190, 210; --aurora-3: 200, 170, 240;
+  --aurora-2: 150, 200, 245; --aurora-3: 150, 205, 130;
+  --pk-accent-2-rgb: 120, 170, 235;
+  --pk-ink-1-l: #c2437a; --pk-ink-2-l: #3a72b8; --pk-ink-3-l: #4f8a3a; --pk-ink-4-l: #7a52c0;
+  --pk-ink-1-d: #f4a3c4; --pk-ink-2-d: #8fbff0; --pk-ink-3-d: #9fd28a; --pk-ink-4-d: #c3a6f2;
   --pk-bg-l: #fbf4f6; --pk-surface-l: #ffffff; --pk-surface-2-l: #f6eaee; --pk-surface-3-l: #efdde3; --pk-border-l: #eedde3; --pk-border-strong-l: #dfc5ce;
   --pk-text-l: #2a1a20; --pk-text-2-l: #6c5560; --pk-text-3-l: #9a8690;
   --pk-bg-d: #161014; --pk-surface-d: #1e161b; --pk-surface-2-d: #271d23; --pk-surface-3-d: #31252c; --pk-border-d: #33262d; --pk-border-strong-d: #46353e;
   --pk-text-d: #f1e6ea; --pk-text-2-d: #bba8b0; --pk-text-3-d: #8f7d85;
   --pk-wp-l1: 253 240 244; --pk-wp-l2: 248 236 244; --pk-wp-d1: 34 18 28; --pk-wp-d2: 30 20 38;
-  --pk-wp-1: 248 182 204; --pk-wp-2: 255 214 222; --pk-wp-3: 214 190 236; --pk-wp-4: 250 206 188;
+  --pk-wp-1: 248 176 202; --pk-wp-2: 164 206 246; --pk-wp-3: 184 222 158; --pk-wp-4: 212 186 240;
   --pk-bar-l: #f9dde6; --pk-bar-d: #2a1822;
 }
 /* Spring Festival: lantern red and gold. */
@@ -1401,22 +1407,30 @@ button.diff-line:focus-visible { outline: none; box-shadow: inset var(--focus-ri
   --pk-bar-l: #e4efe9; --pk-bar-d: #0f2219;
 }
 :root[data-pack] {
+  --pk-ink-1: var(--pk-ink-1-l); --pk-ink-2: var(--pk-ink-2-l); --pk-ink-3: var(--pk-ink-3-l); --pk-ink-4: var(--pk-ink-4-l);
   --bg: var(--pk-bg-l); --surface: var(--pk-surface-l); --surface-2: var(--pk-surface-2-l); --surface-3: var(--pk-surface-3-l);
   --field: var(--pk-surface-l); --border: var(--pk-border-l); --border-strong: var(--pk-border-strong-l); --switch-off: var(--pk-border-strong-l);
   --text: var(--pk-text-l); --text-2: var(--pk-text-2-l); --text-3: var(--pk-text-3-l);
 }
 :root[data-pack][data-theme="dark"] {
+  --pk-ink-1: var(--pk-ink-1-d); --pk-ink-2: var(--pk-ink-2-d); --pk-ink-3: var(--pk-ink-3-d); --pk-ink-4: var(--pk-ink-4-d);
   --bg: var(--pk-bg-d); --surface: var(--pk-surface-d); --surface-2: var(--pk-surface-2-d); --surface-3: var(--pk-surface-3-d);
   --field: var(--pk-surface-2-d); --border: var(--pk-border-d); --border-strong: var(--pk-border-strong-d); --switch-off: var(--pk-border-strong-d);
   --text: var(--pk-text-d); --text-2: var(--pk-text-2-d); --text-3: var(--pk-text-3-d);
 }
 @media (prefers-color-scheme: dark) {
   :root[data-pack][data-theme="system"] {
+    --pk-ink-1: var(--pk-ink-1-d); --pk-ink-2: var(--pk-ink-2-d); --pk-ink-3: var(--pk-ink-3-d); --pk-ink-4: var(--pk-ink-4-d);
     --bg: var(--pk-bg-d); --surface: var(--pk-surface-d); --surface-2: var(--pk-surface-2-d); --surface-3: var(--pk-surface-3-d);
     --field: var(--pk-surface-2-d); --border: var(--pk-border-d); --border-strong: var(--pk-border-strong-d); --switch-off: var(--pk-border-strong-d);
     --text: var(--pk-text-d); --text-2: var(--pk-text-2-d); --text-3: var(--pk-text-3-d);
   }
 }
+/* A pack's quick tasks: each mark in one of its colours (grey where the pack names none). */
+:root[data-pack] #quickChipsBar .chip:nth-child(4n+1) > [data-icon] { color: var(--pk-ink-1, var(--text-3)); }
+:root[data-pack] #quickChipsBar .chip:nth-child(4n+2) > [data-icon] { color: var(--pk-ink-2, var(--text-3)); }
+:root[data-pack] #quickChipsBar .chip:nth-child(4n+3) > [data-icon] { color: var(--pk-ink-3, var(--text-3)); }
+:root[data-pack] #quickChipsBar .chip:nth-child(4n+4) > [data-icon] { color: var(--pk-ink-4, var(--text-3)); }
 
 /* ---------- Motion ----------
    full: everything below. reduced (or auto + OS reduce): fades only, no travel or loops. off: nothing moves. */
@@ -1790,6 +1804,9 @@ body, #mobileHeader, #modelBar, .composer, .menu-group, .sheet-header, .message-
 /* Cards become frosted panes of their own: translucent fill instead of an opaque surface. */
 :root[data-style="glass"] :is(.message-card.tool, .menu-group, .toggle-row) { background: var(--content-veil); }
 :root[data-style="glass"] .message-card.user { background: rgba(var(--accent-rgb), .16); }
+:root[data-style="glass"][data-pack] .message-card.user {
+  background: linear-gradient(135deg, rgba(var(--accent-rgb), .18), rgba(var(--pk-accent-2-rgb, var(--accent-rgb)), .16));
+}
 :root[data-style="glass"] .composer-chip { background: rgba(255, 255, 255, .14); }
 :root[data-style="glass"] .composer-chip:focus-visible, :root[data-style="glass"] .chip:focus-visible { box-shadow: var(--focus-ring); }
 
@@ -1815,12 +1832,15 @@ body, #mobileHeader, #modelBar, .composer, .menu-group, .sheet-header, .message-
 .pack-picker { margin-bottom: 4px; }
 .pack-swatch[data-pack-swatch="none"] { background: linear-gradient(165deg, var(--surface-2), var(--surface-3)); }
 .pack-swatch[data-pack-swatch="forest"] {
-  background: conic-gradient(from 155deg at 36% 40%, #3f7d4a 0deg 50deg, transparent 50deg), conic-gradient(from 155deg at 66% 28%, #6aa865 0deg 50deg, transparent 50deg),
-    linear-gradient(165deg, #edf4e8, #cfe3c6);
+  background: radial-gradient(circle at 74% 20%, #f6d276 0 9%, transparent 10%),
+    radial-gradient(ellipse 9% 6% at 30% 80%, #d6453b 0 95%, transparent 100%), linear-gradient(#efe6d2, #efe6d2) 30% 88% / 4% 7% no-repeat,
+    conic-gradient(from 155deg at 36% 40%, #3f7d4a 0deg 50deg, transparent 50deg), conic-gradient(from 155deg at 66% 34%, #6aa865 0deg 50deg, transparent 50deg),
+    linear-gradient(180deg, #bfe1f2 0 52%, #a9bf8b 52% 100%);
 }
 .pack-swatch[data-pack-swatch="sakura"] {
-  background: radial-gradient(circle at 30% 30%, #f6b3c8 0 9%, transparent 10%), radial-gradient(circle at 64% 46%, #fde3ec 0 8%, transparent 9%),
-    radial-gradient(circle at 40% 68%, #ec8fb0 0 7%, transparent 8%), linear-gradient(165deg, #fdf0f4, #f2cfdc);
+  background: radial-gradient(circle at 30% 26%, #f6b3c8 0 10%, transparent 11%), radial-gradient(circle at 62% 38%, #fff7fa 0 8%, transparent 9%),
+    radial-gradient(circle at 44% 52%, #ec8fb0 0 7%, transparent 8%), radial-gradient(ellipse 8% 5% at 70% 22%, #8cc06a 0 95%, transparent 100%),
+    radial-gradient(ellipse 30% 14% at 50% 100%, #b4c2ec 0 95%, transparent 100%), linear-gradient(180deg, #c4e4fb 0 64%, #f3c3d2 64% 100%);
 }
 .pack-swatch[data-pack-swatch="spring"] {
   background: radial-gradient(ellipse 20% 15% at 50% 42%, #e3302a 0 95%, transparent 100%), linear-gradient(#d9a935, #d9a935) 50% 28% / 18% 3% no-repeat,
