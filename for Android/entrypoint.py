@@ -328,10 +328,23 @@ def _provider_models(config: ProviderConfig) -> list[str]:
 
 
 _IMPORTED_AT = time.monotonic()
+_STARTS = 0
+
+
+def _restart_startup_clock() -> None:
+    """A start after the first in this process counts from its own beginning.
+
+    The engine starts again in the same process after a settings change (always on iOS), and its
+    steps were timed from the first import: "+75019 ms building the agent runtime".
+    """
+    global _IMPORTED_AT, _STARTS
+    if _STARTS:
+        _IMPORTED_AT = time.monotonic()
+    _STARTS += 1
 
 
 def _startup_phase(message: str) -> None:
-    """Record a start-up step with the time since this module loaded.
+    """Record a start-up step with the time since this start began (the module load the first time).
 
     It goes to <data>/logs/engine-startup.log (the Android host shares this file and diagnostics
     include it) and to stdout, which the Android app's log shows as python.stdout.
@@ -592,6 +605,7 @@ async def _run_mobile_web_server(
 
     from agent_workspace.config import ProviderConfig
 
+    _restart_startup_clock()
     config = ProviderConfig.from_environment()
     autonomy = configured_mobile_autonomy()
     _startup_phase("building the agent runtime")

@@ -67,7 +67,9 @@ struct WidgetState: Codable, Equatable {
 enum WidgetStore {
     static let defaultGroup = "group.io.github.whitepepperlambsoup.agentworkspace"
 
-    static var container: URL? {
+    /// Looked up once: the signature does not change while the app runs, and each lookup is a
+    /// request to the system (it was made on every task poll, every two seconds).
+    static let container: URL? = {
         // AltStore and SideStore give app groups a name of the signing team's and list it here.
         var groups = (Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String]) ?? []
         groups.append(defaultGroup)
@@ -75,7 +77,7 @@ enum WidgetStore {
             if let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) { return url }
         }
         return nil
-    }
+    }()
 
     static var available: Bool { container != nil }
 

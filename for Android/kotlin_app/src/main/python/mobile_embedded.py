@@ -233,18 +233,19 @@ def _slow_details(files_dir: str) -> str:
     return "; ".join(details)
 
 
-def _startup_log(files_dir: str, message: str) -> None:
+def _startup_log(files_dir: str, message: str, *, step: bool = True) -> None:
     """One line per start-up step in agent-data/logs/engine-startup.log, so a hang shows where.
 
     Also printed with the time since run() began, which the Android log shows as python.stdout.
-    A step that took long gets the facts that explain a slow start on the same line.
+    A step that took long gets the facts that explain a slow start on the same line; the line
+    for a stop (step=False) does not: the time before it is how long the engine ran.
     """
     import time
 
     global _LAST_STEP
     now = time.monotonic()
     elapsed = int((now - _RUN_STARTED) * 1000) if _RUN_STARTED else 0
-    if _RUN_STARTED and _LAST_STEP and now - _LAST_STEP >= _SLOW_STEP_SECONDS:
+    if step and _RUN_STARTED and _LAST_STEP and now - _LAST_STEP >= _SLOW_STEP_SECONDS:
         message += f" (slow: {now - _LAST_STEP:.1f} s since the previous step; {_slow_details(files_dir)})"
     _LAST_STEP = now
     print(f"[engine +{elapsed} ms] {message}", flush=True)
@@ -353,7 +354,9 @@ def run(files_dir: str, provider_json: str = "{}") -> None:
             loop.call_soon(task.cancel)
         with contextlib.suppress(asyncio.CancelledError):
             loop.run_until_complete(task)
-        _startup_log(files_dir, f"engine stopped: {_STOP_REASON or 'the server ended by itself'}")
+        reason = _STOP_REASON or "the server ended by itself"
+        ran = time.monotonic() - _RUN_STARTED
+        _startup_log(files_dir, f"engine stopped after {ran:.0f} s: {reason}", step=False)
     except BaseException as exc:
         _startup_log(files_dir, f"engine failed: {type(exc).__name__}: {str(exc)[:500]}")
         raise

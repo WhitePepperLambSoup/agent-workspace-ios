@@ -87,9 +87,26 @@ def _pinning_failed(error: BaseException) -> bool:
     return unavailable_reason(error) != "remote host is unavailable"
 
 
+class _ClosingConnection(sqlite3.Connection):
+    """A connection whose with block commits or rolls back, as sqlite3's does, and then closes it.
+
+    sqlite3's own with block does not close: every call left its connection to the garbage
+    collector, which closed it with cached statements still open. iOS's SQLite logged "close
+    deferred due to unfinalized statement" and "misuse" each time the page listed the paired
+    computers (every two seconds), and connections piled up between collections.
+    """
+
+    def __exit__(self, kind: Any, value: Any, traceback: Any) -> Any:
+        try:
+            return super().__exit__(kind, value, traceback)
+        finally:
+            self.close()
+
+
 def connection_database(path: Path) -> sqlite3.Connection:
+    """A connection for one with block: it is closed when the block ends."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(path, timeout=15)
+    connection = sqlite3.connect(path, timeout=15, factory=_ClosingConnection)
     connection.row_factory = sqlite3.Row
     return connection
 

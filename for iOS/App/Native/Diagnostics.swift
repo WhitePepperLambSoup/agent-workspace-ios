@@ -186,6 +186,13 @@ enum Diagnostics {
         return (start > 0 ? "… (earlier lines omitted)\n" : "") + String(decoding: data, as: UTF8.self)
     }
 
+    /// System parts that log every touch, request and socket; their errors are still kept.
+    private static let chattySubsystems: Set<String> = [
+        "com.apple.UIKit", "com.apple.WebKit", "com.apple.network", "com.apple.CFNetwork",
+        "com.apple.coreaudio", "com.apple.corehaptics", "com.apple.KeyboardArbiter", "com.apple.xpc",
+        "com.apple.runningboard", "com.apple.CoreAnalytics", "com.apple.BackBoard", "com.apple.RemoteTextInput",
+    ]
+
     /// This process's own log entries from the last hour (iOS lets an app read only its own).
     private static func systemLog() throws -> String {
         let store = try OSLogStore(scope: .currentProcessIdentifier)
@@ -196,6 +203,12 @@ enum Diagnostics {
         var last: String?
         var repeats = 0
         for case let entry as OSLogEntryLog in try store.getEntries(at: since) {
+            // The app's own lines (the engine's output, NSLog) all; the system's only when they
+            // matter. Touch dispatch, page loads and sockets filled the file before: it covered
+            // the last 40 seconds and none of the app's own lines.
+            let own = entry.subsystem.isEmpty || !entry.subsystem.hasPrefix("com.apple.")
+            let serious = entry.level == .error || entry.level == .fault
+            if !own, !serious, entry.level == .debug || Self.chattySubsystems.contains(entry.subsystem) { continue }
             let message = entry.composedMessage
             if message == last { repeats += 1; continue }
             if repeats > 0 { lines.append("    (the line above repeated \(repeats) more times)"); repeats = 0 }

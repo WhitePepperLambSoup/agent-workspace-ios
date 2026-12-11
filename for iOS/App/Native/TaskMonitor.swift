@@ -23,6 +23,18 @@ final class TaskMonitor: NSObject {
     private var continued: AnyObject?
     private var continuedSequence: Int64 = -1
     private var continuedProgress: Int64 = 0
+    /// The system refused the continued task: not asked again until this task ends (it was asked on
+    /// every poll, every two seconds).
+    private var continuedRefused = false
+
+    /// Continued-task names must match BGTaskSchedulerPermittedIdentifiers ("<bundle id>.task.*" as
+    /// built). Not the running bundle id: Sideloadly and AltStore install under their own (for
+    /// example "<bundle id>.CMHJVHP66C"), and every request was refused.
+    static let continuedTaskPrefix: String = {
+        let permitted = Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String] ?? []
+        if let wildcard = permitted.first(where: { $0.hasSuffix(".*") }) { return String(wildcard.dropLast()) }
+        return (Bundle.main.bundleIdentifier ?? "agentworkspace") + ".task."
+    }()
 
     static let enabledKey = "task_notifications_enabled"
 
@@ -211,8 +223,8 @@ final class TaskMonitor: NSObject {
             }
             return
         }
-        guard appActive, continued == nil else { return }
-        let identifier = (Bundle.main.bundleIdentifier ?? "agentworkspace") + ".task." + UUID().uuidString.prefix(8).lowercased()
+        guard appActive, continued == nil, !continuedRefused else { return }
+        let identifier = Self.continuedTaskPrefix + UUID().uuidString.prefix(8).lowercased()
         let title = UiText.of("Agent 正在执行任务", "Agent is running a task")
         let subtitle = String((preview ?? "").prefix(80))
         let registered = BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main) { [weak self] task in
@@ -228,7 +240,11 @@ final class TaskMonitor: NSObject {
             }
             self.continued = task
         }
-        guard registered else { return }
+        guard registered else {
+            continuedRefused = true
+            NSLog("[tasks] continued processing: %@ was not accepted", identifier)
+            return
+        }
         let request = BGContinuedProcessingTaskRequest(identifier: identifier, title: title, subtitle: subtitle)
         request.strategy = .fail
         do {
@@ -237,11 +253,13 @@ final class TaskMonitor: NSObject {
             continuedSequence = sequence
             continuedProgress = 0
         } catch {
+            continuedRefused = true
             NSLog("[tasks] continued processing refused: %@", error.localizedDescription)
         }
     }
 
     private func finishContinued() {
+        continuedRefused = false
         guard #available(iOS 26.0, *) else { return }
         if let task = continued as? BGContinuedProcessingTask {
             task.progress.completedUnitCount = 100
