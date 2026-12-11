@@ -76,6 +76,10 @@ jobs:
           cmp build/backup-check/plain.bin build/backup-check/swift-random.out
           echo "ok: the other app opens a locked backup from this one"
 
+      # The Simulator's folders are the Mac's: this is where the phone's sandbox rules are checked.
+      - name: Check engine file reads under the iOS sandbox
+        run: python3 scripts/check_sandbox_reads.py
+
       - name: Generate Xcode project
         run: xcodegen generate --spec project.yml
 

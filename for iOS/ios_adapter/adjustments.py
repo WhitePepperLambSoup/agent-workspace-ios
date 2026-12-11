@@ -14,9 +14,11 @@ import dataclasses
 import importlib.abc
 import importlib.machinery
 import json
+import os
+import posixpath
 import sys
 from types import ModuleType
-from typing import Any, Callable
+from typing import Any, BinaryIO, Callable
 
 # Android's accessibility tools: iOS does not let an app read or operate other apps.
 ANDROID_SCREEN_TOOLS = ("android_observe", "android_action", "android_verify", "android_screenshot")
@@ -394,7 +396,79 @@ def _adjust_capabilities(module: ModuleType) -> None:
     module.configure_android_registry = configure_android_registry
 
 
+def open_checked_in_sandbox(
+    path: Any, refuse_link: Callable[[OSError, str, str], None], system: Any = os
+) -> BinaryIO:
+    """``open_checked`` for iOS. The shared one opens every folder from ``/`` down without
+    following links, so a folder swapped for a link after the path was checked is not read
+    through. Apple's systems have no O_PATH, so a folder must be readable to be opened, and the iOS
+    sandbox refuses ``/private/var`` and the folders below it down to the app's own container: no
+    engine file could be read and the engine did not start ("Operation not permitted: 'var'").
+
+    Here a folder the app may not open is passed by its whole path, and the walk goes on from the
+    next folder that opens (the app's container, or a Files folder the user picked); from there
+    each folder is opened without following links, as before. The folders passed are the system's,
+    and no other process runs for an iOS app, so nothing can swap one of them.
+    """
+    flags = system.O_RDONLY | getattr(system, "O_DIRECTORY", 0) | system.O_NOFOLLOW
+    flags |= getattr(system, "O_CLOEXEC", 0)
+    text = posixpath.normpath(system.fspath(path))
+    if not text.startswith("/"):
+        text = posixpath.join(system.getcwd(), text)
+    parts = ["/"] + [part for part in text.split("/") if part]
+    folder: int | None = None
+    try:
+        for index in range(len(parts) - 1):
+            whole = posixpath.join(*parts[: index + 1])
+            try:
+                if folder is None:
+                    inner = system.open(whole, flags)
+                else:
+                    inner = system.open(parts[index], flags, dir_fd=folder)
+            except PermissionError:
+                if folder is not None:
+                    system.close(folder)
+                    folder = None
+                continue
+            except OSError as exc:
+                refuse_link(exc, whole, text)
+                raise
+            if folder is not None:
+                system.close(folder)
+            folder = inner
+        if folder is None:
+            return open(text, "rb")  # the file's own folder cannot be opened
+        try:
+            # Non-blocking: a FIFO put in the file's place does not hang the reader.
+            descriptor = system.open(
+                parts[-1],
+                system.O_RDONLY | system.O_NOFOLLOW | getattr(system, "O_CLOEXEC", 0)
+                | getattr(system, "O_NONBLOCK", 0),
+                dir_fd=folder,
+            )
+        except OSError as exc:
+            refuse_link(exc, text, text)
+            raise
+    finally:
+        if folder is not None:
+            system.close(folder)
+    return system.fdopen(descriptor, "rb")
+
+
+def _adjust_paths(module: ModuleType) -> None:
+    if os.name == "nt" or os.open not in os.supports_dir_fd:
+        return  # these tests on Windows: no folder descriptors, the shared function stays
+    refuse_link = module._refuse_link
+
+    def open_checked(path: Any) -> BinaryIO:
+        return open_checked_in_sandbox(path, refuse_link)
+
+    open_checked.__doc__ = open_checked_in_sandbox.__doc__
+    module.open_checked = open_checked
+
+
 ADJUSTMENTS: dict[str, Callable[[ModuleType], None]] = {
+    "agent_workspace.tools.paths": _adjust_paths,
     "android_adapter.capabilities": _adjust_capabilities,
     "android_adapter.personal_tools": _adjust_personal_tools,
     "android_adapter.command_guard": _adjust_command_guard,
