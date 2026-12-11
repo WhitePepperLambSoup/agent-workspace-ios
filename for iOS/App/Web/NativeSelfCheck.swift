@@ -407,6 +407,18 @@ enum NativeSelfCheck {
              "prepare_ms": jsonValue(result["prepare_ms"]), "run_ms": jsonValue(result["run_ms"])]
         }
         func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path) }
+        // The page shows the first 240 characters of a failure: the exit code, the end of stderr
+        // (the exception) and the files copied in come first, the whole result after. On a phone the
+        // chart run once failed as a cut-off JSON that never reached its stderr.
+        func runFailure(_ label: String, _ result: [String: Any]) -> Failure {
+            let stderr = (result["stderr"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let files = result["files"] as? [String: Any]
+            var parts = ["exit \(result["exit_code"].map { "\($0)" } ?? "none")"]
+            if let error = result["error"], !(error is NSNull) { parts.append("error \(JSON.string(error).prefix(200))") }
+            if !stderr.isEmpty { parts.append("stderr …\(stderr.suffix(160))") }
+            if let copied = files?["copied"] { parts.append("files copied in \(copied)") }
+            return Failure("\(label): \(parts.joined(separator: "; ")) | \(JSON.string(result).prefix(1200))")
+        }
 
         record("python sandbox") {
             guard PythonSandbox.available else { throw Failure("Pyodide is not in the app") }
@@ -435,7 +447,7 @@ enum NativeSelfCheck {
             let (cold, coldSeconds) = try python(["mode": "code", "code": chartCode, "timeout_seconds": 60], timeout: 240)
             let coldOut = cold["stdout"] as? String ?? ""
             guard cold["exit_code"] as? Int == 0, coldOut.contains("rows 3 total 66") else {
-                throw Failure("chart run: \(JSON.string(cold).prefix(1500))")
+                throw runFailure("chart run", cold)
             }
             guard exists("chart.png"), !exists("sub/old.txt"),
                   let picture = UIImage(contentsOfFile: root.appendingPathComponent("chart.png").path), picture.size.width >= 300
@@ -450,13 +462,13 @@ enum NativeSelfCheck {
             steps["version"] = jsonValue(status["version"])
 
             let (warm, warmSeconds) = try python(["mode": "code", "code": "import sys\nprint(sys.version.split()[0])", "timeout_seconds": 30], timeout: 60)
-            guard warm["exit_code"] as? Int == 0, warm["startup"] as? String == "warm" else { throw Failure("warm run: \(JSON.string(warm).prefix(800))") }
+            guard warm["exit_code"] as? Int == 0, warm["startup"] as? String == "warm" else { throw runFailure("warm run", warm) }
             steps["warm_print"] = timings(warm, warmSeconds)
             steps["python"] = (warm["stdout"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
 
             let (warmChart, warmChartSeconds) = try python(["mode": "code", "code": chartCode.replacingOccurrences(of: "os.remove(\"sub/old.txt\")", with: ""),
                                                             "timeout_seconds": 30], timeout: 60)
-            guard warmChart["exit_code"] as? Int == 0 else { throw Failure("warm chart: \(JSON.string(warmChart).prefix(800))") }
+            guard warmChart["exit_code"] as? Int == 0 else { throw runFailure("warm chart", warmChart) }
             steps["warm_chart"] = timings(warmChart, warmChartSeconds)
             steps["warm_chart_copied"] = jsonValue((warmChart["files"] as? [String: Any])?["copied"])
 
@@ -465,7 +477,7 @@ enum NativeSelfCheck {
                                        "packages": ["pillow"], "timeout_seconds": 30], timeout: 120)
             let pilFailed = ((pil["files"] as? [String: Any])?["packages"] as? [String: Any])?["failed"] as? [Any] ?? []
             guard pil["exit_code"] as? Int == 0, (pil["stdout"] as? String ?? "").contains("(2, 3)"), pilFailed.isEmpty else {
-                throw Failure("pillow named in packages: \(JSON.string(pil).prefix(800))")
+                throw runFailure("pillow named in packages", pil)
             }
 
             let (late, lateSeconds) = try python(["mode": "code", "code": "print('start', flush=True)\nwhile True:\n    pass", "timeout_seconds": 3], timeout: 60)
@@ -477,7 +489,7 @@ enum NativeSelfCheck {
             let (script, scriptSeconds) = try python(["mode": "script", "script": "sub/main.py", "args": ["a", "b"], "input": "小王\n",
                                                       "timeout_seconds": 30], timeout: 120)
             guard script["exit_code"] as? Int == 3, (script["stdout"] as? String ?? "").contains("__main__ ['a', 'b'] 小王") else {
-                throw Failure("script after the timeout: \(JSON.string(script).prefix(800))")
+                throw runFailure("script after the timeout", script)
             }
             steps["after_timeout_script"] = timings(script, scriptSeconds)
             return steps
@@ -497,7 +509,7 @@ enum NativeSelfCheck {
                     + "stderr …\((first["stderr"] as? String ?? "").suffix(500)); \(JSON.string(first["error"]).prefix(300))")
             }
             let (again, againSeconds) = try python(["mode": "code", "code": code, "timeout_seconds": 60], timeout: 120)
-            guard again["exit_code"] as? Int == 0 else { throw Failure("second run: \(JSON.string(again).prefix(800))") }
+            guard again["exit_code"] as? Int == 0 else { throw runFailure("second run", again) }
             try? FileManager.default.removeItem(at: root)
             return ["first": timings(first, firstSeconds), "loaded": jsonValue(packages["loaded"]),
                     "second": timings(again, againSeconds)]

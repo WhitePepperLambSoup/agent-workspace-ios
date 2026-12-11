@@ -170,7 +170,14 @@
       if (changed !== node.nodeValue) node.nodeValue = changed;
     }
   }
+  // Menu rows for what iOS does not let an app do: 应用体检 needs the list of installed apps and
+  // their permissions. Hidden with the attribute, which menu search also skips (CSS would not).
+  var androidOnlyRows = ["btnAppCheckPage"];
   document.addEventListener("DOMContentLoaded", function () {
+    androidOnlyRows.forEach(function (id) {
+      var row = document.getElementById(id);
+      if (row) row.hidden = true;
+    });
     // The reason the iOS adjustments give the tools that start programs (ios_adapter/adjustments.py),
     // in the page's language; it is not in the page's own list of engine messages.
     var language = (window.MobileI18n && window.MobileI18n.language) || "zh";

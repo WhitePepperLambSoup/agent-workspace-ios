@@ -67,7 +67,13 @@ enum SmokeWalk {
             return element && element.getClientRects().length > 0;
           });
           var tools = document.getElementById("doctorTools");
+          // Menu rows hidden by attribute (the menu is not on screen at this point of the walk).
+          var rowsShown = ["btnAppCheckPage"].filter(function (id) {
+            var row = document.getElementById(id);
+            return row && !row.hidden;
+          });
           return JSON.stringify({ style_hint: text("#stylePicker + .setting-hint"), doctor_status: text("#doctorStatus"),
+            android_menu_rows_shown: rowsShown,
             doctor_summary: text("#doctorSummary"), android_controls_shown: shown, self_check_status: text("#selfCheckStatus"),
             no_process_reason_in_chinese: !!tools && tools.textContent.indexOf("iOS 不允许应用启动其他程序") >= 0 });
         })()
