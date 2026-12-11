@@ -34,6 +34,7 @@ enum SmokeWalk {
         guard ProcessInfo.processInfo.arguments.contains("--smoke-walk") else { return }
         // The start check's own screenshot of the first screen comes first; then it writes "watching".
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+            recordBrokenPipe()
             recordGlass(main)
             afterShot(of: "watching", limit: 180) { step(0, main) }
         }
@@ -52,6 +53,22 @@ enum SmokeWalk {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: poll)
         }
         poll()
+    }
+
+    /// The engine shares this process and SIGPIPE is ignored (PythonEngine.m), so writing to a
+    /// connection the other side closed returns EPIPE. When it was not, leaving the app ended it
+    /// and every return started it again; this write would then end the app here, and the start
+    /// check would get no walk. diagnostics/broken-pipe.txt says what the write returned.
+    private static func recordBrokenPipe() {
+        var ends: [Int32] = [0, 0]
+        guard socketpair(AF_UNIX, SOCK_STREAM, 0, &ends) == 0 else { return }
+        close(ends[1])
+        let byte: [UInt8] = [0]
+        let written = write(ends[0], byte, 1)
+        let error = errno
+        close(ends[0])
+        let line = written < 0 && error == EPIPE ? "EPIPE, the app goes on" : "write returned \(written), errno \(error)"
+        try? Data(line.utf8).write(to: AppPaths.diagnosticsDir.appendingPathComponent("broken-pipe.txt"), options: .atomic)
     }
 
     /// Text the iOS wording replaces, as the pages show it after the walk, in diagnostics/walk-text.json.
@@ -101,6 +118,7 @@ enum SmokeWalk {
           }
           return JSON.stringify({ classes: root.className, style: root.dataset.style || "",
             sheet: !!document.getElementById("ios-glass-style"), header: look("#mobileHeader"),
+            title_capsule: look("#btnSessionTitle"), tilt: getComputedStyle(root).getPropertyValue("--ios-tilt-x"),
             composer: look("#inputFooter .composer") });
         })()
         """

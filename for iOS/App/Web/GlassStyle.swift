@@ -16,7 +16,32 @@ enum GlassStyle {
           "use strict";
           var root = document.documentElement;
           root.classList.add("ios-glass");
+          root.classList.toggle("ios-26", \(systemMajor >= 26));
           root.classList.toggle("ios-27", \(systemMajor >= 27));
+          // The light on the glass follows the phone's tilt (GlassMotion.swift) while the page is in
+          // the glass style, motion is not turned down and the page is on screen.
+          var motionWanted = null;
+          function tellMotion() {
+            var motion = root.getAttribute("data-motion");
+            var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            var wanted = root.getAttribute("data-style") === "glass" && motion !== "off" && motion !== "reduced" &&
+              !(motion !== "on" && reduced) && !document.hidden;
+            if (wanted === motionWanted) return;
+            motionWanted = wanted;
+            try { window.webkit.messageHandlers.glassMotion.postMessage(wanted); } catch (error) { /* no handler */ }
+          }
+          new MutationObserver(tellMotion).observe(root, { attributes: true, attributeFilter: ["data-style", "data-motion"] });
+          document.addEventListener("visibilitychange", tellMotion);
+          document.addEventListener("DOMContentLoaded", tellMotion, { once: true });
+          // Where a finger lands on a glass control: the pressed glass lights up from that point.
+          document.addEventListener("pointerdown", function (event) {
+            var target = event.target && event.target.closest &&
+              event.target.closest(".icon-button, .chip, .composer-chip, #btnSessionTitle, .button-primary, .button-secondary, .menu-row, .toggle-row, .menu-group > button");
+            if (!target) return;
+            var rect = target.getBoundingClientRect();
+            target.style.setProperty("--ios-touch-x", Math.round(event.clientX - rect.left) + "px");
+            target.style.setProperty("--ios-touch-y", Math.round(event.clientY - rect.top) + "px");
+          }, { passive: true, capture: true });
           root.classList.toggle("ios-reduce-transparency", \(UIAccessibility.isReduceTransparencyEnabled));
           if (\(systemMajor >= 26)) {
             // Once: a page that has never stored a style starts in glass. A stored choice stays.

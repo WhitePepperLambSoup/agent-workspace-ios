@@ -1,6 +1,7 @@
 #import "PythonEngine.h"
 #import <UIKit/UIKit.h>
 #include <Python/Python.h>
+#include <signal.h>
 
 // The Python version bundled by scripts/prepare_python.sh.
 static NSString *const kPythonTag = @"3.12";
@@ -161,6 +162,12 @@ static NSString *InitializeInterpreter(void) {
     config.write_bytecode = 0;
     // UIKit owns signals; Python must not replace the crash handlers.
     config.install_signal_handlers = 0;
+    // Which also leaves SIGPIPE at its default, ending the process: Python ignores it only when it
+    // installs its handlers. A write to a connection the other side has closed then killed the app
+    // instead of raising BrokenPipeError, and leaving the app closes them (the page's streams, the
+    // sockets iOS takes back from a suspended app): every switch to another app and back started
+    // the app again. Ignoring SIGPIPE is not a crash handler; crashes still reach UIKit's.
+    signal(SIGPIPE, SIG_IGN);
     config.module_search_paths_set = 1;
 
     wchar_t *wideHome = Py_DecodeLocale(home.UTF8String, NULL);

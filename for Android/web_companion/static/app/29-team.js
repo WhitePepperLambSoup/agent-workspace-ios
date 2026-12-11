@@ -712,7 +712,8 @@
     const motion = document.documentElement.dataset.motion;
     const reduced = motion === "off" || motion === "reduced"
       || (motion !== "full" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true);
-    return { dark, reducedMotion: reduced, accent: /^#[0-9a-f]{6}$/i.test(accent) ? accent : "#2f7d6d" };
+    // The theme pack (31-theme-packs.js) dresses the room: blossom, lanterns, a tree and so on.
+    return { dark, reducedMotion: reduced, accent: /^#[0-9a-f]{6}$/i.test(accent) ? accent : "#2f7d6d", dressing: document.documentElement.dataset.pack || "" };
   }
 
   // The roster changes every few seconds while people work: the same people keep their buttons and

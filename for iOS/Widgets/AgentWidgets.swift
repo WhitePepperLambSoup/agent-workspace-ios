@@ -1,4 +1,5 @@
 import ActivityKit
+import AlarmKit
 import AppIntents
 import SwiftUI
 import WidgetKit
@@ -14,6 +15,9 @@ struct AgentWidgetsBundle: WidgetBundle {
         TasksWidget()
         CardWidget()
         TaskLiveActivity()
+        if #available(iOS 26.0, *) {
+            AgentTimerLiveActivity()
+        }
         AskControl()
         VoiceControl()
         CameraControl()
@@ -320,6 +324,63 @@ struct CardView: View {
 
 // MARK: - Live Activity
 
+private func phaseColor(_ phase: String) -> Color {
+    switch phase {
+    case "waiting": return .orange
+    case "failed": return .red
+    case "done": return .green
+    default: return accent
+    }
+}
+
+/// The clock: running time while the task is live and the card fresh; once stale (a suspended app
+/// cannot update it) the time of the last update instead; once ended, the time it took.
+struct TaskClock: View {
+    let state: AgentTaskAttributes.ContentState
+    let stale: Bool
+
+    var body: some View {
+        if let ended = state.endedAt {
+            Text(Self.duration(ended.timeIntervalSince(state.startedAt)))
+        } else if stale {
+            Text(state.updatedAt, style: .time)
+        } else {
+            Text(state.startedAt, style: .timer)
+        }
+    }
+
+    static func duration(_ seconds: TimeInterval) -> String {
+        let total = max(0, Int(seconds))
+        let hours = total / 3600
+        let minutes = total % 3600 / 60
+        let rest = total % 60
+        return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, rest) : String(format: "%d:%02d", minutes, rest)
+    }
+}
+
+/// "第 7 步 · 另有 1 个任务", or what a stale card means. Swiping the card away does not stop the
+/// task, so nothing here suggests it does.
+private func taskFootnote(_ state: AgentTaskAttributes.ContentState, stale: Bool) -> String {
+    if stale {
+        return chinese ? "应用已暂停，打开后继续" : "The app is paused; open it to go on"
+    }
+    var parts: [String] = []
+    if state.steps > 0 {
+        if state.endedAt != nil {
+            parts.append(chinese ? "共 \(state.steps) 步" : "\(state.steps) steps")
+        } else {
+            parts.append(chinese ? "第 \(state.steps) 步" : "Step \(state.steps)")
+        }
+    }
+    if state.others > 0 { parts.append(chinese ? "另有 \(state.others) 个任务" : "\(state.others) more") }
+    switch state.phase {
+    case "waiting": parts.append(chinese ? "点按查看并批准" : "Tap to review")
+    case "done", "failed": parts.append(chinese ? "点按查看" : "Tap to open")
+    default: break
+    }
+    return parts.joined(separator: " · ")
+}
+
 struct TaskLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: AgentTaskAttributes.self) { context in
@@ -327,42 +388,61 @@ struct TaskLiveActivity: Widget {
                 .padding(16)
                 .widgetURL(AgentLinks.session(context.attributes.sessionId))
         } dynamicIsland: { context in
-            DynamicIsland {
+            let state = context.state
+            let stale = context.isStale && state.live
+            let symbol = stale ? "pause.circle.fill" : state.symbol
+            let tint = stale ? Color.secondary : phaseColor(state.phase)
+            return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Image(systemName: context.state.waiting ? "hand.raised.fill" : "sparkles")
-                        .font(.title3)
-                        .foregroundStyle(context.state.waiting ? Color.orange : accent)
+                    Image(systemName: symbol)
+                        .font(.title2)
+                        .foregroundStyle(tint)
+                        .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(context.state.startedAt, style: .timer)
-                        .font(.callout.monospacedDigit())
+                    TaskClock(state: state, stale: stale)
+                        .font(.title3.monospacedDigit())
                         .multilineTextAlignment(.trailing)
-                        .frame(maxWidth: 64)
+                        .frame(maxWidth: 84, alignment: .trailing)
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(context.state.waiting ? "等待批准" : "Agent 正在执行任务").font(.headline).lineLimit(1)
+                    Text(state.title).font(.headline).lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    HStack(alignment: .center, spacing: 10) {
-                        Text(context.state.detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                        Spacer(minLength: 0)
-                        Button(intent: StopAgentTaskIntent(taskId: context.attributes.taskId)) {
-                            Label("停止", systemImage: "stop.fill")
+                    // Two short lines: the expanded island cuts anything past 160 points.
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(state.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        HStack(spacing: 8) {
+                            Text(taskFootnote(state, stale: stale)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                            Spacer(minLength: 0)
+                            if state.phase == "running" || state.phase == "queued" {
+                                Button(intent: StopAgentTaskIntent(taskId: context.attributes.taskId)) {
+                                    Label(chinese ? "停止" : "Stop", systemImage: "stop.fill").font(.caption)
+                                }
+                                .tint(.red)
+                            }
                         }
-                        .tint(.red)
                     }
                 }
             } compactLeading: {
-                Image(systemName: context.state.waiting ? "hand.raised.fill" : "sparkles")
-                    .foregroundStyle(context.state.waiting ? Color.orange : accent)
+                Image(systemName: symbol).foregroundStyle(tint)
             } compactTrailing: {
-                Text(context.state.startedAt, style: .timer)
-                    .font(.caption.monospacedDigit())
-                    .frame(maxWidth: 44)
+                if stale {
+                    Text(state.updatedAt, style: .time)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: 44)
+                } else if state.phase == "waiting" {
+                    Text(chinese ? "待批准" : "Review").font(.caption2).foregroundStyle(.orange)
+                } else {
+                    TaskClock(state: state, stale: false)
+                        .font(.caption.monospacedDigit())
+                        .frame(maxWidth: 44)
+                }
             } minimal: {
-                Image(systemName: context.state.waiting ? "hand.raised.fill" : "sparkles")
-                    .foregroundStyle(context.state.waiting ? Color.orange : accent)
+                Image(systemName: symbol).foregroundStyle(tint)
             }
+            .keylineTint(tint)
             .widgetURL(AgentLinks.session(context.attributes.sessionId))
         }
     }
@@ -372,30 +452,156 @@ struct TaskActivityView: View {
     let context: ActivityViewContext<AgentTaskAttributes>
 
     var body: some View {
+        let state = context.state
+        let stale = context.isStale && state.live
+        let note = taskFootnote(state, stale: stale)
         HStack(alignment: .center, spacing: 12) {
-            Image(systemName: context.state.waiting ? "hand.raised.fill" : "sparkles")
+            Image(systemName: stale ? "pause.circle.fill" : state.symbol)
                 .font(.title2)
-                .foregroundStyle(context.state.waiting ? Color.orange : accent)
+                .foregroundStyle(stale ? Color.secondary : phaseColor(state.phase))
+                .frame(width: 32)
             VStack(alignment: .leading, spacing: 2) {
-                HStack {
-                    Text(context.state.waiting ? "等待批准" : "Agent 正在执行任务").font(.headline).lineLimit(1)
+                HStack(spacing: 4) {
+                    Text(state.title).font(.headline).lineLimit(1)
                     Spacer(minLength: 4)
-                    Text(context.state.startedAt, style: .timer)
+                    TaskClock(state: state, stale: stale)
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.trailing)
-                        .frame(maxWidth: 60)
+                        .frame(maxWidth: 64, alignment: .trailing)
                 }
-                Text(context.state.detail.isEmpty ? "Agent Workspace" : context.state.detail)
+                Text(state.detail.isEmpty ? "Agent Workspace" : state.detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                    .lineLimit(1)
+                if !note.isEmpty {
+                    Text(note).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                }
             }
-            Button(intent: StopAgentTaskIntent(taskId: context.attributes.taskId)) {
-                Image(systemName: "stop.fill")
+            if state.phase == "running" || state.phase == "queued" {
+                Button(intent: StopAgentTaskIntent(taskId: context.attributes.taskId)) {
+                    Image(systemName: "stop.fill")
+                }
+                .tint(.red)
+                .accessibilityLabel(Text(chinese ? "停止" : "Stop"))
             }
-            .tint(.red)
-            .accessibilityLabel(Text("停止"))
+        }
+    }
+}
+
+// MARK: - Timers (AlarmKit, iOS 26)
+
+/// The timer's own name ("泡茶"), else 计时. A helper so the call compiles whether or not the
+/// attributes hold the metadata as an optional.
+@available(iOS 26.0, *)
+private func timerLabel(_ metadata: AgentAlarmMetadata?) -> String {
+    let label = metadata?.label ?? ""
+    return label.isEmpty ? (chinese ? "计时" : "Timer") : label
+}
+
+/// The system runs this clock: it keeps counting while the app is suspended or closed.
+@available(iOS 26.0, *)
+struct TimerClock: View {
+    let state: AlarmPresentationState
+
+    var body: some View {
+        switch state.mode {
+        case .countdown(let countdown):
+            Text(countdown.fireDate, style: .timer)
+        case .paused:
+            Text(chinese ? "已暂停" : "Paused")
+        case .alert:
+            Text(chinese ? "时间到" : "Time's up")
+        @unknown default:
+            Text("")
+        }
+    }
+}
+
+@available(iOS 26.0, *)
+struct TimerButtons: View {
+    let state: AlarmPresentationState
+
+    var body: some View {
+        let id = state.alarmID.uuidString
+        HStack(spacing: 10) {
+            switch state.mode {
+            case .countdown:
+                Button(intent: PauseAgentTimerIntent(alarmId: id)) {
+                    Label(chinese ? "暂停" : "Pause", systemImage: "pause.fill")
+                }
+                .tint(accent)
+            case .paused:
+                Button(intent: ResumeAgentTimerIntent(alarmId: id)) {
+                    Label(chinese ? "继续" : "Resume", systemImage: "play.fill")
+                }
+                .tint(accent)
+            default:
+                EmptyView()
+            }
+            Spacer(minLength: 0)
+            Button(intent: CancelAgentTimerIntent(alarmId: id)) {
+                Label(chinese ? "取消" : "Cancel", systemImage: "xmark")
+            }
+            .tint(.gray)
+        }
+        .font(.caption)
+    }
+}
+
+@available(iOS 26.0, *)
+struct TimerActivityView: View {
+    let context: ActivityViewContext<AlarmAttributes<AgentAlarmMetadata>>
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Image(systemName: "timer").font(.title2).foregroundStyle(accent)
+                Text(timerLabel(context.attributes.metadata)).font(.headline).lineLimit(1)
+                Spacer(minLength: 4)
+                TimerClock(state: context.state)
+                    .font(.title.monospacedDigit())
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: 140, alignment: .trailing)
+            }
+            TimerButtons(state: context.state)
+        }
+    }
+}
+
+@available(iOS 26.0, *)
+struct AgentTimerLiveActivity: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: AlarmAttributes<AgentAlarmMetadata>.self) { context in
+            TimerActivityView(context: context)
+                .padding(16)
+        } dynamicIsland: { context in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    Image(systemName: "timer").font(.title2).foregroundStyle(accent).padding(.leading, 4)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    TimerClock(state: context.state)
+                        .font(.title2.monospacedDigit())
+                        .multilineTextAlignment(.trailing)
+                        .frame(maxWidth: 110, alignment: .trailing)
+                }
+                DynamicIslandExpandedRegion(.center) {
+                    Text(timerLabel(context.attributes.metadata)).font(.headline).lineLimit(1)
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    TimerButtons(state: context.state)
+                }
+            } compactLeading: {
+                Image(systemName: "timer").foregroundStyle(accent)
+            } compactTrailing: {
+                TimerClock(state: context.state)
+                    .font(.caption.monospacedDigit())
+                    .frame(maxWidth: 52)
+            } minimal: {
+                Image(systemName: "timer").foregroundStyle(accent)
+            }
+            .keylineTint(accent)
         }
     }
 }

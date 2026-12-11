@@ -16,7 +16,8 @@ POSES = ("window", "desk", "shelf", "sandbox", "console", "board", "door", "idle
 _SHELF = re.compile(r"^(knowledge_|paper_|read_paper$|reference_library$|memory_search$|check_references$)")
 _SANDBOX = re.compile(r"^(run_terminal|run_process|start_service|stop_service)$")
 _CONSOLE = re.compile(r"^(android_|notification_reply$|notification_open$|app_settings$|system_settings$|manage_app$)")
-_ENDED = {"tool.settled", "tool.failed", "tool.cancelled", "tool.unknown", "tool.rejected"}
+TOOL_ENDED = frozenset({"tool.settled", "tool.failed", "tool.cancelled", "tool.unknown", "tool.rejected"})
+_ENDED = TOOL_ENDED
 
 
 def pose_of_tool(name: object) -> str:
@@ -44,4 +45,4 @@ def next_pose(event_type: str, data: dict[str, Any], current: str | None) -> str
     return None
 
 
-__all__ = ["POSES", "next_pose", "pose_of_tool"]
+__all__ = ["POSES", "TOOL_ENDED", "next_pose", "pose_of_tool"]

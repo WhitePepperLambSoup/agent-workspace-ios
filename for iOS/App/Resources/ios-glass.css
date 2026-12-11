@@ -8,7 +8,9 @@
    liquid-glass.js does on Android (SVG filters inside backdrop-filter are Chromium only), so here
    the glass is a clear, saturated frost with a light rim along the top edge and a soft shade at
    the bottom, close to the system's regular glass. Controls over the conversation are clearer;
-   panels that hold long text keep a heavier frost.
+   panels that hold long text keep a heavier frost. What iOS does better is used instead: the light
+   on the glass follows the phone's tilt, the frost holds while scrolling, touched glass lights up
+   where the finger is, and on iOS 26 the header splits into floating capsules.
 
    Blur values are written out: WebKit ignores var() inside -webkit-backdrop-filter (18.2 and
    later), and iOS 17 knows only the prefixed property. Each rule names an id inside :is() so it
@@ -86,10 +88,132 @@
   :root.ios-glass[data-style="glass"][data-motion="auto"] :is(#btnJumpLatest, .chip):active:not(:disabled) { transform: none; }
 }
 
+/* ---------- Light that follows the phone ----------
+   GlassMotion.swift sets --ios-tilt-x / --ios-tilt-y (-1…1) from the phone's tilt; at rest the light
+   is where the page draws it, top left. The rim and a soft sheen on the floating glass move with it,
+   the far corner's glint opposite. Cards in the conversation keep the page's still rim: dozens of
+   them repainting with each movement would cost more than it shows. */
+:root.ios-glass { --ios-tilt-x: -.6; --ios-tilt-y: -.8; }
+:root.ios-glass[data-style="glass"] {
+  --ios-light-x: calc(50% + var(--ios-tilt-x) * 50%);
+  --ios-light-y: calc(50% + var(--ios-tilt-y) * 50%);
+  --ios-far-x: calc(50% - var(--ios-tilt-x) * 50%);
+  --ios-far-y: calc(50% - var(--ios-tilt-y) * 50%);
+  --ios-rim: radial-gradient(130% 150% at var(--ios-light-x) var(--ios-light-y), rgba(255, 255, 255, .95), rgba(255, 255, 255, .3) 30%, rgba(255, 255, 255, 0) 58%),
+    radial-gradient(110% 130% at var(--ios-far-x) var(--ios-far-y), rgba(255, 255, 255, .6), rgba(255, 255, 255, 0) 45%);
+  --ios-sheen: radial-gradient(120% 160% at var(--ios-light-x) var(--ios-light-y), rgba(255, 255, 255, .26), rgba(255, 255, 255, 0) 55%);
+  --ios-touch-light: rgba(255, 255, 255, .5);
+}
+:root.ios-glass[data-style="glass"][data-theme="dark"] {
+  --ios-rim: radial-gradient(130% 150% at var(--ios-light-x) var(--ios-light-y), rgba(255, 255, 255, .5), rgba(255, 255, 255, .15) 30%, rgba(255, 255, 255, 0) 58%),
+    radial-gradient(110% 130% at var(--ios-far-x) var(--ios-far-y), rgba(255, 255, 255, .3), rgba(255, 255, 255, 0) 45%);
+  --ios-sheen: radial-gradient(120% 160% at var(--ios-light-x) var(--ios-light-y), rgba(255, 255, 255, .1), rgba(255, 255, 255, 0) 55%);
+  --ios-touch-light: rgba(255, 255, 255, .22);
+}
+@media (prefers-color-scheme: dark) {
+  :root.ios-glass[data-style="glass"][data-theme="system"] {
+    --ios-rim: radial-gradient(130% 150% at var(--ios-light-x) var(--ios-light-y), rgba(255, 255, 255, .5), rgba(255, 255, 255, .15) 30%, rgba(255, 255, 255, 0) 58%),
+      radial-gradient(110% 130% at var(--ios-far-x) var(--ios-far-y), rgba(255, 255, 255, .3), rgba(255, 255, 255, 0) 45%);
+    --ios-sheen: radial-gradient(120% 160% at var(--ios-light-x) var(--ios-light-y), rgba(255, 255, 255, .1), rgba(255, 255, 255, 0) 55%);
+    --ios-touch-light: rgba(255, 255, 255, .22);
+  }
+}
+:root.ios-glass[data-style="glass"] :is(#mobileHeader, #inputFooter .composer, #btnJumpLatest, #taskStatusBar, .chip,
+  #sessionDrawerPanel, #settingsSheet, #modelSheetPanel, #approvalShelf)::after {
+  background: var(--ios-rim);
+}
+:root.ios-glass[data-style="glass"] :is(#mobileHeader, #inputFooter .composer, #btnJumpLatest, #taskStatusBar, .chip) {
+  background-image: var(--ios-sheen);
+}
+
+/* ---------- The frost stays while the page scrolls ----------
+   On Android the replies drop their blur while moving (liquid-glass.js, a phone GPU blurring every
+   moving card each frame). WebKit hands backdrop blur to Core Animation, which keeps it smooth, so
+   here the replies stay frosted in motion instead of flashing sharp and frosted. */
+:root.ios-glass[data-style="glass"][data-glass-moving]:not([data-backdrop="plain"]):not([data-studio-backdrop="on"]):not(.ios-reduce-transparency) :is(#timelineList .message-card.assistant) {
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+}
+
+/* ---------- Touch ----------
+   Glass swells under the finger and lights up from the point it was touched (ios-glass sets
+   --ios-touch-x / -y on press), then springs back, as the system's glass buttons do. */
+:root.ios-glass[data-style="glass"] :is(#mobileHeader .icon-button, #inputFooter .icon-button, #btnSessionTitle, .composer-chip, .menu-row) {
+  transition: transform .45s cubic-bezier(.34, 1.56, .64, 1), background-color .2s ease;
+}
+:root.ios-glass[data-style="glass"] :is(#mobileHeader .icon-button, #inputFooter .icon-button, #btnSessionTitle, .composer-chip, .chip, #btnJumpLatest, .menu-row):active:not(:disabled) {
+  background-image: radial-gradient(circle at var(--ios-touch-x, 50%) var(--ios-touch-y, 50%), var(--ios-touch-light), rgba(255, 255, 255, 0) 70%);
+}
+:root.ios-glass[data-style="glass"] :is(#mobileHeader .icon-button, #inputFooter .icon-button, #btnSessionTitle, .composer-chip):active:not(:disabled) {
+  transform: scale(1.08);
+  transition-duration: .16s, .1s;
+}
+:root.ios-glass[data-style="glass"][data-motion="off"] :is(#mobileHeader .icon-button, #inputFooter .icon-button, #btnSessionTitle, .composer-chip):active:not(:disabled),
+:root.ios-glass[data-style="glass"][data-motion="reduced"] :is(#mobileHeader .icon-button, #inputFooter .icon-button, #btnSessionTitle, .composer-chip):active:not(:disabled) {
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root.ios-glass[data-style="glass"][data-motion="auto"] :is(#mobileHeader .icon-button, #inputFooter .icon-button, #btnSessionTitle, .composer-chip):active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* ---------- iOS 26 bar ----------
+   iOS 26 has no full-width bars: the buttons float as glass capsules and the content scrolls under
+   a soft fade. The header's three parts (conversations, the title, the actions) become three
+   capsules; behind them the top of the page fades and blurs a little so the conversation passing
+   under stays out of the way of the title. */
+:root.ios-glass.ios-26[data-style="glass"] #mobileHeader {
+  gap: 8px; left: 12px; right: 12px; padding: 0; border-color: transparent;
+  background-color: transparent; background-image: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none;
+}
+:root.ios-glass.ios-26[data-style="glass"] #mobileHeader::after { display: none; }
+:root.ios-glass.ios-26[data-style="glass"]:not(.liquid-refraction) #mobileHeader::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  left: -12px; right: -12px; top: calc(-8px - env(safe-area-inset-top)); bottom: -20px;
+  background: linear-gradient(to bottom, rgba(246, 248, 248, .78), rgba(246, 248, 248, .5) 60%, rgba(246, 248, 248, 0));
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+:root.ios-glass.ios-26[data-style="glass"][data-theme="dark"]:not(.liquid-refraction) #mobileHeader::before {
+  background: linear-gradient(to bottom, rgba(12, 14, 15, .72), rgba(12, 14, 15, .45) 60%, rgba(12, 14, 15, 0));
+}
+@media (prefers-color-scheme: dark) {
+  :root.ios-glass.ios-26[data-style="glass"][data-theme="system"]:not(.liquid-refraction) #mobileHeader::before {
+    background: linear-gradient(to bottom, rgba(12, 14, 15, .72), rgba(12, 14, 15, .45) 60%, rgba(12, 14, 15, 0));
+  }
+}
+:root.ios-glass.ios-26[data-style="glass"] :is(#btnSessions, #btnSessionTitle, #mobileHeader .header-right) {
+  position: relative; min-height: 46px; border-radius: 999px;
+  background-color: var(--ios-glass-control); background-image: var(--ios-sheen);
+  -webkit-backdrop-filter: blur(12px) saturate(190%) brightness(1.06);
+  backdrop-filter: blur(12px) saturate(190%) brightness(1.06);
+  box-shadow: 0 0 0 .5px var(--ios-glass-ring), inset 0 1px 0 var(--ios-glass-top), inset 0 -1px 0 var(--ios-glass-bottom),
+    0 6px 18px rgba(15, 23, 42, .1);
+}
+:root.ios-glass.ios-26[data-style="glass"] :is(#btnSessions, #btnSessionTitle, #mobileHeader .header-right)::after {
+  content: ""; position: absolute; inset: 0; z-index: 1; padding: 1.2px; border-radius: inherit; pointer-events: none;
+  background: var(--ios-rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+:root.ios-glass.ios-26[data-style="glass"] #btnSessions { width: 46px; height: 46px; }
+:root.ios-glass.ios-26[data-style="glass"] #btnSessionTitle { flex: 0 1 auto; max-width: 62%; padding: 4px 16px; }
+:root.ios-glass.ios-26[data-style="glass"] #mobileHeader .header-right { padding: 0 3px; }
+:root.ios-glass.ios-26[data-style="glass"] #mobileHeader .header-right .icon-button { border-radius: 999px; }
+:root.ios-glass.ios-26[data-style="glass"] :is(#btnSessions, #btnSessionTitle):active:not(:disabled) { background-color: var(--ios-glass-press); }
+
 /* Increase Contrast: the glass turns nearly solid with a clear outline, as the system's does. */
 @media (prefers-contrast: more) {
   :root.ios-glass[data-style="glass"] :is(#mobileHeader, #inputFooter .composer, #btnJumpLatest, #taskStatusBar, .chip,
     #sessionDrawerPanel, #settingsSheet, #modelSheetPanel, #approvalShelf) {
+    background-color: var(--system-bar);
+    background-image: none;
+    box-shadow: 0 0 0 1px var(--border-strong, rgba(0, 0, 0, .4)), var(--glass-shadow);
+  }
+  :root.ios-glass.ios-26[data-style="glass"] :is(#btnSessions, #btnSessionTitle, #mobileHeader .header-right) {
     background-color: var(--system-bar);
     background-image: none;
     box-shadow: 0 0 0 1px var(--border-strong, rgba(0, 0, 0, .4)), var(--glass-shadow);
@@ -104,6 +228,18 @@
   background-color: var(--system-bar);
   background-image: none;
 }
+:root.ios-reduce-transparency.ios-26[data-style="glass"] :is(#btnSessions, #btnSessionTitle, #mobileHeader .header-right) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: var(--system-bar);
+  background-image: none;
+}
+:root.ios-reduce-transparency.ios-26[data-style="glass"]:not(.liquid-refraction) #mobileHeader::before {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--system-bar);
+}
+:root.ios-reduce-transparency[data-style="glass"][data-glass-moving]:not([data-backdrop="plain"]) :is(#timelineList .message-card.assistant),
 :root.ios-reduce-transparency[data-style="glass"]:not([data-backdrop="plain"]) :is(#timelineList .message-card.assistant) {
   background: var(--content-veil);
   -webkit-backdrop-filter: none;

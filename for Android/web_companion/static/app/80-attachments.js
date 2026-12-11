@@ -881,7 +881,11 @@
   elements.quickActionsToggle.addEventListener("change", () => { preferences.quickActions = elements.quickActionsToggle.checked; writeStorage(settingsKey, preferences); applyAppearance(); });
   elements.hapticsToggle.addEventListener("change", () => { preferences.haptics = elements.hapticsToggle.checked; writeStorage(settingsKey, preferences); });
   function chooseAppearance(key, value) {
-    if (!appearanceChoices[key].includes(value) || preferences[key] === value) return;
+    if (!appearanceChoices[key].includes(value)) return;
+    // An accent or a coloured wallpaper picked over a theme pack is a wish for those colours: the pack
+    // gives way (plain and custom wallpapers show under a pack as they are).
+    const released = (key === "accent" || (key === "backdrop" && value !== "plain" && value !== "custom")) && releasePack();
+    if (preferences[key] === value && !released) return;
     preferences[key] = value;
     writeStorage(settingsKey, preferences);
     applyAppearance();

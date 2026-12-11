@@ -1318,6 +1318,106 @@ button.diff-line:focus-visible { outline: none; box-shadow: inset var(--focus-ri
   --aurora-2: 251, 146, 60; --aurora-3: 168, 85, 247;
 }
 
+/* ---------- Theme packs ----------
+   A pack (app/31-theme-packs.js sets data-pack) recolours the page: its own accent, surfaces and text
+   in light and dark, the glass wallpaper's colour fields and the native bars. Plain and custom
+   wallpapers keep their own background. Each pack names its colours once here (--pk-*); the rules
+   after the packs put them in place. With no pack the chosen accent and wallpaper are back. */
+:root[data-pack="forest"] {
+  --accent-l: #2e7d4f; --accent-rgb-l: 46, 125, 79; --accent-hover-l: #256a42; --accent-contrast-l: #ffffff; --accent-soft-text-l: #23633f;
+  --accent-d: #7fcf98; --accent-rgb-d: 127, 207, 152; --accent-hover-d: #98dbad; --accent-contrast-d: #0b2214; --accent-soft-text-d: #a6e2b8;
+  --aurora-2: 190, 220, 120; --aurora-3: 96, 180, 150;
+  --pk-bg-l: #f1f5ef; --pk-surface-l: #ffffff; --pk-surface-2-l: #e9efe5; --pk-surface-3-l: #dde6d8; --pk-border-l: #d8e2d3; --pk-border-strong-l: #c0cfba;
+  --pk-text-l: #17221a; --pk-text-2-l: #4f6152; --pk-text-3-l: #7e8f81;
+  --pk-bg-d: #0d1410; --pk-surface-d: #141d17; --pk-surface-2-d: #1b261f; --pk-surface-3-d: #243128; --pk-border-d: #26332a; --pk-border-strong-d: #36463b;
+  --pk-text-d: #e3ece5; --pk-text-2-d: #a0b1a4; --pk-text-3-d: #7a8b7e;
+  --pk-wp-l1: 236 244 232; --pk-wp-l2: 226 238 224; --pk-wp-d1: 12 24 16; --pk-wp-d2: 18 34 24;
+  --pk-wp-1: 140 196 140; --pk-wp-2: 206 226 150; --pk-wp-3: 108 176 150; --pk-wp-4: 226 214 160;
+  --pk-bar-l: #dfeedb; --pk-bar-d: #142219;
+}
+/* Sakura: blossom pink on a warm white, plum at night. */
+:root[data-pack="sakura"] {
+  --accent-l: #c2437a; --accent-rgb-l: 194, 67, 122; --accent-hover-l: #a8356a; --accent-contrast-l: #ffffff; --accent-soft-text-l: #a2325f;
+  --accent-d: #f4a3c4; --accent-rgb-d: 244, 163, 196; --accent-hover-d: #f7b9d2; --accent-contrast-d: #3a0f22; --accent-soft-text-d: #f8c3d8;
+  --aurora-2: 255, 190, 210; --aurora-3: 200, 170, 240;
+  --pk-bg-l: #fbf4f6; --pk-surface-l: #ffffff; --pk-surface-2-l: #f6eaee; --pk-surface-3-l: #efdde3; --pk-border-l: #eedde3; --pk-border-strong-l: #dfc5ce;
+  --pk-text-l: #2a1a20; --pk-text-2-l: #6c5560; --pk-text-3-l: #9a8690;
+  --pk-bg-d: #161014; --pk-surface-d: #1e161b; --pk-surface-2-d: #271d23; --pk-surface-3-d: #31252c; --pk-border-d: #33262d; --pk-border-strong-d: #46353e;
+  --pk-text-d: #f1e6ea; --pk-text-2-d: #bba8b0; --pk-text-3-d: #8f7d85;
+  --pk-wp-l1: 253 240 244; --pk-wp-l2: 248 236 244; --pk-wp-d1: 34 18 28; --pk-wp-d2: 30 20 38;
+  --pk-wp-1: 248 182 204; --pk-wp-2: 255 214 222; --pk-wp-3: 214 190 236; --pk-wp-4: 250 206 188;
+  --pk-bar-l: #f9dde6; --pk-bar-d: #2a1822;
+}
+/* Spring Festival: lantern red and gold. */
+:root[data-pack="spring"] {
+  --accent-l: #c8201e; --accent-rgb-l: 200, 32, 30; --accent-hover-l: #a91917; --accent-contrast-l: #ffffff; --accent-soft-text-l: #a3161a;
+  --accent-d: #ff9b8a; --accent-rgb-d: 255, 155, 138; --accent-hover-d: #ffb2a4; --accent-contrast-d: #3a0b06; --accent-soft-text-d: #ffbcae;
+  --aurora-2: 250, 200, 120; --aurora-3: 238, 120, 110;
+  --pk-bg-l: #fbf3ee; --pk-surface-l: #fffdfb; --pk-surface-2-l: #f7e9e1; --pk-surface-3-l: #f0dccf; --pk-border-l: #efd9cc; --pk-border-strong-l: #e2c2af;
+  --pk-text-l: #2a1612; --pk-text-2-l: #6e5149; --pk-text-3-l: #9c7f75;
+  --pk-bg-d: #180c0b; --pk-surface-d: #221210; --pk-surface-2-d: #2c1815; --pk-surface-3-d: #38201b; --pk-border-d: #3a221d; --pk-border-strong-d: #4f3029;
+  --pk-text-d: #f6e7e1; --pk-text-2-d: #c7a99f; --pk-text-3-d: #96786f;
+  --pk-wp-l1: 255 242 232; --pk-wp-l2: 252 236 226; --pk-wp-d1: 44 12 12; --pk-wp-d2: 52 20 10;
+  --pk-wp-1: 238 120 110; --pk-wp-2: 250 200 120; --pk-wp-3: 246 160 130; --pk-wp-4: 252 220 160;
+  --pk-bar-l: #fbe0d4; --pk-bar-d: #3a1410;
+}
+/* Mid-Autumn: a night of indigo and moonlight gold. */
+:root[data-pack="midautumn"] {
+  --accent-l: #a86a12; --accent-rgb-l: 168, 106, 18; --accent-hover-l: #8f5a0f; --accent-contrast-l: #ffffff; --accent-soft-text-l: #85520c;
+  --accent-d: #f3c969; --accent-rgb-d: 243, 201, 105; --accent-hover-d: #f6d68a; --accent-contrast-d: #2a1d02; --accent-soft-text-d: #f7d78f;
+  --aurora-2: 250, 224, 160; --aurora-3: 150, 160, 220;
+  --pk-bg-l: #f4f3f8; --pk-surface-l: #ffffff; --pk-surface-2-l: #ecebf3; --pk-surface-3-l: #e0dfeb; --pk-border-l: #dfdeea; --pk-border-strong-l: #c8c6d8;
+  --pk-text-l: #1a1a2a; --pk-text-2-l: #565670; --pk-text-3-l: #85849c;
+  --pk-bg-d: #0c0e1c; --pk-surface-d: #131628; --pk-surface-2-d: #1a1e33; --pk-surface-3-d: #23283f; --pk-border-d: #252a42; --pk-border-strong-d: #353b57;
+  --pk-text-d: #e8e9f4; --pk-text-2-d: #a6a9c4; --pk-text-3-d: #7d809c;
+  --pk-wp-l1: 236 238 250; --pk-wp-l2: 246 240 230; --pk-wp-d1: 10 14 36; --pk-wp-d2: 20 22 50;
+  --pk-wp-1: 150 160 220; --pk-wp-2: 250 224 160; --pk-wp-3: 180 170 230; --pk-wp-4: 240 210 170;
+  --pk-bar-l: #e8e8f6; --pk-bar-d: #151a36;
+}
+/* Halloween: pumpkin orange on dusk purple. */
+:root[data-pack="halloween"] {
+  --accent-l: #c2410c; --accent-rgb-l: 194, 65, 12; --accent-hover-l: #a3370a; --accent-contrast-l: #ffffff; --accent-soft-text-l: #9a3412;
+  --accent-d: #ff9f5a; --accent-rgb-d: 255, 159, 90; --accent-hover-d: #ffb27c; --accent-contrast-d: #2b1000; --accent-soft-text-d: #ffbe8a;
+  --aurora-2: 190, 160, 230; --aurora-3: 250, 170, 100;
+  --pk-bg-l: #f7f3ef; --pk-surface-l: #ffffff; --pk-surface-2-l: #f0e9e2; --pk-surface-3-l: #e6dcd2; --pk-border-l: #e5dbd1; --pk-border-strong-l: #d3c4b6;
+  --pk-text-l: #221a16; --pk-text-2-l: #625449; --pk-text-3-l: #918275;
+  --pk-bg-d: #120d14; --pk-surface-d: #1a141d; --pk-surface-2-d: #231b27; --pk-surface-3-d: #2d2332; --pk-border-d: #2f2534; --pk-border-strong-d: #423547;
+  --pk-text-d: #efe7f0; --pk-text-2-d: #b3a6b5; --pk-text-3-d: #877b8a;
+  --pk-wp-l1: 252 240 228; --pk-wp-l2: 240 232 246; --pk-wp-d1: 26 14 34; --pk-wp-d2: 34 18 20;
+  --pk-wp-1: 250 170 100; --pk-wp-2: 190 160 230; --pk-wp-3: 240 200 120; --pk-wp-4: 170 140 200;
+  --pk-bar-l: #f6e2d2; --pk-bar-d: #24152a;
+}
+/* Christmas: holly red on pine green and snow. */
+:root[data-pack="christmas"] {
+  --accent-l: #c0262d; --accent-rgb-l: 192, 38, 45; --accent-hover-l: #a11d24; --accent-contrast-l: #ffffff; --accent-soft-text-l: #9b1c22;
+  --accent-d: #ff8f8f; --accent-rgb-d: 255, 143, 143; --accent-hover-d: #ffa8a8; --accent-contrast-d: #3a0909; --accent-soft-text-d: #ffb3b3;
+  --aurora-2: 140, 190, 160; --aurora-3: 240, 170, 170;
+  --pk-bg-l: #f3f6f4; --pk-surface-l: #ffffff; --pk-surface-2-l: #eaf0ec; --pk-surface-3-l: #dde6e0; --pk-border-l: #dbe4de; --pk-border-strong-l: #c4d1c8;
+  --pk-text-l: #16201a; --pk-text-2-l: #506055; --pk-text-3-l: #7f8e84;
+  --pk-bg-d: #0b1410; --pk-surface-d: #121c17; --pk-surface-2-d: #19251f; --pk-surface-3-d: #222f28; --pk-border-d: #24312a; --pk-border-strong-d: #34443b;
+  --pk-text-d: #e6eee9; --pk-text-2-d: #a3b3aa; --pk-text-3-d: #7b8b82;
+  --pk-wp-l1: 240 246 244; --pk-wp-l2: 248 240 240; --pk-wp-d1: 10 26 20; --pk-wp-d2: 30 14 18;
+  --pk-wp-1: 140 190 160; --pk-wp-2: 240 170 170; --pk-wp-3: 210 230 240; --pk-wp-4: 250 230 190;
+  --pk-bar-l: #e4efe9; --pk-bar-d: #0f2219;
+}
+:root[data-pack] {
+  --bg: var(--pk-bg-l); --surface: var(--pk-surface-l); --surface-2: var(--pk-surface-2-l); --surface-3: var(--pk-surface-3-l);
+  --field: var(--pk-surface-l); --border: var(--pk-border-l); --border-strong: var(--pk-border-strong-l); --switch-off: var(--pk-border-strong-l);
+  --text: var(--pk-text-l); --text-2: var(--pk-text-2-l); --text-3: var(--pk-text-3-l);
+}
+:root[data-pack][data-theme="dark"] {
+  --bg: var(--pk-bg-d); --surface: var(--pk-surface-d); --surface-2: var(--pk-surface-2-d); --surface-3: var(--pk-surface-3-d);
+  --field: var(--pk-surface-2-d); --border: var(--pk-border-d); --border-strong: var(--pk-border-strong-d); --switch-off: var(--pk-border-strong-d);
+  --text: var(--pk-text-d); --text-2: var(--pk-text-2-d); --text-3: var(--pk-text-3-d);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-pack][data-theme="system"] {
+    --bg: var(--pk-bg-d); --surface: var(--pk-surface-d); --surface-2: var(--pk-surface-2-d); --surface-3: var(--pk-surface-3-d);
+    --field: var(--pk-surface-2-d); --border: var(--pk-border-d); --border-strong: var(--pk-border-strong-d); --switch-off: var(--pk-border-strong-d);
+    --text: var(--pk-text-d); --text-2: var(--pk-text-2-d); --text-3: var(--pk-text-3-d);
+  }
+}
+
 /* ---------- Motion ----------
    full: everything below. reduced (or auto + OS reduce): fades only, no travel or loops. off: nothing moves. */
 :root { --rise: 10px; --motion-scale: 1; --aurora: #a78bfa, #60a5fa, #22d3ee, #34d399, #fbbf24, #f472b6, #a78bfa; }
@@ -1476,6 +1576,11 @@ body, #mobileHeader, #modelBar, .composer, .menu-group, .sheet-header, .message-
     --system-bar: #0e1312;
   }
 }
+/* A theme pack over a plain or custom wallpaper: the bars take its page colour (a wallpaper preset's
+   edge colour comes later, with the presets). */
+:root[data-style="glass"][data-pack] { --system-bar: var(--pk-bg-l); }
+:root[data-style="glass"][data-pack][data-theme="dark"] { --system-bar: var(--pk-bg-d); }
+@media (prefers-color-scheme: dark) { :root[data-style="glass"][data-pack][data-theme="system"] { --system-bar: var(--pk-bg-d); } }
 
 /* Glass over a flat page is invisible, so glass mode sits on a "wallpaper" built from the accent
    palette, like the colour fields behind iOS controls. The colour fields are placed so the header
@@ -1523,6 +1628,12 @@ body, #mobileHeader, #modelBar, .composer, .menu-group, .sheet-header, .message-
 :root { --wp-shade: transparent; }
 :root[data-theme="dark"] { --wp-shade: rgba(0, 0, 0, .5); }
 @media (prefers-color-scheme: dark) { :root[data-theme="system"] { --wp-shade: rgba(0, 0, 0, .5); } }
+/* A theme pack's colour fields take the place of any preset's (dusk's picture too). */
+:root[data-pack]:not([data-backdrop="plain"], [data-backdrop="custom"]) {
+  --wp-image: initial;
+  --wp-l1: var(--pk-wp-l1); --wp-l2: var(--pk-wp-l2); --wp-d1: var(--pk-wp-d1); --wp-d2: var(--pk-wp-d2);
+  --wp-1: var(--pk-wp-1); --wp-2: var(--pk-wp-2); --wp-3: var(--pk-wp-3); --wp-4: var(--pk-wp-4);
+}
 :root[data-style="glass"] body, .backdrop-swatch.wallpaper {
   --wp-base-1: var(--wp-l1); --wp-base-2: var(--wp-l2); --wp-a: .62;
   background: var(--wp-image,
@@ -1580,6 +1691,7 @@ body, #mobileHeader, #modelBar, .composer, .menu-group, .sheet-header, .message-
 :root[data-style="glass"][data-backdrop="sand"] { --system-bar: #f0e2d2; --system-bar-dark: #2c241e; }
 :root[data-style="glass"][data-backdrop="graphite"] { --system-bar: #d9dde3; --system-bar-dark: #22262d; }
 :root[data-style="glass"][data-backdrop="dusk"] { --system-bar: #f6cbbb; --system-bar-dark: #4a2f29; }
+:root[data-style="glass"][data-pack]:not([data-backdrop="plain"], [data-backdrop="custom"]) { --system-bar: var(--pk-bar-l); --system-bar-dark: var(--pk-bar-d); }
 :root[data-style="glass"][data-theme="dark"]:not([data-backdrop="plain"], [data-backdrop="custom"]) { --system-bar: var(--system-bar-dark); }
 @media (prefers-color-scheme: dark) {
   :root[data-style="glass"][data-theme="system"]:not([data-backdrop="plain"], [data-backdrop="custom"]) { --system-bar: var(--system-bar-dark); }
@@ -1699,6 +1811,36 @@ body, #mobileHeader, #modelBar, .composer, .menu-group, .sheet-header, .message-
 .backdrop-option[aria-checked="true"] .backdrop-swatch { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
 .wallpaper-actions { display: flex; gap: 8px; margin-top: 10px; }
 .wallpaper-actions > button { flex: 1 1 0; }
+/* Theme packs (app/31-theme-packs.js): each swatch a small picture of its colours. */
+.pack-picker { margin-bottom: 4px; }
+.pack-swatch[data-pack-swatch="none"] { background: linear-gradient(165deg, var(--surface-2), var(--surface-3)); }
+.pack-swatch[data-pack-swatch="forest"] {
+  background: conic-gradient(from 155deg at 36% 40%, #3f7d4a 0deg 50deg, transparent 50deg), conic-gradient(from 155deg at 66% 28%, #6aa865 0deg 50deg, transparent 50deg),
+    linear-gradient(165deg, #edf4e8, #cfe3c6);
+}
+.pack-swatch[data-pack-swatch="sakura"] {
+  background: radial-gradient(circle at 30% 30%, #f6b3c8 0 9%, transparent 10%), radial-gradient(circle at 64% 46%, #fde3ec 0 8%, transparent 9%),
+    radial-gradient(circle at 40% 68%, #ec8fb0 0 7%, transparent 8%), linear-gradient(165deg, #fdf0f4, #f2cfdc);
+}
+.pack-swatch[data-pack-swatch="spring"] {
+  background: radial-gradient(ellipse 20% 15% at 50% 42%, #e3302a 0 95%, transparent 100%), linear-gradient(#d9a935, #d9a935) 50% 28% / 18% 3% no-repeat,
+    linear-gradient(#d9a935, #d9a935) 50% 56% / 18% 3% no-repeat, linear-gradient(170deg, #fff1e6, #f6c4b0);
+}
+.pack-swatch[data-pack-swatch="midautumn"] {
+  background: radial-gradient(circle at 66% 30%, #fff3c8 0 15%, rgba(255, 243, 200, .3) 16%, transparent 28%), linear-gradient(170deg, #252f62, #4a4f86 70%, #8d7fb0);
+}
+.pack-swatch[data-pack-swatch="halloween"] {
+  background: radial-gradient(circle at 68% 28%, #ffb15c 0 14%, transparent 15%), radial-gradient(ellipse 22% 15% at 38% 78%, #e8771e 0 95%, transparent 100%),
+    linear-gradient(170deg, #3b2a5a, #6b3f6e 65%, #b8653a);
+}
+.pack-swatch[data-pack-swatch="christmas"] {
+  background: radial-gradient(circle at 50% 24%, #ffd54a 0 5%, transparent 6%), conic-gradient(from 152deg at 50% 26%, #2f6b45 0deg 56deg, transparent 56deg),
+    linear-gradient(170deg, #eef5f7, #d6e6ef);
+}
+.festival-notice { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--accent-soft); }
+.festival-notice[hidden] { display: none; }
+.festival-notice > p { flex: 1 1 auto; margin: 0; color: var(--accent-soft-text); font-size: 13px; }
+.festival-notice > button { flex: none; }
 
 /* Floating layout: header and dock overlay the timeline. */
 :root[data-style="glass"] #mobileHeader {

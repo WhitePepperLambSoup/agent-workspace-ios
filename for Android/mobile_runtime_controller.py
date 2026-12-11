@@ -36,7 +36,7 @@ from mobile_pause import bind_task, forget_task, make_pausable
 from mobile_screen import bind as bind_screen
 from mobile_screen import bind_in_person, reset_in_person
 from mobile_screen import reset as reset_screen
-from mobile_studio_pose import next_pose
+from mobile_studio_pose import TOOL_ENDED, next_pose
 from mobile_subagents import SubagentHost, bind_host, reset_host, task_team, team_note, team_progress
 from mobile_task_limits import TaskLimits, limits_for_task
 from mobile_prompt_cache import SHARED_ON_DEVICE, FrozenPrompts, prefix_cache_endpoint
@@ -525,6 +525,8 @@ class MobileRuntimeController:
         self._limit_reasons: dict[str, str] = {}
         # Where the agent is in its studio during each running task (mobile_studio_pose), for the widget.
         self._poses: dict[str, str] = {}
+        # Steps taken so far and the tool running now, for the iPhone's Live Activity.
+        self._doing: dict[str, tuple[int, str]] = {}
         self._started = False
         self._closing = False
         self._restart_pending = False
@@ -1125,6 +1127,9 @@ class MobileRuntimeController:
         if summary.get("state") in {"running", "waiting_approval"}:
             # Before its first event the agent thinks at the window (the studio widget's picture).
             summary["pose"] = self._poses.get(task.task_id, "window")
+            steps, tool = self._doing.get(task.task_id, (0, ""))
+            summary["steps"] = steps
+            summary["tool"] = tool
         return summary
 
     def _note_expert(self, task_id: str, payload: dict[str, Any]) -> None:
@@ -1160,6 +1165,14 @@ class MobileRuntimeController:
             self._poses[task_id] = pose
             while len(self._poses) > 32:
                 self._poses.pop(next(iter(self._poses)))
+        if event.type == "tool.started" or event.type in TOOL_ENDED:
+            steps, _ = self._doing.pop(task_id, (0, ""))
+            if event.type == "tool.started":
+                self._doing[task_id] = (steps + 1, str(event.data.get("name") or ""))
+            else:
+                self._doing[task_id] = (steps, "")
+            while len(self._doing) > 32:
+                self._doing.pop(next(iter(self._doing)))
         scope = self._artifact_scopes.get(task_id)
         checkpoint_allowed = True
         if scope is not None:

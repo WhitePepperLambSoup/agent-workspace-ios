@@ -61,6 +61,9 @@ enum Diagnostics {
             section(&report, name) { try tail(file, logTailBytes) }
         }
         if !anyLog { section(&report, "Engine logs") { "No engine restarts, stalls or request errors recorded." } }
+        if let exits = ExitReports.summary() {
+            section(&report, "Exits reported by iOS (crashes, hangs, daily exit counts)") { exits }
+        }
         section(&report, "App system log (this app only, most recent)") { try systemLog() }
 
         let folder = AppPaths.filesDir.deletingLastPathComponent()

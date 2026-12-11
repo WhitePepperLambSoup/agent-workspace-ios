@@ -22,6 +22,18 @@
     { x: 0, y: .8, rx: 1.1, ry: .6, px: 59, py: 43, ax: .15, ay: .1 },
     { x: 1, y: 1, rx: 1.05, ry: .62, px: 37, py: 61, ax: .16, ay: .11 },
   ];
+  // A theme pack's drift over the fields (31-theme-packs.js): petals, snow, sparks or fireflies. Sizes
+  // and speeds are in the canvas's pixels (a sixth of the screen's), speeds per second, falling when
+  // positive; light and dark colours as r, g, b, alpha. Where each one is comes from the time alone,
+  // so nothing is kept between steps, and the slow pace keeps the seven steps a second from showing.
+  const liveDrifts = {
+    forest: { count: 12, size: [.8, 1.4], fall: -.7, wind: .5, sway: 3, light: [250, 238, 170, .6], dark: [214, 240, 140, .85], twinkle: true },
+    sakura: { count: 22, size: [1.1, 1.9], fall: 3, wind: 1.6, sway: 4, light: [240, 150, 184, .8], dark: [244, 170, 200, .6], petal: true },
+    spring: { count: 14, size: [.7, 1.3], fall: -1.2, wind: .3, sway: 2, light: [255, 200, 100, .75], dark: [255, 206, 110, .8], twinkle: true },
+    midautumn: { count: 10, size: [.6, 1.1], fall: -.6, wind: .2, sway: 2, light: [255, 226, 160, .7], dark: [255, 228, 170, .85], twinkle: true },
+    halloween: { count: 12, size: [.7, 1.2], fall: -1, wind: .4, sway: 2.5, light: [255, 150, 70, .7], dark: [255, 150, 70, .8], twinkle: true },
+    christmas: { count: 26, size: [.7, 1.5], fall: 3.2, wind: .6, sway: 3, light: [255, 255, 255, .95], dark: [255, 255, 255, .85] },
+  };
   const liveStepMs = 150;
   let liveTimer = 0;
   let liveColors = null;
@@ -47,9 +59,15 @@
     return preferences.motion === "full" || !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
   }
 
+  // A theme pack draws dusk's picture as colour fields too.
+  function liveFieldsShown() {
+    const root = document.documentElement;
+    return liveFieldPresets.has(root.dataset.backdrop) || (root.dataset.backdrop === "dusk" && !!root.dataset.pack);
+  }
+
   function liveWanted() {
     const root = document.documentElement;
-    return preferences.liveBackdrop !== false && root.dataset.style === "glass" && liveFieldPresets.has(root.dataset.backdrop)
+    return preferences.liveBackdrop !== false && root.dataset.style === "glass" && liveFieldsShown()
       && !studioBackdropShown() && liveMotionAllowed() && liveHardware() && !readStorage(liveSlowKey, false)
       && document.visibilityState !== "hidden" && Date.now() - liveLastTouch < liveIdleMs;
   }
@@ -61,7 +79,44 @@
       base: [rgb("--wp-base-1"), rgb("--wp-base-2")],
       fields: [1, 2, 3, 4].map((index) => rgb(`--wp-${index}`)),
       alpha: Number.parseFloat(style.getPropertyValue("--wp-a")) || .6,
+      drift: liveDrifts[document.documentElement.dataset.pack] || null,
+      dark: preferences.theme === "dark" || (preferences.theme === "system" && darkSchemeQuery?.matches === true),
     };
+  }
+
+  function drawDrift(context, width, height, seconds) {
+    const drift = liveColors.drift;
+    if (!drift) return;
+    const [red, green, blue, alpha] = liveColors.dark ? drift.dark : drift.light;
+    const colour = (strength) => `rgba(${red}, ${green}, ${blue}, ${strength.toFixed(3)})`;
+    const turn = Math.PI * 2;
+    // The drift's numbers are for a canvas a sixth of the screen; it is drawn on a finer one.
+    const unit = liveColors.unit || 1;
+    const spanY = height + 8 * unit;
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    for (let index = 0; index < drift.count; index += 1) {
+      const seed = (salt) => { const value = Math.sin(index * 127.1 + salt * 311.7) * 43758.5453; return value - Math.floor(value); };
+      const pace = (.7 + seed(1) * .6) * unit;
+      const y = ((seed(2) * spanY + drift.fall * pace * seconds) % spanY + spanY) % spanY - 4 * unit;
+      const x = ((seed(3) * width + drift.wind * pace * seconds) % width + width) % width + Math.sin(seconds / (3 + seed(4) * 4) + index) * drift.sway * unit;
+      const size = (drift.size[0] + seed(5) * (drift.size[1] - drift.size[0])) * unit;
+      const strength = alpha * (drift.twinkle ? .45 + .55 * Math.abs(Math.sin(seconds * (.5 + seed(6) * .7) + index)) : 1);
+      if (drift.petal) {
+        context.fillStyle = colour(strength);
+        context.beginPath();
+        context.ellipse(x, y, size, size * .55, seconds * (.4 + seed(7) * .6) + index, 0, turn);
+        context.fill();
+      } else {
+        // A soft round dot: snow, a spark, a firefly.
+        const reach = size * 1.6;
+        const glow = context.createRadialGradient(x, y, 0, x, y, reach);
+        glow.addColorStop(0, colour(strength));
+        glow.addColorStop(.45, colour(strength * .75));
+        glow.addColorStop(1, colour(0));
+        context.fillStyle = glow;
+        context.fillRect(x - reach, y - reach, reach * 2, reach * 2);
+      }
+    }
   }
 
   function drawLive(now) {
@@ -91,6 +146,7 @@
       context.fillStyle = gradient;
       context.fillRect(-1, -1, 2, 2);
     });
+    drawDrift(context, width, height, seconds);
   }
 
   function liveTick() {
@@ -124,8 +180,11 @@
     document.documentElement.dataset.live = on ? "on" : "off";
     if (on) {
       liveColors = readLiveColors();
-      const width = Math.max(48, Math.round(window.innerWidth / 6));
-      const height = Math.max(96, Math.round(window.innerHeight / 6));
+      // A drift needs a finer canvas (a third of the screen) for its dots to stay round.
+      const divisor = liveColors.drift ? 3 : 6;
+      liveColors.unit = 6 / divisor;
+      const width = Math.max(48, Math.round(window.innerWidth / divisor));
+      const height = Math.max(96, Math.round(window.innerHeight / divisor));
       if (liveCanvas.width !== width || liveCanvas.height !== height) { liveCanvas.width = width; liveCanvas.height = height; }
       if (!liveTimer) {
         drawLive(performance.now());
@@ -146,7 +205,7 @@
     liveToggle.checked = hardware && !slow && preferences.liveBackdrop !== false;
     liveHint.textContent = !hardware ? t("这台手机的性能不够，不显示动态背景。")
       : slow ? t("这台手机显示动态背景时掉帧，已自动关闭；打开开关可以再试一次。")
-      : !liveFieldPresets.has(document.documentElement.dataset.backdrop) ? t("这个背景没有动态效果。")
+      : !liveFieldsShown() ? t("这个背景没有动态效果。")
       : studioBackdropShown() ? t("工作室当背景时，颜色在它后面，不流动。")
       : !liveMotionAllowed() ? t("动画设为精简或关闭时，背景不流动。")
       : t("背景的颜色缓慢流动，耗电略多；一段时间不操作会停下。");

@@ -130,9 +130,12 @@
     style: ["solid", "glass"], accent: ["teal", "blue", "violet", "amber", "rose"], motion: ["auto", "full", "reduced", "off"], language: ["auto", "zh", "zh-Hant", "en", "ja", "ko"],
     // 2.7 dropped iris, bokeh, grid and ribbon: a stored one of those falls back to aurora.
     backdrop: ["aurora", "sunset", "ocean", "meadow", "sand", "dusk", "graphite", "plain", "custom"],
+    // Theme packs (31-theme-packs.js); festivals: their packs come on by themselves in their days.
+    pack: ["none", "forest", "sakura", "spring", "midautumn", "halloween", "christmas"],
   };
   const preferences = {
     theme: "system", textSize: "normal", quickActions: true, haptics: true, style: "solid", accent: "teal", motion: "auto", language: "auto", backdrop: "aurora",
+    pack: "none", festivals: true, festivalSkip: "",
     ...readStorage(settingsKey, {}),
   };
   for (const [key, allowed] of Object.entries(appearanceChoices)) {
@@ -493,6 +496,10 @@
     const glassOption = document.querySelector('[data-style-option="glass"]');
     if (glassOption) glassOption.disabled = !glassSupported;
     root.dataset.accent = preferences.accent;
+    const pack = currentPack();
+    if (pack) root.dataset.pack = pack;
+    else delete root.dataset.pack;
+    renderPackSetting();
     root.dataset.motion = preferences.motion;
     // A custom backdrop without a stored picture falls back to the first preset.
     const backdrop = preferences.backdrop === "custom" && !customWallpaper ? "aurora" : preferences.backdrop;

@@ -6,6 +6,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Folders the user picked as workspaces, reachable again before the engine starts.
         WorkspaceFolders.restoreAccess()
+        // Crash and exit reports from earlier runs arrive once this subscribes.
+        ExitReports.shared.start()
         let registry = NativeRegistry.shared
         EmbeddedSecrets.register(registry)
         EngineController.register(registry)
@@ -75,6 +77,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneWillResignActive(_ scene: UIScene) { AppLock.shared.willResignActive() }
-    func sceneDidEnterBackground(_ scene: UIScene) { AppLock.shared.didEnterBackground() }
-    func sceneDidBecomeActive(_ scene: UIScene) { AppLock.shared.didBecomeActive() }
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        AppLock.shared.didEnterBackground()
+        EngineController.shared.enteredBackground()
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        AppLock.shared.didBecomeActive()
+        EngineController.shared.becameActive()
+    }
 }

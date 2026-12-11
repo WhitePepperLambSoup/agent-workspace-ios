@@ -125,6 +125,50 @@ final class EngineController {
         }
     }
 
+    // MARK: Back from another app
+
+    private var backgroundSince: Date?
+
+    func enteredBackground() {
+        dispatchPrecondition(condition: .onQueue(.main))
+        backgroundSince = Date()
+    }
+
+    /// iOS may take back the listening socket of an app it suspended (TN2277, "Networking and
+    /// Multitasking"): the engine still runs but the page can no longer reach it. A connection
+    /// refused twice in a row restarts the engine; a slow answer does not (a turn may be busy).
+    func becameActive() {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard let since = backgroundSince else { return }
+        backgroundSince = nil
+        guard state == .ready, let base = baseURL, let token, Date().timeIntervalSince(since) > 20 else { return }
+        let current = generation
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            for attempt in 0..<2 {
+                if attempt > 0 { Thread.sleep(forTimeInterval: 1.5) }
+                guard Self.refused(base: base, token: token) else { return }
+            }
+            DispatchQueue.main.async {
+                guard let self, self.generation == current, self.state == .ready else { return }
+                self.restart(reason: "its port refused connections after the app came back")
+            }
+        }
+    }
+
+    private static func refused(base: String, token: String) -> Bool {
+        guard let url = URL(string: "\(base)/health") else { return false }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        do {
+            _ = try HTTP.send(request)
+            return false
+        } catch let error as URLError {
+            return error.code == .cannotConnectToHost || error.code == .networkConnectionLost
+        } catch {
+            return false
+        }
+    }
+
     private static func healthy(base: String, token: String) -> Bool {
         guard let url = URL(string: "\(base)/health") else { return false }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 3)

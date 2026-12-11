@@ -307,6 +307,9 @@ struct TaskSnapshot {
     let approvalId: String?
     let sequence: Int64
     let quietCheck: Bool
+    /// Tools started so far and the one running now ("" between steps), for the Live Activity.
+    let steps: Int
+    let tool: String
 
     init?(_ value: [String: Any]) {
         guard let id = (value["task_id"] as? String)?.trimmingCharacters(in: .whitespaces), !id.isEmpty,
@@ -321,6 +324,8 @@ struct TaskSnapshot {
         approvalId = (value["approval_id"] as? String).flatMap { $0.isEmpty || $0 == "null" ? nil : $0 }
         sequence = (value["last_sequence"] as? NSNumber)?.int64Value ?? 0
         quietCheck = (value["quiet_check"] as? Bool) ?? false
+        steps = (value["steps"] as? NSNumber)?.intValue ?? 0
+        tool = String((value["tool"] as? String ?? "").prefix(80))
     }
 
     init(taskId: String, sessionId: String, state: String) {
@@ -332,6 +337,8 @@ struct TaskSnapshot {
         approvalId = nil
         sequence = 0
         quietCheck = false
+        steps = 0
+        tool = ""
     }
 
     func with(state: String) -> TaskSnapshot { TaskSnapshot(copying: self, state: state) }
@@ -345,6 +352,8 @@ struct TaskSnapshot {
         approvalId = other.approvalId
         sequence = other.sequence
         quietCheck = other.quietCheck
+        steps = other.steps
+        tool = other.tool
     }
 
     private static func date(_ text: String) -> Date? {

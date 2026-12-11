@@ -435,6 +435,19 @@
         </div>
       </div>
       <div id="settingsAppearance" class="settings-page" hidden>
+        <label id="packLabel">界面主题</label>
+        <div id="packPicker" class="backdrop-picker pack-picker" role="radiogroup" aria-labelledby="packLabel">
+          <button class="backdrop-option" type="button" role="radio" data-pack-option="none" aria-checked="true"><span class="backdrop-swatch pack-swatch" data-pack-swatch="none" aria-hidden="true"></span>默认</button>
+          <button class="backdrop-option" type="button" role="radio" data-pack-option="forest" aria-checked="false"><span class="backdrop-swatch pack-swatch" data-pack-swatch="forest" aria-hidden="true"></span>林中工作室</button>
+          <button class="backdrop-option" type="button" role="radio" data-pack-option="sakura" aria-checked="false"><span class="backdrop-swatch pack-swatch" data-pack-swatch="sakura" aria-hidden="true"></span>樱花工作室</button>
+          <button class="backdrop-option" type="button" role="radio" data-pack-option="spring" aria-checked="false"><span class="backdrop-swatch pack-swatch" data-pack-swatch="spring" aria-hidden="true"></span>春节</button>
+          <button class="backdrop-option" type="button" role="radio" data-pack-option="midautumn" aria-checked="false"><span class="backdrop-swatch pack-swatch" data-pack-swatch="midautumn" aria-hidden="true"></span>中秋</button>
+          <button class="backdrop-option" type="button" role="radio" data-pack-option="halloween" aria-checked="false"><span class="backdrop-swatch pack-swatch" data-pack-swatch="halloween" aria-hidden="true"></span>万圣节</button>
+          <button class="backdrop-option" type="button" role="radio" data-pack-option="christmas" aria-checked="false"><span class="backdrop-swatch pack-swatch" data-pack-swatch="christmas" aria-hidden="true"></span>圣诞</button>
+        </div>
+        <div id="festivalPackNotice" class="festival-notice" hidden><p id="festivalPackStatus" role="status"></p><button id="btnFestivalPack" class="button-secondary" type="button">这次不用</button></div>
+        <label class="toggle-row" for="festivalPackToggle"><span>节日主题<small>春节、中秋、万圣节和圣诞期间自动换上，过后换回原来的主题。</small></span><input id="festivalPackToggle" type="checkbox" checked></label>
+        <p class="setting-hint">主题会换掉界面颜色、玻璃背景的颜色和工作室里的布置。另选主题色或背景时，主题回到默认。</p>
         <label id="styleLabel">视觉风格</label>
         <div id="stylePicker" class="style-options" role="radiogroup" aria-labelledby="styleLabel">
           <button class="style-option" type="button" role="radio" data-style-option="solid" aria-checked="true"><span class="style-preview" aria-hidden="true"></span>标准</button>

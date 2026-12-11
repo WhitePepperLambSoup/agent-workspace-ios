@@ -94,7 +94,8 @@ enum ClockCalendar {
         if #available(iOS 26.0, *) {
             let title = label.isEmpty ? UiText.of("计时结束", "Timer done") : label
             let ends = Date().addingTimeInterval(TimeInterval(seconds))
-            switch SystemAlarms.schedule(.fixed(ends), title: title, record: ["kind": "timer", "seconds": seconds, "ends": Int(ends.timeIntervalSince1970)]) {
+            switch SystemAlarms.scheduleTimer(seconds: seconds, title: title, label: label,
+                                              record: ["kind": "timer", "seconds": seconds, "ends": Int(ends.timeIntervalSince1970)]) {
             case .scheduled(let id):
                 return JSON.string(["ok": true, "delivered": "system_alarm", "id": id])
             case .notAllowed:

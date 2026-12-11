@@ -100,12 +100,30 @@ enum WidgetStore {
     }
 }
 
-/// A running task on the Lock Screen and in the Dynamic Island.
+/// A running task on the Lock Screen and in the Dynamic Island. The app writes the words (in the
+/// app's language); the extension only lays them out.
 struct AgentTaskAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
-        var waiting: Bool
+        /// queued, running, waiting (for approval), done, failed.
+        var phase: String
+        /// What it is doing now: the running tool in words, "等待你批准", "已完成" …
+        var title: String
+        /// An SF Symbol for that.
+        var symbol: String
+        /// The request's own words.
         var detail: String
         var startedAt: Date
+        /// Tools started so far.
+        var steps: Int
+        /// Other tasks running or waiting.
+        var others: Int
+        /// When the app last heard from the engine. Past the stale date the views say this time
+        /// instead of a running clock: a suspended app cannot update it, and "running" would lie.
+        var updatedAt: Date
+        /// done and failed: when it ended.
+        var endedAt: Date?
+
+        var live: Bool { phase == "queued" || phase == "running" || phase == "waiting" }
     }
 
     var taskId: String

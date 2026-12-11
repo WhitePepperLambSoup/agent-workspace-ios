@@ -3,10 +3,6 @@ import AlarmKit
 import Foundation
 import SwiftUI
 
-/// What the system keeps with each alarm (nothing: the app's own list has the details).
-@available(iOS 26.0, *)
-struct AgentAlarmMetadata: AlarmMetadata {}
-
 /// Alarms and timers the agent sets, as the system's own alarms (iOS 26, AlarmKit): they ring in
 /// silent mode and through a Focus, and fill the Lock Screen like the Clock app's. They are not
 /// listed in the Clock app, so the agent lists and removes them itself (list_alarms, cancel_alarm).
@@ -55,6 +51,34 @@ enum SystemAlarms {
                                                              tintColor: Color(red: 0.05, green: 0.46, blue: 0.42))
         let configuration = AlarmManager.AlarmConfiguration<AgentAlarmMetadata>.alarm(
             schedule: schedule, attributes: attributes, stopIntent: nil, secondaryIntent: nil, sound: .default)
+        return add(configuration, title: title, record: record)
+    }
+
+    /// A timer with the system's countdown on the Lock Screen and in the Dynamic Island (the
+    /// widget extension's AgentTimerLiveActivity lays it out), with pause and resume.
+    static func scheduleTimer(seconds: Int, title: String, label: String, record: [String: Any]) -> Outcome {
+        guard allowed() else { return .notAllowed }
+        func button(_ chinese: String, _ english: String, _ symbol: String) -> AlarmButton {
+            AlarmButton(text: LocalizedStringResource(stringLiteral: UiText.of(chinese, english)),
+                        textColor: .white, systemImageName: symbol)
+        }
+        let alert = AlarmPresentation.Alert(title: LocalizedStringResource(stringLiteral: title),
+                                            stopButton: button("停止", "Stop", "stop.fill"),
+                                            secondaryButton: nil, secondaryButtonBehavior: nil)
+        let countdown = AlarmPresentation.Countdown(title: LocalizedStringResource(stringLiteral: title),
+                                                    pauseButton: button("暂停", "Pause", "pause.fill"))
+        let paused = AlarmPresentation.Paused(title: LocalizedStringResource(stringLiteral: UiText.of("已暂停", "Paused")),
+                                              resumeButton: button("继续", "Resume", "play.fill"))
+        let attributes = AlarmAttributes<AgentAlarmMetadata>(
+            presentation: AlarmPresentation(alert: alert, countdown: countdown, paused: paused),
+            metadata: AgentAlarmMetadata(label: String(label.prefix(40))), tintColor: Color(red: 0.05, green: 0.46, blue: 0.42))
+        let configuration = AlarmManager.AlarmConfiguration<AgentAlarmMetadata>.timer(
+            duration: TimeInterval(seconds), attributes: attributes, stopIntent: nil, secondaryIntent: nil, sound: .default)
+        return add(configuration, title: title, record: record)
+    }
+
+    private static func add(_ configuration: AlarmManager.AlarmConfiguration<AgentAlarmMetadata>, title: String,
+                            record: [String: Any]) -> Outcome {
         let id = UUID()
         let problem = wait { () async -> String in
             do {

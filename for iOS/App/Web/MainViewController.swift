@@ -6,6 +6,7 @@ import WebKit
 final class MainViewController: UIViewController {
     private var webView: WKWebView!
     private let bridge = WebBridge()
+    private let glassMotion = GlassMotion()
     private let loadingView = LoadingView()
     private var statusBarStyle: UIStatusBarStyle = .default
     private var loadedToken: String?
@@ -129,6 +130,7 @@ final class MainViewController: UIViewController {
         content.addUserScript(bridge.userScript())
         content.addUserScript(GlassStyle.userScript())
         content.add(PageLogHandler(), name: "pageLog")
+        content.add(glassMotion, name: GlassMotion.messageName)
         configuration.userContentController = content
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
@@ -136,6 +138,7 @@ final class MainViewController: UIViewController {
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
 
         webView = WKWebView(frame: view.bounds, configuration: configuration)
+        glassMotion.webView = webView
         webView.uiDelegate = self
         webView.navigationDelegate = self
         webView.isOpaque = false

@@ -113,4 +113,6 @@ targets:
         DEVELOPMENT_TEAM: ""
         SKIP_INSTALL: YES
         APPLICATION_EXTENSION_API_ONLY: YES
+        # Timers' countdowns (AlarmKit, iOS 26); the widgets also run on iOS 18 without it.
+        OTHER_LDFLAGS: "$(inherited) -weak_framework AlarmKit"
         "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
