@@ -33,12 +33,6 @@ final class PythonSandbox: NSObject {
     private static let preloadable: Set<String> = ["numpy", "pandas", "matplotlib", "scipy", "sympy", "PIL", "sklearn"]
     private static let liveKeep = 256 * 1024
 
-    // Copied in per run: files up to 32 MB, 128 MB and 5000 files in all.
-    private static let fileLimit: Int64 = 32 * 1024 * 1024
-    private static let totalLimit: Int64 = 128 * 1024 * 1024
-    private static let entryLimit = 5000
-    private static let skippedFolders: Set<String> = ["node_modules", "__pycache__", "venv"]
-
     static let bundleDir: URL? = Bundle.main.resourceURL?.appendingPathComponent("python", isDirectory: true)
 
     private static let cacheDir: URL = {
@@ -126,11 +120,7 @@ final class PythonSandbox: NSObject {
         guard let request = JSON.object(requestJson), let rootText = request.string("root") else {
             return JSON.failure("invalid request")
         }
-        let root = URL(fileURLWithPath: rootText).resolvingSymlinksInPath().standardizedFileURL
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory), isDirectory.boolValue else {
-            return JSON.failure("the workspace folder is not there")
-        }
+        guard let root = WorkspaceListing.root(rootText) else { return JSON.failure("the workspace folder is not there") }
         let mode = request.string("mode") == "script" ? "script" : "code"
         let cwd = request.string("cwd") ?? "."
         guard cwd == "." || Self.contained(root, cwd) != nil else { return JSON.failure("cwd is outside the workspace") }
@@ -139,7 +129,7 @@ final class PythonSandbox: NSObject {
                   FileManager.default.fileExists(atPath: file.path)
             else { return JSON.failure("the script is not in the workspace") }
         }
-        let listing = Self.listing(root)
+        let listing = WorkspaceListing.listing(root)
         let id = UUID().uuidString
         var command: [String: Any] = [
             "id": id, "mode": mode, "cwd": cwd, "root_key": root.path, "files": listing.entries,
@@ -353,63 +343,7 @@ final class PythonSandbox: NSObject {
 
     /// A path inside `root`, or nil (absolute paths, "..", links out of the folder).
     static func contained(_ root: URL, _ relative: String) -> URL? {
-        guard !relative.isEmpty, !relative.hasPrefix("/"), !relative.split(separator: "/").contains("..") else { return nil }
-        let candidate = root.appendingPathComponent(relative).standardizedFileURL
-        let resolved = candidate.resolvingSymlinksInPath()
-        let base = root.path.hasSuffix("/") ? root.path : root.path + "/"
-        guard candidate.path.hasPrefix(base), resolved.path.hasPrefix(base) || resolved.path == candidate.path else { return nil }
-        return candidate
-    }
-
-    /// What is copied in: [path, size, mtime ms] per file and [path, -1, 0] per folder; shallow files
-    /// first, within the limits above. Hidden folders (.git and the like), node_modules and
-    /// __pycache__ stay out.
-    static func listing(_ root: URL) -> (entries: [[Any]], leftOut: [String]) {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey]
-        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: [], errorHandler: { _, _ in true }) else {
-            return ([], [])
-        }
-        var files: [(path: String, depth: Int, size: Int64, mtime: Int64)] = []
-        var folders: [[Any]] = []
-        var leftOut: [String] = []
-        let base = root.path.hasSuffix("/") ? root.path : root.path + "/"
-        for case let url as URL in walker {
-            guard files.count + folders.count < entryLimit * 2 else {
-                leftOut.append("(more files)")
-                break
-            }
-            let values = try? url.resourceValues(forKeys: Set(keys))
-            let name = url.lastPathComponent
-            guard url.path.hasPrefix(base) else { continue }
-            let path = String(url.path.dropFirst(base.count))
-            if values?.isSymbolicLink == true { continue }
-            if values?.isDirectory == true {
-                if name.hasPrefix(".") || skippedFolders.contains(name) {
-                    walker.skipDescendants()
-                    continue
-                }
-                folders.append([path, -1, 0])
-                continue
-            }
-            guard values?.isRegularFile == true, !name.hasSuffix(".icloud") else { continue }
-            let size = Int64(values?.fileSize ?? 0)
-            let mtime = Int64(((values?.contentModificationDate ?? Date()).timeIntervalSince1970 * 1000).rounded())
-            files.append((path, path.split(separator: "/").count, size, mtime))
-        }
-        files.sort { $0.depth != $1.depth ? $0.depth < $1.depth : $0.path < $1.path }
-        var entries = folders
-        var total: Int64 = 0
-        var count = 0
-        for file in files {
-            if file.size > fileLimit || total + file.size > totalLimit || count >= entryLimit {
-                leftOut.append(file.path)
-                continue
-            }
-            total += file.size
-            count += 1
-            entries.append([file.path, file.size, file.mtime])
-        }
-        return (entries, leftOut)
+        WorkspaceListing.contained(root, relative)
     }
 
     private func write(_ run: Run, path: String, mtime: Double, base64: String) {

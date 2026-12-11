@@ -23,6 +23,17 @@ enum AppPaths {
 
     static func file(_ name: String) -> URL { filesDir.appendingPathComponent(name) }
 
+    /// The path as the kernel resolves it (realpath: "/private/var/mobile/…" on a device), or nil
+    /// when nothing is there. Foundation's resolvingSymlinksInPath and standardizedFileURL drop the
+    /// "/private", while the engine (Python's Path.resolve) and the folder walks keep it, and the
+    /// engine's path checks refuse "/var/…" because /var is a link. Paths that go to the engine, or
+    /// are compared with paths from it, use this.
+    static func realPath(_ path: String) -> String? {
+        guard let pointer = realpath(path, nil) else { return nil }
+        defer { free(pointer) }
+        return String(cString: pointer)
+    }
+
     /// Writes `data` through a temporary file and a rename, so readers never see half of it.
     static func writeAtomically(_ data: Data, to url: URL) throws {
         try data.write(to: url, options: [.atomic])

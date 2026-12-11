@@ -47,6 +47,24 @@ def _watch_events(engine, finished: threading.Event) -> None:
             engine.stop(str(reason or "the app"))
 
 
+def _use_bundled_certificates() -> None:
+    """Python's ssl looks for CA certificates where OpenSSL was built to look, and there are none
+    there on iOS: every plain HTTPS request (web_fetch, web_search, http_request, download_file,
+    paper search: urllib and http.client) failed with "unable to get local issuer certificate".
+    httpx (the model providers) already passes certifi's bundle; OpenSSL reads SSL_CERT_FILE, so
+    the rest get the same bundle."""
+    import ssl
+
+    try:
+        import certifi
+    except ImportError:
+        print("[tls] certifi is missing: HTTPS from Python tools cannot verify servers", flush=True)
+        return
+    os.environ.setdefault("SSL_CERT_FILE", certifi.where())
+    count = ssl.create_default_context().cert_store_stats().get("x509_ca", 0)
+    print(f"[tls] CA certificates for Python's ssl: {count}", flush=True)
+
+
 def main() -> None:
     start = _native("Engine.startInfo")
     if not isinstance(start, dict):
@@ -55,6 +73,7 @@ def main() -> None:
     provider = start.get("provider") or {}
     # Code paths that differ from Android (no shell, no accessibility service) check this.
     os.environ["AGENT_WORKSPACE_MOBILE_OS"] = "ios"
+    _use_bundled_certificates()
     import mobile_embedded
 
     finished = threading.Event()

@@ -33,11 +33,14 @@ enum DocumentBridge {
 
     private static let tempRoot: URL? = {
         let root = AppPaths.filesDir.deletingLastPathComponent()
-            .appendingPathComponent("cache/native-document-tools", isDirectory: true).resolvingSymlinksInPath()
+            .appendingPathComponent("cache/native-document-tools", isDirectory: true)
         try? FileManager.default.removeItem(at: root) // jobs of an earlier run are gone with it
         do {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-            return root
+            // The real path: the engine opens a job's files through checks that refuse a link on
+            // the way, and Foundation's paths start "/var/…" (a link) on a device. create_pdf failed
+            // there with "Native document output escaped its private job".
+            return URL(fileURLWithPath: AppPaths.realPath(root.path) ?? root.path, isDirectory: true)
         } catch {
             return nil
         }

@@ -27,12 +27,16 @@
   let liveColors = null;
   let liveLastTouch = Date.now();
   let liveProbed = false; // the frame check runs once per page load
+  // iOS: no hardware guess (WebKit hides the core count, and Apple's chips have six cores) and no
+  // frame check either: the moving backgrounds are on unless the user turns them off.
+  const backdropsUnlimited = window.AgentPlatform === "ios";
 
   let liveHardwareOk = null;
   function liveHardware() {
     if (liveHardwareOk === null) {
       const memory = typeof navigator.deviceMemory === "number" ? navigator.deviceMemory : 8;
-      liveHardwareOk = (navigator.hardwareConcurrency || 0) >= 8 && memory >= 6 && typeof window.requestAnimationFrame === "function"
+      const fastEnough = backdropsUnlimited || ((navigator.hardwareConcurrency || 0) >= 8 && memory >= 6);
+      liveHardwareOk = fastEnough && typeof window.requestAnimationFrame === "function"
         && !!liveCanvas.getContext?.("2d");
     }
     return liveHardwareOk;
@@ -99,6 +103,7 @@
   // For three seconds animation frames are counted while it draws: they should come at the screen's
   // rate, and a median gap over 25 ms means the phone cannot keep up.
   function probeLive() {
+    if (backdropsUnlimited) return;
     const times = [];
     const step = (now) => {
       if (!liveTimer || disposed) return;

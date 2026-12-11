@@ -746,8 +746,10 @@ def lookup(kind: str, value: str, *, fetch: Fetcher = _fetch, timeout: int = 20)
     """One work by identifier, filled in from the databases that know it."""
     found: list[Work] = []
     errors: list[str] = []
+    asked: list[str] = []
 
     def attempt(call: Callable[[], Work | list[Work] | None], source: str) -> None:
+        asked.append(source)
         try:
             value = call()
         except (
@@ -789,7 +791,9 @@ def lookup(kind: str, value: str, *, fetch: Fetcher = _fetch, timeout: int = 20)
         if best is not None:
             found.append(best)
     if not found:
-        if errors and len(errors) >= 1 and kind != "query":
+        # A search by text that no database answered found nothing either: check_references
+        # called every such reference "not_found, may be made up" when the network was down.
+        if errors and (kind != "query" or len(errors) == len(asked)):
             raise ToolError("; ".join(errors))
         return None
     merged = merge_works([found])

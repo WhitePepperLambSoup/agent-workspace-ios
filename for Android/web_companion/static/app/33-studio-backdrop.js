@@ -100,6 +100,7 @@
   // glass over the studio is drawn again with each of its pictures). A check cut short by the app going
   // away gives no verdict; the next start checks again.
   function probeStudio() {
+    if (backdropsUnlimited) return;
     const scene = backdropScene;
     if (!scene || disposed || document.visibilityState === "hidden") { studioProbed = false; return; }
     scene.exercise(studioProbeMs);

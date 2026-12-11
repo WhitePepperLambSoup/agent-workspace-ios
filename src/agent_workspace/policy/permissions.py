@@ -699,7 +699,17 @@ class WorkspacePolicy:
         )
         values: list[str] = []
         for key in keys:
-            default = "." if key in {"cwd", "repository"} else None
+            # A path left out is the one the tool's schema defaults to (search_files: "."), as
+            # the tool itself will use; it was refused as "file tools require a non-empty path".
+            declared_key = declared.get(key)
+            schema_default = declared_key.get("default") if isinstance(declared_key, dict) else None
+            default = (
+                schema_default
+                if isinstance(schema_default, str)
+                else "."
+                if key in {"cwd", "repository"}
+                else None
+            )
             value = arguments.get(key, default)
             if isinstance(value, str) and value:
                 values.append(value)
