@@ -599,6 +599,8 @@
       void refreshOfficial(isCurrent, false);
     }
     $("skillsList").replaceChildren();
+    const thisPlatform = window.AgentPlatform === "ios" ? "ios" : "android";
+    const platformNames = { android: t("安卓"), ios: "iPhone" };
     for (const pack of value.packs || []) {
       const update = pack.update?.available ? t("\n有新版本 {0}", skillVersion(pack.update.version)) : pack.update?.error ? t("\n检查更新失败：{0}", skillError(pack.update.error)) : "";
       const mine = pack.source?.kind === "local";
@@ -625,9 +627,12 @@
       $("skillsList").append(item);
       const disabled = new Set(pack.disabled_skills || []);
       for (const skill of pack.skills || []) {
-        const child = row(skill.name, skill.description);
+        // A skill for another platform (platforms: android on one that works other apps) is not
+        // offered to the AI here; say so instead of showing it switched on.
+        const elsewhere = Array.isArray(skill.platforms) && skill.platforms.length > 0 && !skill.platforms.includes(thisPlatform);
+        const child = row(skill.name, elsewhere ? t("只在{0}上能用", skill.platforms.map((name) => platformNames[name] || name).join(t("、"))) : skill.description);
         child.classList.add("management-row-child");
-        const box = document.createElement("input"); box.type = "checkbox"; box.checked = !disabled.has(skill.id); box.disabled = pack.enabled === false;
+        const box = document.createElement("input"); box.type = "checkbox"; box.checked = !disabled.has(skill.id) && !elsewhere; box.disabled = pack.enabled === false || elsewhere;
         box.setAttribute("aria-label", t("启用 {0}", skill.name));
         box.addEventListener("change", async () => {
           box.disabled = true;

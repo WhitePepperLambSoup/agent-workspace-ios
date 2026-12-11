@@ -202,13 +202,39 @@ def _skill_from_md(path: Path, root: Path) -> dict[str, Any]:
         raise SkillError(f"{path.relative_to(root).as_posix()}: front matter needs a description")
     if not body:
         raise SkillError(f"{path.relative_to(root).as_posix()}: has no instructions")
-    return {
+    skill = {
         "id": _slug(name, _slug(path.parent.name)),
         "name": name.strip()[:200],
         "description": " ".join(description.split())[:MAX_DESCRIPTION],
         "kind": "skill_md",
         "path": path.parent.relative_to(root).as_posix() or ".",
     }
+    platforms = _platforms(meta.get("platforms"))
+    if platforms:
+        skill["platforms"] = platforms
+    return skill
+
+
+# Where a skill can be followed: ``platforms: android`` in its front matter for one that works
+# other apps (the accessibility service); none listed means everywhere.
+KNOWN_PLATFORMS = ("android", "ios")
+
+
+def _platforms(value: object) -> list[str]:
+    if not isinstance(value, str):
+        return []
+    names = [part.strip().lower() for part in re.split(r"[,\s\[\]]+", value) if part.strip()]
+    return [name for name in KNOWN_PLATFORMS if name in names]
+
+
+def this_platform() -> str:
+    """The phone this engine runs on: the iOS app sets AGENT_WORKSPACE_MOBILE_OS=ios."""
+    return "ios" if os.getenv("AGENT_WORKSPACE_MOBILE_OS", "").strip().lower() == "ios" else "android"
+
+
+def runs_here(skill: dict[str, Any]) -> bool:
+    platforms = skill.get("platforms") or ()
+    return not platforms or this_platform() in platforms
 
 
 def _skill_from_toml(path: Path, root: Path) -> dict[str, Any] | None:
@@ -630,7 +656,10 @@ class SkillStore:
         return installed
 
     def catalog(self) -> list[dict[str, Any]]:
-        """Enabled skills with the key the agent uses (the bare id unless two packs share it)."""
+        """Enabled skills with the key the agent uses (the bare id unless two packs share it).
+
+        A skill for another platform is left out: on an iPhone the agent was offered 自动翻页,
+        签到 and the like, whose first step needs the Android accessibility service."""
         with self._lock:
             index = self._index()
         entries = []
@@ -639,7 +668,7 @@ class SkillStore:
                 continue
             disabled = set(pack.get("disabled_skills") or ())
             for skill in pack.get("skills") or ():
-                if skill["id"] not in disabled:
+                if skill["id"] not in disabled and runs_here(skill):
                     entries.append({**skill, "pack": pack["id"], "pack_name": pack.get("name")})
         counts: dict[str, int] = {}
         for entry in entries:
@@ -656,6 +685,13 @@ class SkillStore:
         names = [entry for entry in entries if entry["name"].casefold() == key.casefold()]
         if len(names) == 1:
             return names[0]
+        with self._lock:
+            packs = self._index()["packs"]
+        for pack in packs:
+            for skill in pack.get("skills") or ():
+                if key.casefold() in (skill["id"].casefold(), skill["name"].casefold()) and not runs_here(skill):
+                    where = ", ".join(skill.get("platforms") or ())
+                    raise SkillError(f"the skill {key!r} is for {where} only, not this phone ({this_platform()})")
         raise SkillError(f"no enabled skill {key!r}; the skills section lists the ones installed")
 
     def load(self, key: str, file: str | None = None) -> dict[str, Any]:

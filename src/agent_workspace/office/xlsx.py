@@ -5,6 +5,7 @@ frozen panes, filters, conditional formatting and native charts."""
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -322,8 +323,49 @@ def build(spec: dict[str, Any]) -> tuple[bytes, dict[str, Any]]:
     return zip_parts(parts), details
 
 
+def plain_formula_results(
+    sheets: list[tuple[str, list[list[Any]]]],
+) -> dict[tuple[str, int, int], Any]:
+    """What the '=...' cells of plain rows come to, keyed (sheet, row, column) from 0, where this
+    module can work it out; the others are left out (Excel works them out on opening).
+
+    For writers that store rows as they are (create_xlsx): a viewer that does not calculate (the
+    iPhone's Files preview, read_document) showed every formula cell empty. Those writers keep
+    text that looks like a date as text, so here it stays text too."""
+    data = []
+    for name, rows in sheets:
+        values: list[list[Any]] = []
+        formulas: dict[tuple[int, int], str] = {}
+        for r, row in enumerate(rows):
+            converted: list[Any] = []
+            for c, value in enumerate(row):
+                if isinstance(value, str) and value.startswith("=") and len(value) > 1:
+                    formulas[(r, c)] = value
+                    converted.append(None)
+                else:
+                    converted.append(value)
+            values.append(converted)
+        data.append(_SheetData(name, values, formulas))
+    computed, _ = _compute(data, dates=False)
+    return computed
+
+
+def cached_value(result: Any) -> tuple[str, str]:
+    """The cell type attribute and <v> element that store a formula's result next to it, or two
+    empty strings for a result that cannot be stored."""
+    if isinstance(result, bool):
+        return ' t="b"', f"<v>{int(result)}</v>"
+    if isinstance(result, int | float):
+        if isinstance(result, float) and not math.isfinite(result):
+            return "", ""
+        return "", f"<v>{result!r}</v>"
+    if isinstance(result, str):
+        return ' t="str"', f"<v>{escape_text(result)}</v>"
+    return "", ""
+
+
 def _compute(
-    data: list[_SheetData],
+    data: list[_SheetData], *, dates: bool = True
 ) -> tuple[dict[tuple[str, int, int], Any], dict[str, list[str]]]:
     by_name = {sheet.name: sheet for sheet in data}
     values: dict[tuple[str, int, int], Any] = {}
@@ -354,7 +396,7 @@ def _compute(
                     active.discard(key)
             return values[key]
         if row < len(sheet.values) and column < len(sheet.values[row]):
-            return _normalize(sheet.values[row][column])
+            return _normalize(sheet.values[row][column], dates)
         return None
 
     unresolved: dict[str, list[str]] = {}
@@ -374,11 +416,11 @@ def _compute(
     return values, unresolved
 
 
-def _normalize(value: Any) -> Any:
+def _normalize(value: Any, dates: bool = True) -> Any:
     if value == "":
         # Written as an empty cell, so formulas see it the way Excel does (A1=0 is TRUE).
         return None
-    if isinstance(value, str):
+    if dates and isinstance(value, str):
         match = _ISO_DATE.fullmatch(value.strip())
         if match:
             return excel_serial(_iso(match))

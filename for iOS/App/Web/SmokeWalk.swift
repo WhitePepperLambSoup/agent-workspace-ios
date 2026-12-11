@@ -68,7 +68,9 @@ enum SmokeWalk {
           });
           var tools = document.getElementById("doctorTools");
           // Menu rows hidden by attribute (the menu is not on screen at this point of the walk).
-          var rowsShown = ["btnAppCheckPage"].filter(function (id) {
+          // 应用体检 (hidden by ios-bridge.js); 通知触发 and 全局入口 (shown only when the native side
+          // offers getNotificationAccess / getGlobalEntry, which iOS does not).
+          var rowsShown = ["btnAppCheckPage", "btnNotificationRulesPage", "btnGlobalEntryPage"].filter(function (id) {
             var row = document.getElementById(id);
             return row && !row.hidden;
           });

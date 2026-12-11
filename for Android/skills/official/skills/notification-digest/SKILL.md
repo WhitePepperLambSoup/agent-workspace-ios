@@ -1,6 +1,7 @@
 ---
 name: notification-digest
 description: 用户想知道通知栏里有什么、要一份通知摘要、找验证码或取件码，或者要清掉某一类通知时使用。
+platforms: android
 ---
 # 通知整理
 

@@ -1,6 +1,7 @@
 ---
 name: package-tracking
 description: 用户问「我的快递到哪了 / 有几个快递 / 取件码是多少」，要汇总在途包裹时使用（淘宝、京东、拼多多、菜鸟等）。
+platforms: android
 ---
 # 快递查询
 

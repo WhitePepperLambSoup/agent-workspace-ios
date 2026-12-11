@@ -240,7 +240,10 @@ def atomic_write(
     target = paths.resolve(path)
     parent = paths.resolve(target.parent)
     if not parent.is_dir():
-        raise ToolError(f"parent directory does not exist: {parent}")
+        raise ToolError(
+            f"parent directory does not exist: {paths.relative(parent)} "
+            "(make_directory creates it, one folder at a time)"
+        )
     _check_preimage(target, expected, maximum)
     if expected_executable is not None:
         _check_expected_executable(target, expected_executable)

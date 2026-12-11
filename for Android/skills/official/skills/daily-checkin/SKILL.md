@@ -1,6 +1,7 @@
 ---
 name: daily-checkin
 description: 用户要在一个或多个 App 里签到、领每日奖励（京豆、金币、积分等），或定时任务里的「每日签到」时使用。
+platforms: android
 ---
 # 每日签到
 

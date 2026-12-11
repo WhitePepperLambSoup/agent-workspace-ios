@@ -1,6 +1,7 @@
 ---
 name: price-compare
 description: 用户想比较同一件商品在几个购物 App（京东、淘宝、拼多多等）上的价格、店铺和优惠，或问「哪里买最便宜」时使用。只看不买。
+platforms: android
 ---
 # 比价
 

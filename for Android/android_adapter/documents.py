@@ -681,8 +681,8 @@ class AndroidCreatePdfTool(_NativeTool):
             self.paths.relative(path)
         ):
             raise ToolArgumentError("PDF output must use an allowed workspace path ending in .pdf")
-        if not path.parent.is_dir():
-            raise ToolError("PDF output parent directory must already exist")
+        if path.parent.exists() and not path.parent.is_dir():
+            raise ToolError(f"{self.paths.relative(path.parent)} is a file, not a folder")
         expected = expected_sha256(arguments)
         if retain_preimage:
             preimage = _read_preimage(path, expected, None)
@@ -752,8 +752,12 @@ class AndroidCreatePdfTool(_NativeTool):
         self, path: Path, expected: str | None, job: _Job, export: _PdfExport
     ) -> str:
         target = self.paths.resolve(path)
-        parent = self.paths.resolve(target.parent)
         _check_preimage(target, expected, None)
+        try:
+            folders = self.paths.make_parents(target)  # skills save into pdf/, study/ and the like
+        except (WorkspacePathError, OSError) as error:
+            raise ToolError(f"cannot create the PDF's folder: {error}") from None
+        parent = self.paths.resolve(target.parent)
         descriptor, temporary_name = tempfile.mkstemp(
             prefix=f".{target.name}.", suffix=".tmp", dir=parent
         )
@@ -780,6 +784,8 @@ class AndroidCreatePdfTool(_NativeTool):
             "total_pages": export.total_pages,
             "format": export.layout,
         }
+        if folders:
+            result["folders_created"] = folders
         if export.note:
             result["note"] = export.note
         return json_result(result)

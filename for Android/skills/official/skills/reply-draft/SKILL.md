@@ -1,6 +1,7 @@
 ---
 name: reply-draft
 description: 用户在微信、QQ 等聊天里让你「帮我回一下 / 想个回复 / 替我写回复」时使用：根据聊天上下文起草回复并填进输入框，由用户自己决定发送。
+platforms: android
 ---
 # 回复草稿
 

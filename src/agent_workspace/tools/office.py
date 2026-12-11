@@ -31,7 +31,12 @@ from agent_workspace.tools.office_formats import (
     set_xlsx_cells,
     slides_pptx,
 )
-from agent_workspace.tools.paths import StrPath, WorkspacePaths, is_sensitive_workspace_path
+from agent_workspace.tools.paths import (
+    StrPath,
+    WorkspacePathError,
+    WorkspacePaths,
+    is_sensitive_workspace_path,
+)
 
 _MAX_CONTENT = 262144
 _MAX_ROWS = 50_000
@@ -84,8 +89,8 @@ class _OfficeFileTool:
             raise ToolArgumentError(
                 f"The file must use an allowed workspace path ending in {self._SUFFIX}"
             )
-        if not path.parent.is_dir():
-            raise ToolError("The parent folder must already exist")
+        if path.parent.exists() and not path.parent.is_dir():
+            raise ToolError(f"{self.paths.relative(path.parent)} is a file, not a folder")
         expected = expected_sha256(arguments)
         if self._EDITS and expected is None:
             raise ToolArgumentError(
@@ -96,6 +101,10 @@ class _OfficeFileTool:
 
     def _write(self, path: Path, expected: str | None, data: bytes) -> dict[str, Any]:
         _check_preimage(path, expected, None)
+        try:
+            folders = self.paths.make_parents(path)  # a new document's folders (as office_template)
+        except (WorkspacePathError, OSError) as error:
+            raise ToolError(f"cannot create the file's folder: {error}") from None
         descriptor, temporary_name = tempfile.mkstemp(
             prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
         )
@@ -110,11 +119,14 @@ class _OfficeFileTool:
         except BaseException:
             temporary.unlink(missing_ok=True)
             raise
-        return {
+        result: dict[str, Any] = {
             "path": self.paths.relative(path),
             "sha256": hashlib.sha256(data).hexdigest(),
             "bytes_written": len(data),
         }
+        if folders:
+            result["folders_created"] = folders
+        return result
 
     def _build(
         self, arguments: dict[str, Any], current: bytes | None

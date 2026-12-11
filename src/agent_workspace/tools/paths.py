@@ -190,6 +190,30 @@ class WorkspacePaths:
     def relative(self, path: StrPath) -> str:
         return self.resolve(path).relative_to(self._root).as_posix() or "."
 
+    def make_parents(self, path: StrPath) -> list[str]:
+        """Create the folders missing between the root and ``path``'s folder, one at a time, each
+        checked as resolve() checks a path (inside the workspace, no links on the way).
+
+        For tools that create a new document: skills save into reports/, pdf/ and the like, and a
+        refusal cost a make_directory call per folder. Returns the folders made (relative)."""
+        target = self.resolve(path)
+        made: list[str] = []
+        current = self._root
+        for part in target.parent.relative_to(self._root).parts:
+            current = self.resolve(current / part)
+            if current.is_dir():
+                continue
+            if current.exists():
+                raise WorkspacePathError(f"{self.relative(current)} is a file, not a folder")
+            try:
+                current.mkdir()
+            except FileExistsError:
+                if not self.resolve(current).is_dir():
+                    raise WorkspacePathError(f"{self.relative(current)} is not a folder") from None
+                continue
+            made.append(self.relative(current))
+        return made
+
     def _is_contained(self, candidate: Path) -> bool:
         try:
             common = os.path.commonpath((self._root, candidate))

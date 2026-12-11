@@ -514,6 +514,8 @@
     "最新版本 {0}": "Latest version {0}",
     "读取官方技能失败：{0}": "Could not read the official skills: {0}",
     "官方": "Official",
+  "只在{0}上能用": "Only on {0}",
+  "安卓": "Android",
     "非官方 · 未经测试": "Not official · untested",
     "非官方技能，没有经过本项目测试。请确认来源可信、每个技能的用途都符合预期再安装。": "Not official skills, untested by this project. Install only if you trust the source and every skill does what you expect.",
     "正在下载官方技能…": "Downloading the official skills…",

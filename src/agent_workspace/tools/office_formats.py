@@ -20,6 +20,7 @@ from typing import Any
 from xml.sax.saxutils import escape
 
 from agent_workspace.office import formula
+from agent_workspace.office.xlsx import cached_value, plain_formula_results
 
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 _CJK = re.compile(r"[⺀-鿿豈-﫿＀-￯]")
@@ -560,13 +561,16 @@ def _width(value: Any) -> int:
     return sum(2 if _CJK.match(character) else 1 for character in str(value))
 
 
-def _cell_xml(reference: str, value: Any, style: str = "") -> str:
+def _cell_xml(reference: str, value: Any, style: str = "", result: Any = None) -> str:
     if isinstance(value, bool):
         return f'<c r="{reference}" t="b"{style}><v>{int(value)}</v></c>'
     if isinstance(value, int | float):
         return f'<c r="{reference}"{style}><v>{value!r}</v></c>'
     if isinstance(value, str) and value.startswith("=") and len(value) > 1:
-        return f'<c r="{reference}"{style}><f>{_xml(formula.stored(value))}</f></c>'
+        # With its result where it can be worked out here: a viewer that does not calculate (the
+        # iPhone's Files preview, read_document) showed the cell empty.
+        kind, cached = cached_value(result)
+        return f'<c r="{reference}"{kind}{style}><f>{_xml(formula.stored(value))}</f>{cached}</c>'
     text = _xml(str(value))
     return (
         f'<c r="{reference}" t="inlineStr"{style}><is><t xml:space="preserve">{text}</t></is></c>'
@@ -577,7 +581,6 @@ def rows_xlsx(sheets: list[dict[str, Any]], header: bool = True) -> bytes:
     """An .xlsx of named sheets of rows: numbers stay numbers, '=...' is a formula, the first row
     is the bold, frozen header unless header is false."""
     names: list[str] = []
-    parts: dict[str, str] = {}
     for number, sheet in enumerate(sheets, start=1):
         raw_name = str(sheet.get("name") or f"Sheet{number}")
         name = re.sub(r"[\[\]:*?/\\]", " ", raw_name).strip()[:31] or f"Sheet{number}"
@@ -586,6 +589,12 @@ def rows_xlsx(sheets: list[dict[str, Any]], header: bool = True) -> bytes:
             name = f"{base[:28]} {suffix}"
             suffix += 1
         names.append(name)
+    # Before any sheet is written: a formula may use a later sheet.
+    results = plain_formula_results(
+        [(name, sheet["rows"]) for name, sheet in zip(names, sheets, strict=True)]
+    )
+    parts: dict[str, str] = {}
+    for number, (name, sheet) in enumerate(zip(names, sheets, strict=True), start=1):
         rows = sheet["rows"]
         widths: dict[int, int] = {}
         xml_rows = []
@@ -595,7 +604,8 @@ def rows_xlsx(sheets: list[dict[str, Any]], header: bool = True) -> bytes:
                 if value is None or value == "":
                     continue
                 style = ' s="1"' if header and row_index == 1 else ""
-                cells.append(_cell_xml(f"{column_name(index)}{row_index}", value, style))
+                result = results.get((name, row_index - 1, index))
+                cells.append(_cell_xml(f"{column_name(index)}{row_index}", value, style, result))
                 widths[index] = max(widths.get(index, 0), _width(value))
             xml_rows.append(f'<row r="{row_index}">{"".join(cells)}</row>')
         columns = "".join(

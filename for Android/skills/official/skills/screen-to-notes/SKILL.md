@@ -1,6 +1,7 @@
 ---
 name: screen-to-notes
 description: 用户想把手机当前屏幕上的内容（文章、聊天、海报、网页、图片里的文字）整理成笔记保存，或从中提取时间地点加进日历时使用。
+platforms: android
 ---
 # 屏幕转笔记 / 日程
 

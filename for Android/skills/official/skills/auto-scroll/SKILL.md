@@ -1,6 +1,7 @@
 ---
 name: auto-scroll
 description: 用户要手机自动往下刷、自动翻页、每隔几秒看下一个视频或下一页（抖音、快手、小红书、B站、阅读类 App 等）时使用。
+platforms: android
 ---
 # 自动翻页 / 刷视频
 

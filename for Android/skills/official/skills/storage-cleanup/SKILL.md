@@ -1,6 +1,7 @@
 ---
 name: storage-cleanup
 description: 用户说手机空间不够、想清理存储、找大文件或重复截图、删旧安装包时使用。先列清单，确认后才删。
+platforms: android
 ---
 # 存储清理
 

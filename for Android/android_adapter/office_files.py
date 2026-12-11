@@ -24,10 +24,16 @@ from agent_workspace.application.ports import ToolExecutionContext
 from agent_workspace.core.events import Event
 from agent_workspace.core.models import Capability, FileCheckpoint, ToolSpec
 from agent_workspace.office import formula
+from agent_workspace.office.xlsx import cached_value, plain_formula_results
 from agent_workspace.storage.durable import durable_replace
 from agent_workspace.tools.base import ToolArgumentError, ToolError, json_result, require_string
 from agent_workspace.tools.filesystem import _check_preimage, _read_preimage, expected_sha256
-from agent_workspace.tools.paths import StrPath, WorkspacePaths, is_sensitive_workspace_path
+from agent_workspace.tools.paths import (
+    StrPath,
+    WorkspacePathError,
+    WorkspacePaths,
+    is_sensitive_workspace_path,
+)
 
 _MAX_CONTENT = 262144
 _MAX_ROWS = 50_000
@@ -407,7 +413,6 @@ def rows_xlsx(sheets: list[dict[str, Any]], header: bool = True) -> bytes:
     """An .xlsx of named sheets of rows: numbers stay numbers, '=...' is a formula, the first row
     is the bold, frozen header unless header is false."""
     names: list[str] = []
-    parts: dict[str, str] = {}
     for number, sheet in enumerate(sheets, start=1):
         name = re.sub(r"[\[\]:*?/\\]", " ", str(sheet.get("name") or f"Sheet{number}")).strip()[:31] or f"Sheet{number}"
         base, suffix = name, 2
@@ -415,6 +420,11 @@ def rows_xlsx(sheets: list[dict[str, Any]], header: bool = True) -> bytes:
             name = f"{base[:28]} {suffix}"
             suffix += 1
         names.append(name)
+    # Formula results stored with the formulas (a formula may use a later sheet, so all first): the
+    # iPhone's Files preview and read_document do not calculate, and showed the cells empty.
+    results = plain_formula_results([(name, sheet["rows"]) for name, sheet in zip(names, sheets, strict=True)])
+    parts: dict[str, str] = {}
+    for number, (name, sheet) in enumerate(zip(names, sheets, strict=True), start=1):
         rows = sheet["rows"]
         widths: dict[int, int] = {}
         xml_rows = []
@@ -431,7 +441,8 @@ def rows_xlsx(sheets: list[dict[str, Any]], header: bool = True) -> bytes:
                     cells.append(f'<c r="{reference}"{style}><v>{value!r}</v></c>')
                 elif isinstance(value, str) and value.startswith("=") and len(value) > 1:
                     stored = _xml(formula.stored(value))
-                    cells.append(f'<c r="{reference}"{style}><f>{stored}</f></c>')
+                    kind, cached = cached_value(results.get((name, row_index - 1, column_index)))
+                    cells.append(f'<c r="{reference}"{kind}{style}><f>{stored}</f>{cached}</c>')
                 else:
                     cells.append(
                         f'<c r="{reference}" t="inlineStr"{style}><is><t xml:space="preserve">{_xml(str(value))}</t></is></c>'
@@ -546,13 +557,17 @@ class _OfficeFileTool:
         path = self.paths.resolve(require_string(arguments, "path"))
         if path.suffix.casefold() != self._SUFFIX or is_sensitive_workspace_path(self.paths.relative(path)):
             raise ToolArgumentError(f"The file must use an allowed workspace path ending in {self._SUFFIX}")
-        if not path.parent.is_dir():
-            raise ToolError("The parent folder must already exist")
+        if path.parent.exists() and not path.parent.is_dir():
+            raise ToolError(f"{self.paths.relative(path.parent)} is a file, not a folder")
         expected = expected_sha256(arguments)
         return path, expected, _read_preimage(path, expected, None)
 
     def _write(self, path: Path, expected: str | None, data: bytes) -> dict[str, Any]:
         _check_preimage(path, expected, None)
+        try:
+            folders = self.paths.make_parents(path)  # skills save into reports/ and the like
+        except (WorkspacePathError, OSError) as error:
+            raise ToolError(f"cannot create the file's folder: {error}") from None
         descriptor, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
         temporary = Path(temporary_name)
         try:
@@ -565,11 +580,14 @@ class _OfficeFileTool:
         except BaseException:
             temporary.unlink(missing_ok=True)
             raise
-        return {
+        result: dict[str, Any] = {
             "path": self.paths.relative(path),
             "sha256": hashlib.sha256(data).hexdigest(),
             "bytes_written": len(data),
         }
+        if folders:
+            result["folders_created"] = folders
+        return result
 
     async def execute(self, arguments: dict[str, Any]) -> str:
         path, expected, _ = await asyncio.to_thread(self._destination, arguments)
