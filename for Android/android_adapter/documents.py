@@ -651,8 +651,8 @@ class AndroidCreatePdfTool(_NativeTool):
             "properly; no TeX installation is needed or present, so for a LaTeX request pass the "
             "source with format latex. title is an optional heading for text and markdown. Use "
             "expected_sha256=null for a new file; replacing an existing PDF requires its observed "
-            "SHA-256. Parent directory must exist. Up to 262144 characters and 200 pages; editing "
-            "an existing PDF needs other tools."
+            "SHA-256. Missing folders on the way are created. Up to 262144 characters and 200 "
+            "pages; editing an existing PDF needs other tools."
         ),
         input_schema={
             "type": "object",

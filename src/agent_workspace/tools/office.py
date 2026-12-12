@@ -212,8 +212,8 @@ class CreateDocxTool(_OfficeFileTool):
         "**bold**, *italic*, `code`, [links](https://...), - and 1. lists (nested by indent), "
         "| tables |, > quotes, ``` code blocks, --- rules, \\newpage. title is an optional "
         "title line. Use expected_sha256=null for a new file; replacing one needs its observed "
-        "SHA-256. The parent folder must exist. To change some text of an existing document "
-        "and keep its formatting, use edit_docx instead.",
+        "SHA-256. Missing folders on the way are created. To change some text of an existing "
+        "document and keep its formatting, use edit_docx instead.",
         {
             "content": {"type": "string", "minLength": 1, "maxLength": _MAX_CONTENT},
             "title": {"type": "string", "maxLength": 1024},
@@ -299,8 +299,8 @@ class CreateXlsxTool(_OfficeFileTool):
         "of cells: numbers stay numbers, true/false, text, and text starting with = is a "
         "formula such as =SUM(B2:B9)). The first row is a bold, frozen header unless header is "
         "false. Use expected_sha256=null for a new file; replacing one needs its observed "
-        "SHA-256. The parent folder must exist. To fill in or change cells of an existing "
-        "workbook and keep the rest, use update_xlsx instead.",
+        "SHA-256. Missing folders on the way are created. To fill in or change cells of an "
+        "existing workbook and keep the rest, use update_xlsx instead.",
         {
             "sheets": {
                 "type": "array",

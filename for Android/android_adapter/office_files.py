@@ -637,7 +637,7 @@ class CreateDocxTool(_OfficeFileTool):
             "**bold**, *italic*, `code`, [links](https://...), - and 1. lists (nested by indent), "
             "| tables |, > quotes, ``` code blocks, --- rules, \\newpage. title is an optional "
             "title line. Use expected_sha256=null for a new file; replacing one needs its observed "
-            "SHA-256. The parent folder must exist."
+            "SHA-256. Missing folders on the way are created."
         ),
         input_schema={
             "type": "object",
@@ -672,7 +672,7 @@ class CreateXlsxTool(_OfficeFileTool):
             "of cells: numbers stay numbers, true/false, text, and text starting with = is a "
             "formula such as =SUM(B2:B9)). The first row is a bold, frozen header unless header is "
             "false. Use expected_sha256=null for a new file; replacing one needs its observed "
-            "SHA-256. The parent folder must exist."
+            "SHA-256. Missing folders on the way are created."
         ),
         input_schema={
             "type": "object",
