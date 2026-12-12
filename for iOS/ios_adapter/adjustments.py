@@ -10,6 +10,7 @@ imported, and each adjustment is applied right after its module's own code has r
 from __future__ import annotations
 
 import base64
+import contextlib
 import dataclasses
 import importlib.abc
 import importlib.machinery
@@ -17,8 +18,12 @@ import json
 import os
 import posixpath
 import sys
+from collections.abc import Callable
+from pathlib import Path
 from types import ModuleType
-from typing import Any, BinaryIO, Callable
+from typing import Any, BinaryIO
+
+from ios_adapter import container_move
 
 # Android's accessibility tools: iOS does not let an app read or operate other apps.
 ANDROID_SCREEN_TOOLS = ("android_observe", "android_action", "android_verify", "android_screenshot")
@@ -456,6 +461,7 @@ def open_checked_in_sandbox(
 
 
 def _adjust_paths(module: ModuleType) -> None:
+    _translate_workspace_paths(module.WorkspacePaths)
     if os.name == "nt" or os.open not in os.supports_dir_fd:
         return  # these tests on Windows: no folder descriptors, the shared function stays
     refuse_link = module._refuse_link
@@ -467,7 +473,123 @@ def _adjust_paths(module: ModuleType) -> None:
     module.open_checked = open_checked
 
 
+# An update may move the app's files to a new container (container_move): stored paths are moved
+# before each engine start, and read in the current container where they enter the engine.
+
+
+def _wrap_once(owner: Any, name: str, make: Callable[[Any], Any]) -> None:
+    original = getattr(owner, name)
+    if getattr(original, "_ios_container_move", False):
+        return
+    wrapper = make(original)
+    wrapper._ios_container_move = True
+    wrapper.__wrapped__ = original
+    wrapper.__doc__ = original.__doc__
+    setattr(owner, name, wrapper)
+
+
+def _translate_workspace_paths(cls: Any) -> None:
+    """A workspace root, or an absolute path checked against one, in an earlier container."""
+
+    def make_init(original: Any) -> Any:
+        def __init__(self: Any, root: Any) -> None:
+            original(self, container_move.current(root))
+
+        return __init__
+
+    def make_resolve(original: Any) -> Any:
+        def resolve(self: Any, path: Any = ".") -> Any:
+            return original(self, container_move.current(path))
+
+        return resolve
+
+    _wrap_once(cls, "__init__", make_init)
+    _wrap_once(cls, "resolve", make_resolve)
+
+
+def _adjust_session(module: ModuleType) -> None:
+    """A conversation's folder, as every part of the engine reads it from storage."""
+
+    def make(original: Any) -> Any:
+        def __init__(self: Any, *args: Any, **kwargs: Any) -> None:
+            original(self, *args, **kwargs)
+            moved = container_move.current(self.workspace)
+            if moved != self.workspace:
+                self.workspace = moved
+
+        return __init__
+
+    _wrap_once(module.Session, "__init__", make)
+
+
+def _adjust_workspaces(module: ModuleType) -> None:
+    """The workspace list, read in the current container (the default first when two meet)."""
+
+    def make(original: Any) -> Any:
+        def _decode(self: Any, document: object) -> None:
+            original(self, document)
+            kept: dict[str, Any] = {}
+            taken: dict[str, str] = {}
+            ordered = sorted(self._workspaces.values(), key=lambda item: not item.is_default)
+            for item in ordered:
+                path = container_move.current(item.path)
+                key = os.path.normcase(path)
+                if key in taken:
+                    continue
+                taken[key] = item.workspace_id
+                kept[item.workspace_id] = dataclasses.replace(item, path=path)
+            self._workspaces = {
+                workspace_id: kept[workspace_id]
+                for workspace_id in self._workspaces
+                if workspace_id in kept
+            }
+
+        return _decode
+
+    _wrap_once(module.MobileWorkspaceCatalog, "_decode", make)
+
+
+def _adjust_entrypoint(module: ModuleType) -> None:
+    """Before each engine start (after a restore from a backup is swapped in): stored paths."""
+
+    def make(original: Any) -> Any:
+        async def _run_mobile_web_server(*args: Any, **kwargs: Any) -> None:
+            database = kwargs.get("database")
+            if database is not None:
+                move_container_paths(Path(database).resolve().parent.parent)
+            return await original(*args, **kwargs)
+
+        return _run_mobile_web_server
+
+    _wrap_once(module, "_run_mobile_web_server", make)
+
+
+def move_container_paths(files_dir: Path) -> dict[str, Any] | None:
+    """Runs container_move and notes what it did in the start-up log; never stops the start."""
+    try:
+        report = container_move.move_stored_paths(files_dir)
+    except Exception as exc:
+        report = {"moved": True, "failed": [f"{type(exc).__name__}: {exc}"[:300]]}
+    if report and (report.get("rows") or report.get("files") or report.get("failed")):
+        line = (
+            "stored paths moved to the app's current folder "
+            f"({report.get('rows', 0)} database rows, {report.get('files', 0)} files"
+            + (f"; not done: {'; '.join(report['failed'][:3])}" if report.get("failed") else "")
+            + ")"
+        )
+        embedded = sys.modules.get("mobile_embedded")
+        log = getattr(embedded, "_startup_log", None)
+        if callable(log):
+            with contextlib.suppress(Exception):  # only the note is lost
+                log(str(files_dir), line)
+        print(f"[container] {line}", flush=True)
+    return report
+
+
 ADJUSTMENTS: dict[str, Callable[[ModuleType], None]] = {
+    "agent_workspace.core.session": _adjust_session,
+    "mobile_workspaces": _adjust_workspaces,
+    "entrypoint": _adjust_entrypoint,
     "agent_workspace.tools.paths": _adjust_paths,
     "android_adapter.capabilities": _adjust_capabilities,
     "android_adapter.personal_tools": _adjust_personal_tools,
