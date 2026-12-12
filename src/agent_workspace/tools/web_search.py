@@ -77,6 +77,16 @@ def _text(value: str, maximum: int) -> tuple[str, bool]:
     return text[:maximum], len(text) > maximum
 
 
+def _is_ad_link(hostname: str, path: str) -> bool:
+    """An ad's click link: DuckDuckGo's y.js and Bing's aclick, which lead to whoever paid."""
+
+    def site(name: str) -> bool:
+        return hostname == name or hostname.endswith("." + name)
+
+    path = path.rstrip("/")
+    return (site("duckduckgo.com") and path == "/y.js") or (site("bing.com") and path == "/aclick")
+
+
 def _public_result_url(raw: str) -> str | None:
     """Normalize a reference, without fetching it or resolving every result's DNS.
 
@@ -116,6 +126,8 @@ def _public_result_url(raw: str) -> str | None:
                 return None
             raw = targets[0]
             continue
+        if _is_ad_link(hostname, parsed.path):
+            return None
         if hostname in {"bing.com", "www.bing.com"} and parsed.path.rstrip("/") == "/ck/a":
             targets = parse_qs(parsed.query).get("u", [])
             if len(targets) != 1 or not targets[0].startswith("a1"):
@@ -258,6 +270,10 @@ def _parse_bing_html(content: str, maximum: int) -> tuple[list[dict[str, Any]], 
 
 
 class _DuckDuckGoParser(HTMLParser):
+    """Results of DuckDuckGo's lite page. Ads sit in rows marked result-sponsored, each with a
+    "more info" link to DuckDuckGo's help page of the same class as a result: both came back as
+    the first results (the in-app self-check, 2026-12-12), so those rows are skipped."""
+
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.raw_results: list[tuple[str, str, str]] = []
@@ -267,6 +283,8 @@ class _DuckDuckGoParser(HTMLParser):
         self._href = ""
         self._hidden = 0
         self.no_results = False
+        self.sponsored = 0
+        self._in_sponsored_row = False
         self._visible_parts: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -276,11 +294,16 @@ class _DuckDuckGoParser(HTMLParser):
             self.no_results = True
         if tag in {"script", "style"}:
             self._hidden += 1
+        if tag == "tr":
+            self._in_sponsored_row = "result-sponsored" in classes
         if self._capture:
             if tag not in _VOID_TAGS:
                 self._depth += 1
             else:
                 self._parts.append(" ")
+        elif self._in_sponsored_row:
+            if tag == "a" and "result-link" in classes:
+                self.sponsored += 1
         elif tag == "a" and "result-link" in classes:
             self._capture = "title"
             self._depth = 1
@@ -319,7 +342,7 @@ def _parse_duckduckgo_lite(content: str, maximum: int) -> tuple[list[dict[str, A
     parser.feed(content)
     parser.close()
     if not parser.raw_results:
-        if parser.no_results:
+        if parser.no_results or parser.sponsored:
             return [], False
         raise ToolError("search engine returned an unrecognized page without results")
     return _result_records(parser.raw_results, maximum)

@@ -371,9 +371,9 @@ class UpdateXlsxTool(_OfficeFileTool):
         "Set or clear cells in one sheet of an existing Excel workbook and keep everything else "
         "(other sheets, styles, column widths): cells maps references such as B3 to a number, "
         "true/false, text, a formula starting with = or null to clear the cell. sheet is the "
-        "sheet's name (the first sheet when left out). Formulas are recalculated when the "
-        "workbook opens. Read the workbook first (read_document) and pass its SHA-256 as "
-        "expected_sha256.",
+        "sheet's name (the first sheet when left out). Formula results are worked out and "
+        "stored with the formulas, like create_xlsx's, and Excel recalculates them on opening. "
+        "Read the workbook first (read_document) and pass its SHA-256 as expected_sha256.",
         {
             "sheet": {"type": "string", "minLength": 1, "maxLength": 31},
             "cells": {

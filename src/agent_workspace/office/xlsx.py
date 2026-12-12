@@ -20,7 +20,7 @@ from agent_workspace.office.ooxml import (
     relationships,
     zip_parts,
 )
-from agent_workspace.office.tables import column_index, column_letter
+from agent_workspace.office.tables import column_index, column_letter, read_xlsx
 
 _ISO_DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?")
 _RANGE = re.compile(
@@ -347,6 +347,18 @@ def plain_formula_results(
             values.append(converted)
         data.append(_SheetData(name, values, formulas))
     computed, _ = _compute(data, dates=False)
+    return computed
+
+
+def workbook_formula_results(data: bytes) -> dict[tuple[str, int, int], Any]:
+    """What the formulas of a saved workbook come to, keyed (sheet, row, column) from 0, where
+    this module can work it out from the cells as they are now.
+
+    For update_xlsx: the formulas it writes were stored without a result and the ones it leaves
+    kept results of the old cells, so a viewer that does not calculate showed empty or stale
+    values where create_xlsx shows the right ones."""
+    sheets = read_xlsx(data)
+    computed, _ = _compute([_SheetData(sheet.name, sheet.rows, sheet.formulas) for sheet in sheets])
     return computed
 
 

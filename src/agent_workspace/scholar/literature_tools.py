@@ -624,8 +624,10 @@ class CheckReferencesTool:
                 "Check a reference list against Crossref, OpenAlex, arXiv and PubMed: each "
                 "reference is looked up by DOI or text and compared (title, first author, year), "
                 "and retracted papers are flagged. Statuses: verified, mismatch (wrong DOI, title, "
-                "author or year), not_found (no database knows it: mistyped or made up), "
-                "retracted, unverifiable (Chinese works the open databases do not cover). Give a "
+                "author or year), not_found (no database matched its text: unconfirmed, not proof "
+                "that it does not exist; say so, and suggest checking it or adding its DOI), "
+                "retracted, unverifiable (Chinese works the open databases do not cover, or a "
+                "database could not be asked). Give a "
                 "manuscript (.tex, .md, .txt, .docx), a .bib file, or the list as text. Network "
                 "egress: ASK/WORKSPACE require approval."
             ),

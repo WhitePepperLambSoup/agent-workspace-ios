@@ -272,6 +272,7 @@ class OfficeReadTool(_OfficeTool):
             return {
                 "findings": [_finding(f, texts) for f in findings[:300]],
                 "count": len(findings),
+                "not_checked": _PROOFREAD_NOTE,
             }
         self._require(arguments, "file")
         raw = arguments["file"]
@@ -305,6 +306,7 @@ class OfficeReadTool(_OfficeTool):
             return {
                 "findings": [_finding(f, texts) for f in findings[:300]],
                 "count": len(findings),
+                "not_checked": _PROOFREAD_NOTE,
             }
         if action == "segments":
             path, data = self.folder.read(raw, {".docx", ".pptx", ".xlsx"})
@@ -574,12 +576,13 @@ class WordDocumentTool(_OfficeTool):
     async def _create(
         self, arguments: dict[str, Any], context: ToolExecutionContext | None
     ) -> dict[str, Any]:
-        self._require(arguments, "file", "document")
-        if not str(arguments["file"]).lower().endswith(".docx"):
+        target = _new_file(arguments)
+        self._require(arguments, "document")
+        if not target.lower().endswith(".docx"):
             raise ToolArgumentError("file must end in .docx")
         document = gongwen.Document.from_dict(arguments["document"])
         data = await asyncio.to_thread(gongwen.build, document)
-        written = await self.folder.write(context, arguments["file"], data)
+        written = await self.folder.write(context, target, data)
         issues = [issue.as_dict() for issue in gongwen.check(data).issues]
         return {**written, "issues": issues[:20]}
 
@@ -724,7 +727,8 @@ class SpreadsheetTool(_OfficeTool):
         super().__init__(folder, data_dir)
         self._spec = _spec(
             "spreadsheet",
-            "Make Excel workbooks in the folder. Actions: build (sheets of rows; a cell starting "
+            "Make Excel workbooks in the folder. Actions: build (file: the new .xlsx; sheets of "
+            "rows; a cell starting "
             "with = is a real formula (=SUM(B2:B9), =B2*C2, =IF(..), =SUMIF(..) …) whose value is "
             "worked out and stored; dates as 2026-10-28; options: header (bold, coloured, frozen, "
             "filter; default on), formats {range: '#,##0.00' | '0.0%' | 'yyyy-mm-dd'}, widths "
@@ -738,7 +742,7 @@ class SpreadsheetTool(_OfficeTool):
             "(工资条 from the table in file, or first: each row under its own header, a blank row "
             "between); invoices (paths: an e-invoice summary workbook from .xml, .ofd and .pdf "
             "files or folders: details, totals by seller and category with formulas, duplicates "
-            "and problems). Results go to output.",
+            "and problems). merge, compare, payslips and invoices write to output.",
             ["build", "merge", "compare", "payslips", "invoices"],
             {
                 "file": _STR,
@@ -761,11 +765,12 @@ class SpreadsheetTool(_OfficeTool):
     ) -> dict[str, Any]:
         action = arguments["action"]
         if action == "build":
-            self._require(arguments, "file", "sheets")
+            # The workbook it makes: file, or output (the other actions' word for it, and what
+            # models sent; "needs file" stopped the call).
+            target = _new_file(arguments)
+            self._require(arguments, "sheets")
             data, details = await asyncio.to_thread(xlsx.build, {"sheets": arguments["sheets"]})
-            written = await self.folder.write(
-                context, _xlsx_name(arguments["file"]), data, replace=True
-            )
+            written = await self.folder.write(context, _xlsx_name(target), data, replace=True)
             return {**written, **details}
         if action == "merge":
             self._require(arguments, "inputs")
@@ -817,8 +822,29 @@ class SpreadsheetTool(_OfficeTool):
         return {**written, **result.summary, "preview": table_ops.preview(first, 8), **details}
 
 
+# The rules find only what is wrong wherever it stands. A wrong character that is a sound-alike
+# needs the sentence around it: 方按 is a typo for 方案 in 实施方按 but right in 甲方按约定付款, so
+# no list can flag it. The in-app self-check (2026-12-12) took the rules' silence for a clean text.
+_PROOFREAD_NOTE = (
+    "Sound-alike and look-alike wrong characters (实施方按 for 实施方案, 在 for 再), word "
+    "choice and 的地得 depend on the sentence and are not checked here: read every sentence "
+    "for them yourself before saying the text is clean."
+)
+
+
 def _xlsx_name(name: str) -> str:
     return name if name.lower().endswith(".xlsx") else f"{name}.xlsx"
+
+
+def _new_file(arguments: dict[str, Any]) -> str:
+    """The file an action that makes one writes: file, or output when only that is given."""
+    for name in ("file", "output"):
+        value = arguments.get(name)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    raise ToolArgumentError(
+        f"the action {arguments.get('action')} needs file: the name of the file it makes"
+    )
 
 
 def _category(invoice: invoices.Invoice) -> str:

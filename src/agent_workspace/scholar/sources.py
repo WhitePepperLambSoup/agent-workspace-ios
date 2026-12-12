@@ -46,6 +46,10 @@ _unreachable_since: dict[str, float] = {}
 type Fetcher = Callable[[str, int], str]
 
 
+class IncompleteSearch(ToolError):
+    """A search by text found nothing, but not every database could be asked."""
+
+
 def _fetch(url: str, timeout_seconds: int) -> str:
     """The body of a public HTTPS response (JSON or XML)."""
     response = json.loads(
@@ -795,6 +799,11 @@ def lookup(kind: str, value: str, *, fetch: Fetcher = _fetch, timeout: int = 20)
         # called every such reference "not_found, may be made up" when the network was down.
         if errors and (kind != "query" or len(errors) == len(asked)):
             raise ToolError("; ".join(errors))
+        if kind == "query" and any(error.startswith("crossref:") for error in errors):
+            # Nor when Crossref did not answer: OpenAlex's first few hits for a whole citation
+            # often miss a famous paper that Crossref's match finds at once (LeCun, Bengio and
+            # Hinton's "Deep learning", cited without its DOI, was called made up).
+            raise IncompleteSearch("; ".join(errors))
         return None
     merged = merge_works([found])
     return merged[0] if merged else None
@@ -839,6 +848,7 @@ def _contained_ratio(title: str, text: str) -> float:
 __all__ = [
     "DEFAULT_SOURCES",
     "SOURCES",
+    "IncompleteSearch",
     "SearchFilters",
     "SourceResult",
     "best_match",

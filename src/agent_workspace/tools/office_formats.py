@@ -20,7 +20,11 @@ from typing import Any
 from xml.sax.saxutils import escape
 
 from agent_workspace.office import formula
-from agent_workspace.office.xlsx import cached_value, plain_formula_results
+from agent_workspace.office.xlsx import (
+    cached_value,
+    plain_formula_results,
+    workbook_formula_results,
+)
 
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 _CJK = re.compile(r"[⺀-鿿豈-﫿＀-￯]")
@@ -751,7 +755,8 @@ def set_xlsx_cells(data: bytes, sheet: str | None, values: list[tuple[str, Any]]
     """The workbook with the given cells of one sheet (the first when unnamed) set or cleared.
 
     A value is a number, true/false, text, text starting with = (a formula) or None (clear).
-    Formulas are recalculated when the workbook opens.
+    Formula results are stored where they can be worked out here; Excel recalculates every
+    formula when the workbook opens.
     """
     for reference, _ in values:
         if not _REFERENCE.match(reference):
@@ -781,12 +786,84 @@ def set_xlsx_cells(data: bytes, sheet: str | None, values: list[tuple[str, Any]]
     parts["xl/_rels/workbook.xml.rels"] = re.sub(
         r'<Relationship\b[^>]*Target="calcChain\.xml"[^>]*/>', "", relations
     ).encode("utf-8")
+    return _with_formula_results(_rezip(archive, parts))
+
+
+def _rezip(archive: zipfile.ZipFile, parts: dict[str, bytes]) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as output:
         for info in archive.infolist():
             if info.filename in parts:
                 output.writestr(info, parts[info.filename])
     return buffer.getvalue()
+
+
+def _with_formula_results(data: bytes) -> bytes:
+    """The workbook with the stored result of each formula brought up to date where it can be
+    worked out here, as create_xlsx stores them: a viewer that does not calculate (the iPhone's
+    Files preview, read_document) showed the formulas just written empty and the others with
+    results of the old cells. Excel still recalculates everything on opening (fullCalcOnLoad)."""
+    try:
+        results = workbook_formula_results(data)
+    except (ValueError, KeyError, IndexError, RecursionError, zipfile.BadZipFile):
+        # OfficeError is a ValueError. The workbook is written all the same.
+        return data
+    if not results:
+        return data
+    by_sheet: dict[str, dict[tuple[int, int], Any]] = {}
+    for (name, row, column), value in results.items():
+        by_sheet.setdefault(name, {})[(row, column)] = value
+    archive = zipfile.ZipFile(io.BytesIO(data))
+    parts = {name: archive.read(name) for name in archive.namelist()}
+    changed = False
+    for name, cells in by_sheet.items():
+        try:
+            path = _worksheet_path(parts, name)
+        except OfficeFormatError:
+            continue
+        if path not in parts:
+            continue
+        xml = parts[path].decode("utf-8")
+        updated = _store_results(xml, cells)
+        if updated != xml:
+            parts[path] = updated.encode("utf-8")
+            changed = True
+    return _rezip(archive, parts) if changed else data
+
+
+_STORED_RESULT = re.compile(r"<v>.*?</v>|<v\s*/>", re.S)
+_FORMULA_ELEMENT = re.compile(r"<f\b[^>]*/>|<f\b[^>]*>.*?</f>", re.S)
+
+
+def _store_results(xml: str, results: dict[tuple[int, int], Any]) -> str:
+    """Sheet XML with each formula cell's stored result (its <v> and type) set to the one given
+    for it; other cells as they are."""
+    data = _SHEET_DATA.search(xml)
+    if data is None:
+        return xml
+
+    def store(match: re.Match[str]) -> str:
+        cell = match.group(0)
+        end = cell.find(">")
+        opening = cell[: end + 1]
+        if opening.endswith("/>") or "<f" not in cell:
+            return cell
+        reference = re.search(r'\sr="([A-Z]{1,3})([1-9]\d*)"', opening)
+        if reference is None:
+            return cell
+        key = (int(reference.group(2)) - 1, column_index(reference.group(1)))
+        if key not in results:
+            return cell
+        kind, cached = cached_value(results[key])
+        body = _STORED_RESULT.sub("", cell[end + 1 : -len("</c>")])
+        element = _FORMULA_ELEMENT.search(body)
+        if not cached or element is None:
+            return cell
+        attributes = re.sub(r'\st="[^"]*"', "", opening[2:-1])
+        return f"<c{attributes}{kind}>{body[: element.end()]}{cached}{body[element.end() :]}</c>"
+
+    body = _CELL.sub(store, data.group(0))
+    return xml[: data.start()] + body + xml[data.end() :]
 
 
 def _full_calc(match: re.Match[str]) -> str:
