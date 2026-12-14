@@ -170,6 +170,7 @@ shoot() {  # label, device name pattern
     done
     note "[$label] walk: last step ${last:-none}"
     cp "$data/Library/Application Support/AgentWorkspace/diagnostics/layout.json" "$dir/" 2>/dev/null || true
+    cp "$data/Library/Application Support/AgentWorkspace/diagnostics/layout-steps.json" "$dir/" 2>/dev/null || true
     cp "$data/Library/Application Support/AgentWorkspace/diagnostics/"layout-*.png "$dir/" 2>/dev/null || true
     cat "$dir/layout.json" 2>/dev/null || echo "[$label] (no layout.json)"
     echo

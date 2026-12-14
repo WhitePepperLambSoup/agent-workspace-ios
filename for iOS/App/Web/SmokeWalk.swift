@@ -70,12 +70,50 @@ enum SmokeWalk {
         main.evaluate("try { \(step.script); true } catch (e) { String(e) }") { value in
             if let problem = value as? String { NSLog("[layout] %@: %@", step.name, problem) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                saveWindowPicture(main, name: step.name)
-                mark(step.name)
-                afterShot(of: step.name, limit: 30) {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { layoutStep(index + 1, main) }
+                recordInsets(main, step: step.name) {
+                    saveWindowPicture(main, name: step.name)
+                    mark(step.name)
+                    afterShot(of: step.name, limit: 30) {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { layoutStep(index + 1, main) }
+                    }
                 }
             }
+        }
+    }
+
+    private static var insetRecords: [[String: Any]] = []
+
+    /// The safe area at each layout step, native and as the page reads it (env()), and the
+    /// padding #appShell got from it, in diagnostics/layout-steps.json. On the iPhone Duo's outer
+    /// screen the settings sheet kept 84 pt clear on the right while the conversation above it
+    /// used the whole width.
+    private static func recordInsets(_ main: MainViewController, step: String, then next: @escaping () -> Void) {
+        let insets = main.view.safeAreaInsets
+        let script = """
+        (function () {
+          var probe = document.createElement("div");
+          probe.style.cssText = "position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";
+          document.body.appendChild(probe);
+          var style = getComputedStyle(probe);
+          var shell = document.getElementById("appShell");
+          var sheet = document.getElementById("settingsSheet");
+          var result = { env: [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].map(parseFloat),
+            shell_padding_right: shell ? parseFloat(getComputedStyle(shell).paddingRight) : null,
+            sheet_padding_right: sheet ? parseFloat(getComputedStyle(sheet).paddingRight) : null,
+            inner_width: window.innerWidth };
+          probe.remove();
+          return JSON.stringify(result);
+        })()
+        """
+        main.evaluate(script) { value in
+            insetRecords.append([
+                "step": step,
+                "native": [insets.top, insets.left, insets.bottom, insets.right].map { Double($0) },
+                "page": (value as? String).flatMap { JSON.object($0) } ?? NSNull(),
+            ])
+            try? Data(JSON.string(insetRecords).utf8)
+                .write(to: AppPaths.diagnosticsDir.appendingPathComponent("layout-steps.json"), options: .atomic)
+            next()
         }
     }
 
