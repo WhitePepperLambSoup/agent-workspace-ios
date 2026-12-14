@@ -4,8 +4,9 @@
   // list button puts the list away and brings it back; the choice is kept. A device that reports a
   // fold down the middle (iOS: MainViewController calls AgentMobileUi.setFold) gets the list on the
   // left half and the conversation on the right, like the two pages of a book, from 600 px wide. ----
-  const wideLayoutQuery = window.matchMedia("(min-width: 840px) and (min-height: 480px)");
-  const foldLayoutQuery = window.matchMedia("(min-width: 600px) and (min-height: 480px)");
+  // Guarded like the rest of the page: a WebView or test double may have no matchMedia.
+  const wideLayoutQuery = window.matchMedia?.("(min-width: 840px) and (min-height: 480px)") || { matches: false };
+  const foldLayoutQuery = window.matchMedia?.("(min-width: 600px) and (min-height: 480px)") || { matches: false };
   const sidebarKey = "agent-mobile-sidebar-hidden";
   let sidebarHidden = readStorage(sidebarKey, false) === true;
   let sidebarWasDocked = false;  // as the last applyWideLayout left it
@@ -77,8 +78,8 @@
     return true;
   }
 
-  wideLayoutQuery.addEventListener("change", applyWideLayout);
-  foldLayoutQuery.addEventListener("change", applyWideLayout);
+  wideLayoutQuery.addEventListener?.("change", applyWideLayout);
+  foldLayoutQuery.addEventListener?.("change", applyWideLayout);
   window.AgentMobileUi.setFold = setFold;
   applyWideLayout();
 

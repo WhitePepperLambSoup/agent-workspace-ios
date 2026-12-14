@@ -48,8 +48,8 @@
 | 连接电脑版（扫描配对码、查找同一网络里的电脑、互发文件和文字、交接任务、电脑消息通知） | 已完成，待真机验证；应用退到后台后暂停收发 |
 | iOS 26、27 的液态玻璃：「玻璃」外观按 iOS 调过材质和高光（iOS 27 加深边缘），按住玻璃按钮时会微微鼓起；跟随系统的「降低透明度」「增强对比度」；iOS 26 起新安装默认用玻璃外观；启动页按钮和提示用系统玻璃；应用图标有深色和着色版本 | 已完成，待真机验证 |
 | 本机模型（Qwen3.5、Qwen3、Gemma 4 E2B，与安卓版同一个 llama.cpp 引擎和同一批模型；用 Metal GPU 加速；Qwen3.5 能看图；知识库语义搜索） | 已完成，模拟器里引擎能启动，待真机验证；能跑多大的模型取决于 iPhone 的内存 |
-| iPad：屏幕够宽时对话列表留在对话旁边（可以收起）、多个窗口（对话可以在新窗口打开）、键盘快捷键（菜单栏和 ⌘ 列表；接实体键盘时回车发送）、拖入或粘贴文件即作为附件 | 已完成，待真机验证 |
-| iPhone Duo：按系统报告的折痕分栏，内屏展开时对话列表在左半边、对话在右半边 | 已完成，待真机验证（需要 iOS 27.1） |
+| iPad：屏幕够宽时对话列表留在对话旁边（可以收起）、多个窗口（对话可以在新窗口打开）、键盘快捷键（菜单栏和 ⌘ 列表；接实体键盘时回车发送）、拖入或粘贴文件即作为附件 | 已完成，iPad 模拟器里看过宽屏布局，待真机验证 |
+| iPhone Duo：按系统报告的折痕分栏，内屏展开时对话列表在左半边、对话在右半边 | 已完成，模拟器里看过合上时的外屏；展开后的分栏待真机验证（需要 iOS 27.1） |
 | 扫描纸质文件成 PDF、提醒事项（查看；添加需要批准；完成）、识别图片里的文字和二维码（在手机上）、离线翻译（iOS 26 起）、对话标题出现在聚焦搜索里（应用锁打开时不出现） | 已完成，待真机验证 |
 | 分享扩展：在其他应用的分享菜单里选 Agent Workspace，文件、照片和视频进附件收件箱，文字和链接进输入框；需要含小组件数据的安装包 | 已完成，待真机验证 |
 | Apple 端侧模型（iOS 26 起、打开了 Apple 智能的设备）：在模型配置里选「Apple 端侧模型」，模型在手机上运行，对话不发给云端模型服务；能用提醒事项、搜索、读写文件等少量工具，上下文较短，适合简单任务 | 已完成，待真机验证 |
@@ -145,8 +145,8 @@ Once installed, Menu → Device & tools → Run self-check tests whether documen
 | Desktop link (scanning the pairing code, finding computers on the same network, sending files and text both ways, handing over tasks, notices from the computer) | Done, not yet checked on a device; pauses while the app is in the background |
 | Liquid Glass on iOS 26 and 27: the Glass style tuned for iOS (material and highlights; a darker edge on iOS 27), glass buttons that swell slightly while held; follows Reduce Transparency and Increase Contrast; new installs on iOS 26 and later start in the Glass style; system glass on the start screen's buttons and notices; dark and tinted app icons | Done, not yet checked on a device |
 | On-device models (Qwen3.5, Qwen3, Gemma 4 E2B: the same llama.cpp engine and models as on Android; Metal GPU acceleration; Qwen3.5 reads pictures; semantic knowledge-base search) | Done, the engine starts in the Simulator, not yet checked on a device; how large a model runs depends on the iPhone's memory |
-| iPad: on a wide enough screen the conversation list stays beside the conversation (it can be put away), several windows (a conversation can open in a new one), keyboard shortcuts (the menu bar and the ⌘ list; Return sends with a hardware keyboard), files dropped or pasted in become attachments | Done, not yet checked on a device |
-| iPhone Duo: split at the fold the system reports, with the conversation list on the left half of the open inner screen and the conversation on the right | Done, not yet checked on a device (needs iOS 27.1) |
+| iPad: on a wide enough screen the conversation list stays beside the conversation (it can be put away), several windows (a conversation can open in a new one), keyboard shortcuts (the menu bar and the ⌘ list; Return sends with a hardware keyboard), files dropped or pasted in become attachments | Done, wide layout seen in the iPad Simulator, not yet checked on a device |
+| iPhone Duo: split at the fold the system reports, with the conversation list on the left half of the open inner screen and the conversation on the right | Done, the folded outer screen seen in the Simulator; the split on the open inner screen not yet checked on a device (needs iOS 27.1) |
 | Scanning paper into a PDF, Reminders (listing; adding asks first; completing), reading text, QR codes and barcodes in pictures (on the device), offline translation (iOS 26 and later), conversation titles in Spotlight (none while the app lock is on) | Done, not yet checked on a device |
 | Share extension: pick Agent Workspace in another app's share sheet; files, photos and videos go to the attachment inbox, text and links into the message box; needs the IPA with widget data | Done, not yet checked on a device |
 | Apple's on-device model (iOS 26 and later, on devices with Apple Intelligence on): choose Apple on-device in the model profiles; the model runs on the device and conversations do not go to a cloud model service; it has a few tools (Reminders, search, reading and writing files) and a short context, for simple tasks | Done, not yet checked on a device |

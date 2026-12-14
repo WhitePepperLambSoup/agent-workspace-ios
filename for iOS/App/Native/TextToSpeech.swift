@@ -18,26 +18,35 @@ final class TextToSpeech: NSObject, AVSpeechSynthesizerDelegate {
         return body()
     }
 
-    /// The system voice for the phone's language, else any voice for that language family.
-    private static func voice() -> AVSpeechSynthesisVoice? {
-        let language = Locale.preferredLanguages.first ?? "zh-CN"
+    /// The system voice for `language`, else any voice for that language family.
+    fileprivate static func findVoice(for language: String) -> AVSpeechSynthesisVoice? {
         if let exact = AVSpeechSynthesisVoice(language: language) { return exact }
         let family = String(language.prefix(2))
         return AVSpeechSynthesisVoice.speechVoices().first { $0.language.hasPrefix(family) }
             ?? AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
     }
 
+    private static let lookup = VoiceLookup()
+
+    /// Starts looking up the voice in the background (at launch, before the engine asks).
+    static func prepare() {
+        _ = lookup.voice(waiting: 0)
+    }
+
     func statusJson() -> String {
-        let voice = Self.voice()
+        // Unknown after the wait: counted as ready, since iOS has a voice for its own languages;
+        // speaking then uses the system's default voice if the lookup has still not answered.
+        let (finished, voice) = Self.lookup.voice(waiting: 2)
         return locked {
             JSON.string([
                 "initialized": true,
-                "ready": voice != nil,
-                "reason": jsonValue(voice == nil ? "No system voice for this language: add one in iOS Settings → Accessibility → Spoken Content → Voices" : nil),
+                "ready": !finished || voice != nil,
+                "reason": jsonValue(finished && voice == nil ? "No system voice for this language: add one in iOS Settings → Accessibility → Spoken Content → Voices" : nil),
                 "engine": "AVSpeechSynthesizer",
                 "locale": jsonValue(Locale.preferredLanguages.first),
                 "voice": jsonValue(voice?.name),
                 "voice_locale": jsonValue(voice?.language),
+                "voice_pending": !finished,
                 "network_required": false,
                 "features": [String](),
                 "last_error": jsonValue(lastError),
@@ -60,8 +69,9 @@ final class TextToSpeech: NSObject, AVSpeechSynthesizerDelegate {
 
     /// `rate`: 1 is the normal speed; 长辈模式 reads a little slower.
     func startSpeak(_ id: String, _ text: String, rate: Double) -> String {
+        let (finished, voice) = Self.lookup.voice(waiting: 5)
         let refusal: String? = locked {
-            guard Self.voice() != nil else { return "No system voice for this language" }
+            guard !finished || voice != nil else { return "No system voice for this language" }
             guard id.range(of: "^[a-zA-Z0-9-]{1,64}$", options: .regularExpression) != nil, !text.isEmpty,
                   text.count <= 4000, !text.contains("\u{0}"), (0.5...1.5).contains(rate)
             else { return "Invalid bounded speech request" }
@@ -81,7 +91,7 @@ final class TextToSpeech: NSObject, AVSpeechSynthesizerDelegate {
             synthesizer.delegate = self
             self.synthesizer = synthesizer
             let utterance = AVSpeechUtterance(string: text)
-            utterance.voice = Self.voice()
+            utterance.voice = voice  // nil: the system's default voice
             let normal = Double(AVSpeechUtteranceDefaultSpeechRate)
             utterance.rate = Float(min(max(normal * rate, Double(AVSpeechUtteranceMinimumSpeechRate)), Double(AVSpeechUtteranceMaximumSpeechRate)))
             self.locked { self.spoken[ObjectIdentifier(utterance)] = id }
@@ -142,6 +152,7 @@ final class TextToSpeech: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     static func register(_ registry: NativeRegistry) {
+        prepare()
         let speech = TextToSpeech.shared
         registry.register("AndroidTextToSpeech", [
             "getStatusJson": { _ in speech.statusJson() },
@@ -153,5 +164,42 @@ final class TextToSpeech: NSObject, AVSpeechSynthesizerDelegate {
             "getUtteranceStatus": { args in speech.utteranceStatus(try args.string(0)) },
             "stop": { args in speech.stop(try args.string(0)); return nil },
         ])
+    }
+}
+
+/// Finding the system voice can take long: in the CI Simulator AVSpeechSynthesisVoice held the
+/// engine's start for 75 s once and for over 8 minutes another time (the engine asks for the
+/// speech status while it builds its tools), and the old lookup on the main thread before
+/// speaking could freeze the app the same way. The lookup runs once per language on a background
+/// queue; callers wait a bounded time.
+private final class VoiceLookup {
+    private let condition = NSCondition()
+    private var language: String?
+    private var finished = false
+    private var found: AVSpeechSynthesisVoice?
+
+    /// Whether the lookup has finished, and the voice it found, after waiting at most `seconds`.
+    func voice(waiting seconds: TimeInterval) -> (finished: Bool, voice: AVSpeechSynthesisVoice?) {
+        let wanted = Locale.preferredLanguages.first ?? "zh-CN"
+        condition.lock()
+        defer { condition.unlock() }
+        if language != wanted {
+            language = wanted
+            finished = false
+            found = nil
+            DispatchQueue.global(qos: .utility).async { [self] in
+                let voice = TextToSpeech.findVoice(for: wanted)
+                condition.lock()
+                if language == wanted {
+                    found = voice
+                    finished = true
+                    condition.broadcast()
+                }
+                condition.unlock()
+            }
+        }
+        let deadline = Date().addingTimeInterval(seconds)
+        while !finished, condition.wait(until: deadline) {}
+        return (finished, found)
     }
 }

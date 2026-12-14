@@ -24,8 +24,9 @@ note() {  # what is happening, with the time, also kept in progress.txt
 }
 
 limit 60 "$SIMCTL" list devicetypes > "$OUT/devicetypes.txt" 2>&1 || true
-# Its commands, to see whether this Xcode can open or close the Duo's fold from a script.
-limit 60 "$SIMCTL" help > "$OUT/simctl-help.txt" 2>&1 || true
+# Its commands, to see whether this Xcode can open or close the Duo's fold from a script (the
+# command list has no fold command; io and ui are the likely places).
+{ limit 60 "$SIMCTL" help io; limit 60 "$SIMCTL" help ui; } > "$OUT/simctl-help.txt" 2>&1 || true
 
 # The newest runtime's available device whose name matches the pattern; when there is none, one is
 # made from the newest device type that matches and the newest runtime that runs it.
@@ -65,23 +66,37 @@ print("")
 PY
 }
 
-# A picture of every screen the device shows; a device with two screens needs --display. What
-# simctl said when a try failed goes to snap-errors.txt (exit 142: stopped at the time limit).
-# The app keeps a picture of its own window too (layout-<step>.png, App/Web/SmokeWalk.swift).
-snap() {  # udid, file without .png
-    local udid="$1" base="$2" display errors
+# The displays of a device with more than one, as "id=name" lines (empty: one display). Asked for
+# "internal", such a device lists them instead: on the iPhone Duo "--display=3  LCD-1 (primary-1)
+# 2007x2853" (inner) and "--display=1  LCD (primary) 1398x2034" (outer); naming none hung there.
+display_list() {  # udid, scratch file
+    limit 30 "$SIMCTL" io "$1" screenshot --display=internal "$2" 2>&1 \
+        | sed -n 's/^[[:space:]]*--display=\([^[:space:]]*\)[[:space:]]*\([^[:space:]]*\).*/\1=\2/p'
+    rm -f "$2"
+}
+
+# A picture of every display. What simctl said when a try failed goes to snap-errors.txt (exit
+# 142: stopped at the time limit). The app keeps a picture of its own window too
+# (layout-<step>.png, App/Web/SmokeWalk.swift).
+snap() {  # udid, file without .png, display list (display_list)
+    local udid="$1" base="$2" displays="$3" display id name errors
     errors="$(dirname "$base")/snap-errors.txt"
     echo "--- $(basename "$base") $(date +%H:%M:%S)" >> "$errors"
-    limit 30 "$SIMCTL" io "$udid" screenshot "$base.png" >/dev/null 2>>"$errors" && return
-    echo "default display: exit $?" >> "$errors"
-    for display in Internal-1 Internal-2 internal external; do
-        limit 30 "$SIMCTL" io "$udid" screenshot --display="$display" "$base-$display.png" >/dev/null 2>>"$errors" \
-            || { echo "$display: exit $?" >> "$errors"; rm -f "$base-$display.png"; }
+    if [ -z "$displays" ]; then
+        limit 30 "$SIMCTL" io "$udid" screenshot "$base.png" >/dev/null 2>>"$errors" \
+            || echo "default display: exit $?" >> "$errors"
+        return
+    fi
+    for display in $displays; do
+        id="${display%%=*}"
+        name="${display#*=}"
+        limit 30 "$SIMCTL" io "$udid" screenshot --display="$id" "$base-$name.png" >/dev/null 2>>"$errors" \
+            || { echo "display $id ($name): exit $?" >> "$errors"; rm -f "$base-$name.png"; }
     done
 }
 
 shoot() {  # label, device name pattern
-    local label="$1" pattern="$2" udid dir data status walk shot start step last state log_pid walk_limit
+    local label="$1" pattern="$2" udid dir data status walk shot start step last state log_pid walk_limit displays
     note "[$label] looking for a simulator matching '$pattern'"
     udid="$(device_udid "$pattern")"
     dir="$OUT/$label"
@@ -100,8 +115,9 @@ shoot() {  # label, device name pattern
         return
     fi
     note "[$label] booted, installing"
-    limit 30 "$SIMCTL" io "$udid" enumerate > "$dir/displays.txt" 2>&1 || true
-    limit 30 "$SIMCTL" ui "$udid" > "$dir/ui.txt" 2>&1 || true
+    # (`io enumerate` and `ui` with no option ran to their time limit on both devices: not asked.)
+    displays="$(display_list "$udid" "$dir/probe.png")"
+    [ -z "$displays" ] || note "[$label] displays: $(echo $displays)"
     limit 60 "$SIMCTL" spawn "$udid" defaults write -g AppleLanguages -array zh-Hans en || true
     if ! limit 300 "$SIMCTL" install "$udid" "$APP"; then
         note "[$label] install failed or took over 5 min: skipped"
@@ -136,7 +152,7 @@ shoot() {  # label, device name pattern
             tail -n 60 "$dir/app.log" 2>/dev/null || true
             ;;
     esac
-    snap "$udid" "$dir/start"
+    snap "$udid" "$dir/start" "$displays"
     printf 'watching' > "$shot"
     last=""
     start=$(date +%s)
@@ -146,7 +162,7 @@ shoot() {  # label, device name pattern
         step="$(cat "$walk" 2>/dev/null || true)"
         if [ -n "$step" ] && [ "$step" != "$last" ]; then
             [ "$step" = "done" ] && break
-            snap "$udid" "$dir/$step"
+            snap "$udid" "$dir/$step" "$displays"
             printf '%s' "$step" > "$shot"
             last="$step"
         fi
