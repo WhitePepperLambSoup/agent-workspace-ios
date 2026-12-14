@@ -76,7 +76,8 @@ _PYTHON_CHANGES = (
         "or system package installs. Python 3 runs with run_python in a sandbox on the device: "
         "numpy and matplotlib are ready, other packages load when imported (pandas, scipy, "
         "scikit-learn, sympy, pillow and more; the first use downloads them once), pure-Python "
-        "PyPI packages through its packages list. The code has no network access and cannot start "
+        "PyPI packages through its packages list. The code reaches the network only at the hosts "
+        "its network_hosts lists, which the user approves with the run, and cannot start "
         "processes. In matplotlib charts Chinese, Japanese and Korean text shows without setting a "
         "font (do not set SimHei or Microsoft YaHei); for Pillow use "
         "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf.",

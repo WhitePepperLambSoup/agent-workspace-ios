@@ -51,6 +51,9 @@ targets:
       - target: AgentWidgets
         embed: true
         codeSign: false
+      - target: AgentShare
+        embed: true
+        codeSign: false
     settings:
       base:
         PRODUCT_NAME: AgentWorkspace
@@ -120,4 +123,31 @@ targets:
         APPLICATION_EXTENSION_API_ONLY: YES
         # Timers' countdowns (AlarmKit, iOS 26); the widgets also run on iOS 18 without it.
         OTHER_LDFLAGS: "$(inherited) -weak_framework AlarmKit"
+        "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+
+  # "Agent Workspace" in other apps' share sheets: what is shared waits in the App Group until the
+  # app comes to the front (Shared/ShareHandoff.swift). Like the widget data, it needs the App
+  # Group (the IPA with widget data, or the App Store build).
+  AgentShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ShareExtension
+        excludes:
+          - "**/*.md"
+          - PrivacyInfo.xcprivacy
+      - path: ShareExtension/PrivacyInfo.xcprivacy
+        buildPhase: resources
+      - path: Shared/ShareHandoff.swift
+    settings:
+      base:
+        PRODUCT_NAME: AgentShare
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.whitepepperlambsoup.agentworkspace.share
+        INFOPLIST_FILE: ShareExtension/Info.plist
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGNING_REQUIRED: NO
+        DEVELOPMENT_TEAM: ""
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
         "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64

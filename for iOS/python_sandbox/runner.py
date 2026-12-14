@@ -11,14 +11,20 @@ from __future__ import annotations
 import ast
 import builtins
 import gc
+import http.client
 import importlib.abc
 import importlib.util
+import io
 import os
 import runpy
 import sys
 import traceback
 import types
+import urllib.error
+import urllib.request
+import urllib.response
 import warnings
+from email.parser import Parser
 
 WORKSPACE = "/workspace"
 FALLBACK_FONT = "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf"
@@ -154,8 +160,61 @@ def _close_figures() -> None:
             pass
 
 
-def run(mode: str, source: str, script: str, argv: list[str], cwd: str) -> int:
+class _AppHandler(urllib.request.BaseHandler):
+    """urllib.request over the worker's XMLHttpRequest, which worker.js sends through the app while
+    a run has approved hosts (network_hosts); the app answers 403 for any other host. requests and
+    pyodide.http.pyfetch go the same way on their own."""
+
+    handler_order = 100
+
+    def http_open(self, req):
+        return self._open(req)
+
+    def https_open(self, req):
+        return self._open(req)
+
+    def _open(self, req):
+        import js
+        from pyodide.ffi import to_js
+
+        data = req.data
+        if data is not None and not isinstance(data, (bytes, bytearray)):
+            data = data.read() if hasattr(data, "read") else b"".join(bytes(part) for part in data)
+        xhr = js.XMLHttpRequest.new()
+        try:
+            xhr.open(req.get_method(), req.full_url, False)
+            xhr.responseType = "arraybuffer"
+            timeout = getattr(req, "timeout", None)
+            if isinstance(timeout, (int, float)) and timeout > 0:
+                xhr.timeout = int(timeout * 1000)
+            for name, value in req.header_items():
+                lower = name.lower()
+                if lower in ("host", "content-length", "connection", "accept-encoding"):
+                    continue
+                xhr.setRequestHeader("X-AW-User-Agent" if lower == "user-agent" else name, value)
+            xhr.send(to_js(bytes(data)) if data else None)
+        except Exception as error:
+            raise urllib.error.URLError(str(error)) from None
+        if not xhr.status:
+            raise urllib.error.URLError("the request did not complete")
+        body = bytes(js.Uint8Array.new(xhr.response).to_py()) if xhr.response else b""
+        headers = Parser(_class=http.client.HTTPMessage).parsestr(str(xhr.getAllResponseHeaders() or ""), headersonly=True)
+        final = headers.get("X-AW-Final-URL") or req.full_url
+        response = urllib.response.addinfourl(io.BytesIO(body), headers, final, int(xhr.status))
+        response.msg = str(xhr.statusText or "")
+        return response
+
+
+_DEFAULT_OPENER = urllib.request._opener
+
+
+def _network(enabled: bool) -> None:
+    urllib.request.install_opener(urllib.request.build_opener(_AppHandler) if enabled else _DEFAULT_OPENER)
+
+
+def run(mode: str, source: str, script: str, argv: list[str], cwd: str, network: bool = False) -> int:
     """Runs a snippet (mode "code") or a script file (mode "script"); returns the exit code."""
+    _network(bool(network))
     script_dir = os.path.dirname(script) if mode == "script" else cwd
     sys.argv = list(argv)
     sys.path[:] = [script_dir, *_BASE_PATH]
@@ -189,6 +248,7 @@ def run(mode: str, source: str, script: str, argv: list[str], cwd: str) -> int:
                 pass
         _close_figures()
         _forget_workspace_modules()
+        _network(False)
         if saved_main is not None:
             sys.modules["__main__"] = saved_main
         os.chdir("/")

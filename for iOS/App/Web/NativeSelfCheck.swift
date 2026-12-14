@@ -16,7 +16,7 @@ enum NativeSelfCheck {
         "create_pdf text", "create_pdf markdown", "render_pdf with text recognition", "long_image", "check_page", "browser",
         "pairing code from a picture", "files for a computer", "computers nearby", "share inbox", "device link notice",
         "schedule notices", "widgets", "system alarms", "trigger from an automation", "local models", "python sandbox",
-        "python packages from the network", "store readiness",
+        "python packages from the network", "python network", "store readiness",
     ]
 
     /// On someone's phone a check leaves their data alone; the start check's simulator has none.
@@ -540,9 +540,45 @@ enum NativeSelfCheck {
             }
             let (again, againSeconds) = try python(["mode": "code", "code": code, "timeout_seconds": 60], timeout: 120)
             guard again["exit_code"] as? Int == 0 else { throw runFailure("second run", again) }
-            try? FileManager.default.removeItem(at: root)
             return ["first": timings(first, firstSeconds), "loaded": jsonValue(packages["loaded"]),
                     "second": timings(again, againSeconds)]
+        }
+        // network_hosts (SandboxNetwork.swift): urllib and requests reach the approved host, another
+        // host is refused, a local name is not taken, and a run without hosts reaches nothing.
+        record("python network") {
+            guard PythonSandbox.available else { throw Failure("Pyodide is not in the app") }
+            let code = """
+            import json, urllib.request, urllib.error
+            with urllib.request.urlopen("https://pypi.org/pypi/micropip/json", timeout=30) as answer:
+                print("urllib", answer.status, json.load(answer)["info"]["name"])
+            try:
+                urllib.request.urlopen("https://example.com/", timeout=30)
+                print("other host reached")
+            except urllib.error.HTTPError as error:
+                print("other host", error.code)
+            import requests
+            answer = requests.get("https://pypi.org/pypi/micropip/json", timeout=30)
+            print("requests", answer.status_code, answer.json()["info"]["name"])
+            """
+            let (online, seconds) = try python(["mode": "code", "code": code, "network_hosts": ["pypi.org"], "timeout_seconds": 90],
+                                               timeout: 300)
+            let out = online["stdout"] as? String ?? ""
+            guard out.contains("urllib 200 micropip"), out.contains("other host 403") else { throw runFailure("urllib", online) }
+            guard out.contains("requests 200 micropip") else { throw runFailure("requests", online) }
+            let local = sandbox.runToEnd(["root": root.path, "mode": "code", "code": "1", "network_hosts": ["localhost"]], timeout: 30)
+            guard local["error"] != nil else { throw Failure("localhost was taken: \(JSON.string(local).prefix(300))") }
+            let (offline, _) = try python(["mode": "code", "timeout_seconds": 30, "code": """
+            import urllib.request
+            try:
+                urllib.request.urlopen("https://pypi.org/", timeout=10)
+                print("reached")
+            except Exception as error:
+                print("refused", type(error).__name__)
+            """], timeout: 120)
+            guard (offline["stdout"] as? String ?? "").contains("refused") else { throw runFailure("run without hosts", offline) }
+            try? FileManager.default.removeItem(at: root)
+            return ["online": timings(online, seconds), "stdout": String(out.prefix(300)),
+                    "offline": String((offline["stdout"] as? String ?? "").prefix(120))]
         }
         try? FileManager.default.removeItem(at: root)
     }

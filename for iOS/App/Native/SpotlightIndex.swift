@@ -16,7 +16,7 @@ enum SpotlightIndex {
     static func refresh(_ done: (() -> Void)? = nil) {
         queue.async {
             let index = CSSearchableIndex.default()
-            let finish = { done?() }
+            let finish: () -> Void = { done?() }
             guard CSSearchableIndex.isIndexingAvailable() else { return finish() }
             guard !AppLock.shared.enabled else {
                 index.deleteSearchableItems(withDomainIdentifiers: [domain]) { _ in finish() }

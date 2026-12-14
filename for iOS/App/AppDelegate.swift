@@ -55,6 +55,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             AppLock.shared.didBecomeActive()
             EngineController.shared.becameActive()
+            // What was shared to the app from other apps' share sheets meanwhile.
+            ShareInbox.shared.takeHandoffs()
         }
         return true
     }

@@ -4,7 +4,9 @@
 // It stays up between runs, so packages already loaded are not loaded again and only workspace
 // files that changed since the last run are copied in. Nothing here reaches the network: every
 // load goes to the app's aw-python: scheme (the page's content policy allows nothing else), which
-// serves Pyodide from the app and fetches packages that are not in it.
+// serves Pyodide from the app and fetches packages that are not in it. While a run approved with
+// network_hosts runs, the code's http(s) requests go to the app too (net?u=), which makes them to
+// those hosts only (SandboxNetwork.swift).
 import { loadPyodide } from "./pyodide/pyodide.mjs";
 
 const BASE = new URL("./", import.meta.url).href;
@@ -23,14 +25,30 @@ const PYPI_INDEX = `${BASE}pypi/{package_name}/json`;
 // one (PythonSandbox.swift) and the worker fetches them from the app instead.
 const PYPI_FILES = "https://pypi-files.invalid/";
 
+let networkOn = false;
+const throughApp = (url) =>
+  networkOn && /^https?:\/\//i.test(url) && !url.startsWith(PYPI_FILES) ? `${BASE}net?u=${encodeURIComponent(url)}` : url;
+
 const nativeFetch = self.fetch.bind(self);
 self.fetch = (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input && input.url;
   if (typeof url === "string" && url.startsWith(PYPI_FILES)) {
     return nativeFetch(`${BASE}pypi-files/${url.slice(PYPI_FILES.length)}`, init);
   }
+  const routed = typeof url === "string" ? throughApp(url) : url;
+  if (routed !== url) return nativeFetch(typeof input === "object" && !(input instanceof URL) ? new Request(routed, input) : routed, init);
   return nativeFetch(input, init);
 };
+
+// requests (urllib3's Pyodide support), pyodide.http.pyxhr and runner.py's urllib handler.
+if (self.XMLHttpRequest) {
+  const NativeRequest = self.XMLHttpRequest;
+  self.XMLHttpRequest = class extends NativeRequest {
+    open(method, url, ...rest) {
+      return super.open(method, throughApp(url instanceof URL ? url.href : String(url)), ...rest);
+    }
+  };
+}
 
 let pyodide = null;
 let runner = null;
@@ -416,10 +434,14 @@ async function run(command) {
   post({ kind: "started", id: command.id });
   const running = now();
   let exitCode = 1;
+  const network = Array.isArray(command.network_hosts) && command.network_hosts.length > 0;
+  networkOn = network;
   try {
-    exitCode = runner.run(command.mode, command.code || "", script, pyodide.toPy(argv), cwd);
+    exitCode = runner.run(command.mode, command.code || "", script, pyodide.toPy(argv), cwd, network);
   } catch (error) {
     stderr.note(String(error && error.message ? error.message : error));
+  } finally {
+    networkOn = false;
   }
   const runMs = Math.round(now() - running);
   const quiet = (buffer) => buffer.length;

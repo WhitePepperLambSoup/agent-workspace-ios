@@ -545,6 +545,49 @@ final class ShareInbox {
         }
     }
 
+    private static let handoffQueue = DispatchQueue(label: "agentworkspace.share-handoff", qos: .utility)
+
+    /// What the share extension left in the App Group (Shared/ShareHandoff.swift): files into the
+    /// inbox, text and links into the message box, or into the inbox when the page cannot take it.
+    /// One at a time, so a share is never taken twice.
+    func takeHandoffs() {
+        Self.handoffQueue.async {
+            for (folder, item) in ShareHandoff.pending() {
+                var files: [Incoming] = []
+                for name in item.files {
+                    let source = folder.appendingPathComponent(name)
+                    guard FileManager.default.fileExists(atPath: source.path) else { continue }
+                    // Each in a "pick-" folder of its own, which goes once the inbox has the file.
+                    let holder = FileManager.default.temporaryDirectory.appendingPathComponent("pick-\(UUID().uuidString)", isDirectory: true)
+                    do {
+                        try FileManager.default.createDirectory(at: holder, withIntermediateDirectories: true)
+                        let moved = holder.appendingPathComponent(Self.safeName(name))
+                        try FileManager.default.moveItem(at: source, to: moved)
+                        files.append(Incoming(url: moved, name: moved.lastPathComponent))
+                    } catch {
+                        try? FileManager.default.removeItem(at: holder)
+                    }
+                }
+                ShareHandoff.remove(folder)
+                if !files.isEmpty {
+                    self.capture(files)
+                    DispatchQueue.main.async {
+                        self.main?.showToast(UiText.of("已收到分享的文件，在「附件收件箱」里选择要加入的对话",
+                                                       "Shared files received: choose a conversation for them in the attachment inbox"))
+                    }
+                }
+                if let text = Self.cleanText(item.text) {
+                    DispatchQueue.main.async {
+                        guard let main = self.main else { return self.capture([], text: text) }
+                        main.deliverSharedText(text) { taken in
+                            if !taken { self.capture([], text: text) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// Copies the system left in Documents/Inbox that never reached the inbox (the app stopped first).
     static func sweepSystemInbox() {
         guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }

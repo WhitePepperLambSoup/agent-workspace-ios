@@ -9,7 +9,7 @@ import Speech
 enum AudioTranscriber {
     private static let pieceSeconds = 55.0
 
-    private static func failure(_ code: String, _ message: String) -> String {
+    static func failure(_ code: String, _ message: String) -> String {
         JSON.string(["ok": false, "code": code, "error": message])
     }
 
@@ -68,6 +68,11 @@ enum AudioTranscriber {
         let start = (request["start_seconds"] as? NSNumber)?.doubleValue ?? 0
         let length = (request["max_seconds"] as? NSNumber)?.doubleValue ?? 1800
         let deadline = Date().addingTimeInterval((request["deadline_seconds"] as? NSNumber)?.doubleValue ?? 600)
+        // iOS 26: Apple's long-form model; nil when it cannot be used here, then the older recognizer.
+        if #available(iOS 26.0, *),
+           let answer = LongFormTranscriber.transcribe(path: path, start: start, length: length, deadline: deadline) {
+            return answer
+        }
         guard let recognizer = recognizer() else {
             return failure("unavailable", "Speech recognition is not available for this phone's language")
         }
@@ -89,7 +94,7 @@ enum AudioTranscriber {
         let end = min(start + length, total)
         guard start < end else {
             return JSON.string(["ok": true, "text": "", "segments": [Any](), "start_seconds": start, "covered_seconds": 0,
-                                "total_seconds": total, "complete": true, "next_start_seconds": NSNull(), "model": model(recognizer)])
+                                "total_seconds": total, "complete": true, "next_start_seconds": NSNull(), "model": model(recognizer)] as [String: Any])
         }
         var segments: [[String: Any]] = []
         var texts: [String] = []
@@ -100,7 +105,7 @@ enum AudioTranscriber {
             case .failure(let error):
                 if segments.isEmpty { return failure("transcription_failed", error.localizedDescription) }
                 // Keep what was recognized; the next call continues from here.
-                return result(texts, segments, start, position, total, recognizer)
+                return result(texts, segments, start, position, total, model: model(recognizer))
             case .success(let found):
                 if !found.text.isEmpty { texts.append(found.text) }
                 let offset = position
@@ -110,17 +115,18 @@ enum AudioTranscriber {
             }
             position += piece
         }
-        return result(texts, segments, start, position, total, recognizer)
+        return result(texts, segments, start, position, total, model: model(recognizer))
     }
 
     private static func model(_ recognizer: SFSpeechRecognizer) -> String {
         "iOS speech recognition (\(recognizer.locale.identifier)), on device"
     }
 
-    private static func round(_ value: Double) -> Double { (value * 100).rounded() / 100 }
+    static func round(_ value: Double) -> Double { (value * 100).rounded() / 100 }
 
-    private static func result(_ texts: [String], _ segments: [[String: Any]], _ start: Double, _ position: Double,
-                               _ total: Double, _ recognizer: SFSpeechRecognizer) -> String {
+    /// transcribe_audio's answer; also LongFormTranscriber's.
+    static func result(_ texts: [String], _ segments: [[String: Any]], _ start: Double, _ position: Double,
+                       _ total: Double, model: String) -> String {
         let complete = position >= total - 0.05
         return JSON.string([
             "ok": true,
@@ -131,12 +137,12 @@ enum AudioTranscriber {
             "total_seconds": round(total),
             "complete": complete,
             "next_start_seconds": jsonValue(complete ? nil : round(position)),
-            "model": model(recognizer),
+            "model": model,
         ])
     }
 
     /// Pieces joined as transcribe_audio's _join does: a space only between Latin words.
-    private static func join(_ pieces: [String]) -> String {
+    static func join(_ pieces: [String]) -> String {
         var text = ""
         for raw in pieces {
             let piece = raw.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -301,6 +301,7 @@
     "local models": ["本机模型引擎", "本機模型引擎", "On-device model engine", "端末内モデルのエンジン", "기기 내 모델 엔진"],
     "python sandbox": ["Python 沙盒", "Python 沙盒", "Python sandbox", "Python サンドボックス", "Python 샌드박스"],
     "python packages from the network": ["联网下载 Python 包", "連網下載 Python 套件", "Python packages from the network", "ネットから Python パッケージを取得", "네트워크에서 Python 패키지 받기"],
+    "python network": ["Python 联网", "Python 連網", "Python network access", "Python のネット接続", "Python 네트워크 접속"],
     "store readiness": ["上架检查（备份、隐私清单）", "上架檢查（備份、隱私清單）", "Store readiness (backups, privacy manifests)", "ストア公開の確認（バックアップ、プライバシーマニフェスト）", "스토어 출시 점검(백업, 개인정보 매니페스트)"]
   };
   function inLanguage(texts) {

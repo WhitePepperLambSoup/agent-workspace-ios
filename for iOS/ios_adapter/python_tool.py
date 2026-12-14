@@ -2,8 +2,10 @@
 
 iOS lets an app start no other program, so Android's run_terminal and developer toolchain have no
 counterpart. The app runs code in Pyodide (CPython compiled to WebAssembly) in a separate WebKit
-process instead: away from the engine and its keys, without network access, and stopped with its
-process when it runs too long. Workspace files go in before a run and what it writes comes back.
+process instead: away from the engine and its keys, and stopped with its process when it runs too
+long. Workspace files go in before a run and what it writes comes back. It reaches no network unless
+the run names its hosts (network_hosts): the user approves the run with them, and the app makes the
+code's requests to those hosts only (App/Native/SandboxNetwork.swift).
 
 The tool polls the app for output, which the user sees live as with run_terminal on Android.
 """
@@ -27,6 +29,9 @@ _PREPARE_SECONDS = 330
 _POLL_SECONDS = 0.15
 _MAX_INPUT_CHARS = 1_000_000
 _PACKAGE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._\-\[\]=<>!~, ]{0,99}$")
+_MAX_HOSTS = 10
+_HOST = re.compile(r"^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}$")
+_LOCAL_SUFFIXES = (".localhost", ".local", ".internal", ".home.arpa")
 
 _native_class: Any = None
 
@@ -108,6 +113,28 @@ def _shape(result: dict[str, Any], timeout: int) -> dict[str, Any]:
     return shaped
 
 
+def _hosts(value: Any) -> list[str]:
+    """network_hosts as host names on the internet, lowercased, each once."""
+    if not isinstance(value, list) or len(value) > _MAX_HOSTS:
+        raise ToolArgumentError(f"'network_hosts' must be a list of at most {_MAX_HOSTS} host names")
+    hosts: list[str] = []
+    for item in value:
+        host = item.strip().lower() if isinstance(item, str) else ""
+        if (
+            not _HOST.match(host)
+            or len(host) > 253
+            or host == "localhost"
+            or host.endswith(_LOCAL_SUFFIXES)
+        ):
+            raise ToolArgumentError(
+                "'network_hosts' takes host names such as api.github.com: no scheme, path, port, "
+                "IP address or local name"
+            )
+        if host not in hosts:
+            hosts.append(host)
+    return hosts
+
+
 class RunPythonTool:
     hard_cancellable = False
     _SPEC = ToolSpec(
@@ -122,9 +149,12 @@ class RunPythonTool:
             "sympy, scikit-learn, statsmodels, pillow, beautifulsoup4, lxml, networkx, pyyaml and "
             "many more) load when the code imports them; pure-Python packages from PyPI (openpyxl, "
             "seaborn, python-docx, plotly) are installed by listing them in packages. The first use "
-            "of a package downloads it once. The code has no network access (download data with the "
-            "web tools first), no subprocess or shell and no C compiler. timeout_seconds limits the "
-            "code itself (default 60, up to 600). The user sees the output live."
+            "of a package downloads it once. The code reaches no network unless network_hosts names "
+            "the hosts it needs (api.github.com, example.org; each also covers its subdomains): the "
+            "user approves the run with them and requests, urllib and pyodide.http.pyfetch reach those "
+            "hosts only. Otherwise download data with the web tools first. No subprocess or shell and "
+            "no C compiler. timeout_seconds limits the code itself (default 60, up to 600). The user "
+            "sees the output live."
         ),
         input_schema={
             "type": "object",
@@ -144,6 +174,11 @@ class RunPythonTool:
                     "maxItems": 20,
                 },
                 "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": MAX_TIMEOUT_SECONDS},
+                "network_hosts": {
+                    "type": "array",
+                    "items": {"type": "string", "minLength": 3, "maxLength": 253},
+                    "maxItems": _MAX_HOSTS,
+                },
             },
             "additionalProperties": False,
         },
@@ -182,6 +217,7 @@ class RunPythonTool:
             not isinstance(item, str) or not _PACKAGE.match(item) for item in packages
         ):
             raise ToolArgumentError("'packages' must be package names such as pandas or openpyxl")
+        hosts = _hosts(arguments.get("network_hosts", []))
         user_input = arguments.get("input", "")
         if not isinstance(user_input, str) or len(user_input) > _MAX_INPUT_CHARS:
             raise ToolArgumentError("'input' must be text of at most 1,000,000 characters")
@@ -199,6 +235,8 @@ class RunPythonTool:
             "input": user_input,
             "timeout_seconds": timeout,
         }
+        if hosts:
+            request["network_hosts"] = hosts
         if code is not None:
             if not isinstance(code, str) or not code.strip():
                 raise ToolArgumentError("'code' must be Python source")

@@ -11,7 +11,8 @@ import WebKit
 /// - The page and Pyodide load from the app (scheme aw-python:); its content policy allows no other
 ///   address, so code cannot reach the network. Packages that are not in the app (Pyodide's own
 ///   distribution, PyPI for pure-Python ones) are fetched here, checked against their SHA-256 and
-///   kept for next time.
+///   kept for next time. A run approved with network_hosts has its requests to those hosts made
+///   here (SandboxNetwork).
 /// - Workspace files are copied into the worker before a run, only those new or changed since the
 ///   last one; files the run writes or deletes are copied back.
 /// - The worker stays up between runs and is started ahead of time while a task runs for someone
@@ -94,6 +95,8 @@ final class PythonSandbox: NSObject {
         var startup = "cold"
         var leftOut: [String] = []
         var leftOutCount = 0
+        /// The hosts this run may reach (network_hosts), nil for none.
+        var network: SandboxNetwork?
 
         init(id: String, root: URL, command: [String: Any]) {
             self.id = id
@@ -114,7 +117,7 @@ final class PythonSandbox: NSObject {
     }
 
     /// Queues a run. The request: root, cwd, mode ("code" or "script"), code or script (relative to
-    /// root), args, input, packages, timeout_seconds.
+    /// root), args, input, packages, timeout_seconds, network_hosts (SandboxNetwork).
     func start(_ requestJson: String) -> String {
         guard Self.available else { return JSON.failure("Python is not part of this build of the app") }
         guard let request = JSON.object(requestJson), let rootText = request.string("root") else {
@@ -129,6 +132,10 @@ final class PythonSandbox: NSObject {
                   FileManager.default.fileExists(atPath: file.path)
             else { return JSON.failure("the script is not in the workspace") }
         }
+        let asked = request["network_hosts"] as? [String] ?? []
+        guard let hosts = SandboxNetwork.approvedHosts(asked) else {
+            return JSON.failure("network_hosts must be at most \(SandboxNetwork.maxHosts) public host names")
+        }
         let listing = WorkspaceListing.listing(root)
         let id = UUID().uuidString
         var command: [String: Any] = [
@@ -139,7 +146,9 @@ final class PythonSandbox: NSObject {
         if let code = request.string("code") { command["code"] = code }
         if let script = request.string("script") { command["script"] = script }
         if let input = request.string("input") { command["input"] = input }
+        if !hosts.isEmpty { command["network_hosts"] = hosts }
         let run = Run(id: id, root: root, command: command)
+        if !hosts.isEmpty { run.network = SandboxNetwork(hosts: hosts) }
         run.leftOut = Array(listing.leftOut.prefix(20))
         run.leftOutCount = listing.leftOut.count
         locked { runs[id] = run }
@@ -225,6 +234,7 @@ final class PythonSandbox: NSObject {
     private var waiting: [String] = []
     private var active: String?
     private var activeRoot: URL?
+    private var activeNetwork: SandboxNetwork?
     private var releaseWork: DispatchWorkItem?
     private var stoppedTasks = Set<ObjectIdentifier>()
     private var observing = false
@@ -280,6 +290,7 @@ final class PythonSandbox: NSObject {
         guard let run = locked({ runs[id] }) else { return pump() }
         active = id
         activeRoot = run.root
+        activeNetwork = run.network
         let startup = bootMs == nil ? "cold" : "warm"
         locked { run.startup = startup }
         evaluate("__awSandbox.run(\(JSON.string(run.command)))")
@@ -299,6 +310,7 @@ final class PythonSandbox: NSObject {
                 if self.active == id {
                     self.active = nil
                     self.activeRoot = nil
+                    self.activeNetwork = nil
                 }
                 self.pump()
                 self.scheduleRelease()
@@ -310,6 +322,7 @@ final class PythonSandbox: NSObject {
         let ids = (active.map { [$0] } ?? []) + waiting
         active = nil
         activeRoot = nil
+        activeNetwork = nil
         waiting = []
         for id in ids { finish(id, ["error": message, "exit_code": NSNull(), "stderr": ""]) }
     }
@@ -502,6 +515,16 @@ extension PythonSandbox: WKURLSchemeHandler {
         case "pypi-files":
             guard parts.count >= 3, Self.pypiFileHosts.contains(parts[1]) else { return respond(task, status: 404) }
             pypiFile(task, host: parts[1], path: parts.dropFirst(2).joined(separator: "/"))
+        case "net":
+            // The code's own request (worker.js, network_hosts): to its real address, when approved.
+            let asked = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "u" })?.value.flatMap { URL(string: $0) }
+            guard parts.count == 1, let target = asked, let network = activeNetwork else {
+                return respond(task, status: 403, body: Data(SandboxNetwork.refusal(asked).utf8))
+            }
+            network.send(task.request, to: target) { status, headers, body in
+                self.respond(task, status: status, headers: headers, body: body)
+            }
         default:
             respond(task, status: 404)
         }
@@ -524,13 +547,16 @@ extension PythonSandbox: WKURLSchemeHandler {
     }
 
     /// On the main queue, unless the page gave up on the load.
-    private func respond(_ task: WKURLSchemeTask, status: Int, type: String = "text/plain", body: Data = Data(), cache: Bool = false) {
+    private func respond(_ task: WKURLSchemeTask, status: Int, type: String = "text/plain", headers given: [String: String] = [:],
+                         body: Data = Data(), cache: Bool = false) {
         let send = {
             let key = ObjectIdentifier(task as AnyObject)
             if self.stoppedTasks.remove(key) != nil { return }
             guard let url = task.request.url else { return }
-            var headers = ["Content-Type": type, "Content-Length": String(body.count),
-                           "Cache-Control": cache ? "max-age=86400" : "no-store"]
+            var headers = given
+            if !headers.keys.contains(where: { $0.lowercased() == "content-type" }) { headers["Content-Type"] = type }
+            headers["Content-Length"] = String(body.count)
+            headers["Cache-Control"] = cache ? "max-age=86400" : "no-store"
             if type == "text/html" || type == "text/javascript" { headers["Content-Security-Policy"] = Self.policy }
             let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
             task.didReceive(response)

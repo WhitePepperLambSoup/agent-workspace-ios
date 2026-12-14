@@ -139,6 +139,7 @@ jobs:
           if [ "$status" -ne 0 ]; then tail -60 build/xcodebuild-device.log; exit "$status"; fi
           test -d build/dd-device/Build/Products/Release-iphoneos/AgentWorkspace.app
           test -d build/dd-device/Build/Products/Release-iphoneos/AgentWorkspace.app/PlugIns/AgentWidgets.appex
+          test -d build/dd-device/Build/Products/Release-iphoneos/AgentWorkspace.app/PlugIns/AgentShare.appex
 
       # What App Review checks in the binary: no "itms-services" anywhere (Python's urllib had it),
       # and a privacy manifest in the app and in each extension.
