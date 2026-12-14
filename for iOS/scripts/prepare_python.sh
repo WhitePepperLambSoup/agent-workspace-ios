@@ -33,6 +33,25 @@ fi
 echo "Python support package:"
 cat "$SUPPORT_DIR/VERSIONS" 2>/dev/null || true
 
+# App Review turns down a binary that contains the text "itms-services" (Apple's own install
+# scheme), and Python 3.12's urllib.parse lists it among the schemes with a network location;
+# CPython 3.13 leaves it out when built with --with-app-store-compliance. Taken out here the same
+# way, in every copy of the standard library the package carries (device and simulator).
+find "$SUPPORT_DIR/Python.xcframework" -path "*urllib/parse.py" -print0 | while IFS= read -r -d '' parse; do
+    if grep -q "itms-services" "$parse"; then
+        sed -i '' -e "s/, *'itms-services'//" -e "s/'itms-services', *//" "$parse"
+        rm -f "$(dirname "$parse")/__pycache__/parse."*.pyc
+        echo "Took 'itms-services' out of $parse"
+    fi
+done
+# The standard library's own tests mention it too; the app never runs them.
+grep -rl --binary-files=text "itms-services" "$SUPPORT_DIR/Python.xcframework" 2>/dev/null \
+    | grep -E "/(test|tests|idlelib)/" | while IFS= read -r copy; do rm -f "$copy"; echo "Removed $copy"; done || true
+if grep -rl --binary-files=text "itms-services" "$SUPPORT_DIR/Python.xcframework" 2>/dev/null; then
+    echo "error: 'itms-services' is still in the Python runtime (listed above)" >&2
+    exit 1
+fi
+
 # All engine dependencies are pure Python, so one package set serves device and simulator.
 packages="$BUILD_DIR/app_packages"
 rm -rf "$packages"

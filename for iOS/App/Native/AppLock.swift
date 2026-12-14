@@ -8,10 +8,13 @@ final class AppLock: NSObject {
     static let shared = AppLock()
 
     private let defaults = UserDefaults.standard
-    private var cover: UIView?
+    /// One cover per window (an iPad can show several); all go up and come down together.
+    private var covers: [ObjectIdentifier: UIView] = [:]
+    private let windows = NSHashTable<UIWindow>.weakObjects()
     private var backgroundSince: Date?
     private var unlocking = false
-    private weak var window: UIWindow?
+    private var lockedAtLaunch = false
+    private var covered: Bool { !covers.isEmpty }
 
     var enabled: Bool { defaults.bool(forKey: "app_lock_enabled") }
     var delayMinutes: Int {
@@ -56,14 +59,26 @@ final class AppLock: NSObject {
 
     // MARK: Scene life cycle (SceneDelegate)
 
+    /// A new window: the first one at launch locks; a later one (an iPad's second window) is covered
+    /// only while the others are.
     func attach(_ window: UIWindow) {
-        self.window = window
-        if enabled { lock() }
+        windows.add(window)
+        if covered {
+            addCover(to: window)
+        } else if enabled && !lockedAtLaunch {
+            lockedAtLaunch = true
+            lock()
+        }
+    }
+
+    func detach(_ window: UIWindow) {
+        covers.removeValue(forKey: ObjectIdentifier(window))?.removeFromSuperview()
+        windows.remove(window)
     }
 
     /// Covers the screen for the app switcher's snapshot.
     func willResignActive() {
-        if enabled && cover == nil { showCover() }
+        if enabled && !covered { showCover() }
     }
 
     func didEnterBackground() {
@@ -97,7 +112,11 @@ final class AppLock: NSObject {
     }
 
     private func showCover() {
-        guard cover == nil, let window else { return }
+        for window in windows.allObjects { addCover(to: window) }
+    }
+
+    private func addCover(to window: UIWindow) {
+        guard covers[ObjectIdentifier(window)] == nil else { return }
         let view = UIView(frame: window.bounds)
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.backgroundColor = UIColor(named: "LaunchBackground") ?? .systemBackground
@@ -119,11 +138,11 @@ final class AppLock: NSObject {
             stack.centerYAnchor.constraint(equalTo: view.centerYAnchor),
         ])
         window.addSubview(view)
-        cover = view
+        covers[ObjectIdentifier(window)] = view
     }
 
     private func removeCover() {
-        cover?.removeFromSuperview()
-        cover = nil
+        for view in covers.values { view.removeFromSuperview() }
+        covers.removeAll()
     }
 }

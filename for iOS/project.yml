@@ -13,6 +13,8 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1,2"
+    # Where updates come from (UpdateCheck): the App Store workflow builds with "appstore".
+    AW_DISTRIBUTION: sideload
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     CLANG_ENABLE_OBJC_ARC: YES
     DEAD_CODE_STRIPPING: YES
@@ -101,6 +103,9 @@ targets:
       - path: Widgets
         excludes:
           - "**/*.md"
+          - PrivacyInfo.xcprivacy
+      - path: Widgets/PrivacyInfo.xcprivacy
+        buildPhase: resources
       - path: Shared
     settings:
       base:

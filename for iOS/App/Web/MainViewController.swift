@@ -10,12 +10,31 @@ final class MainViewController: UIViewController {
     private let loadingView = LoadingView()
     private var statusBarStyle: UIStatusBarStyle = .default
     private var loadedToken: String?
-    private var updateCheckedThisRun = false
+    /// Once per run, not per window.
+    private static var updateCheckedThisRun = false
+    /// The conversation this window was opened for ("在新窗口打开"), opened once the page is ready.
+    var initialSession: String?
 
     override var preferredStatusBarStyle: UIStatusBarStyle { statusBarStyle }
 
+    /// The window the user is in (an iPad or iPhone Duo can show several): where sheets the engine
+    /// asks for appear, where shared files and tapped notices go.
+    static weak var active: MainViewController?
+
+    /// This window, or no window has been in front yet.
+    var isActiveWindow: Bool { Self.active == nil || Self.active === self }
+
+    /// Makes this window the one things go to (it came to the front, or is the first).
+    private func claimActive() {
+        Self.active = self
+        BackupController.shared.main = self
+        DeviceLinkPickers.shared.main = self
+        ShareInbox.shared.main = self
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        claimActive()
         // A long-press menu item or a shortcut that started the app; the page itself may still be loading.
         QuickEntry.screenAppeared(self)
     }
@@ -24,9 +43,12 @@ final class MainViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = UIColor(named: "LaunchBackground") ?? .systemBackground
         bridge.controller = self
-        BackupController.shared.main = self
-        DeviceLinkPickers.shared.main = self
-        ShareInbox.shared.main = self
+        if Self.active == nil { claimActive() }
+        // A tap in another of this app's windows brings that one to the front.
+        NotificationCenter.default.addObserver(forName: UIScene.didActivateNotification, object: nil, queue: .main) { [weak self] note in
+            guard let self, let scene = note.object as? UIScene, scene === self.view.window?.windowScene else { return }
+            self.claimActive()
+        }
         // Files staged for a computer (up to 50 × 100 MB) would otherwise wait for the next pick.
         DispatchQueue.global(qos: .utility).async {
             ComputerSend.sweep()
@@ -39,15 +61,16 @@ final class MainViewController: UIViewController {
 
         // Back in the app after twelve hours: look for a new version again.
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            guard let self, self.updateCheckedThisRun else { return }
+            guard let self, Self.updateCheckedThisRun, self.isActiveWindow else { return }
             UpdateCheck.checkIfDue(from: self, atStart: false)
         }
         NotificationCenter.default.addObserver(forName: .openSessionRequested, object: nil, queue: .main) { [weak self] note in
-            guard let session = note.userInfo?["session_id"] as? String else { return }
-            self?.openSession(session, attempt: 0)
+            guard let self, self.isActiveWindow, let session = note.userInfo?["session_id"] as? String else { return }
+            self.openSession(session, attempt: 0)
         }
         // A tapped device link notice: its conversation, the computer's page or the hand-off list.
         NotificationCenter.default.addObserver(forName: .deviceLinkNoticeOpened, object: nil, queue: .main) { [weak self] note in
+            guard self?.isActiveWindow == true else { return }
             let info = note.userInfo ?? [:]
             if let session = info["session_id"] as? String, !session.isEmpty {
                 self?.openSession(session, attempt: 0)
@@ -57,6 +80,11 @@ final class MainViewController: UIViewController {
                 self?.openComputer(host, section: info["section"] as? String ?? "", attempt: 0)
             }
         }
+        // A new model service or key: ask about the service before anything goes to it (AiConsent).
+        NotificationCenter.default.addObserver(forName: .providerSettingsSaved, object: nil, queue: .main) { [weak self] _ in
+            guard let self, Self.active === self else { return }
+            AiConsent.ensure(from: self)
+        }
         // Reduce Transparency switched while the app runs: the glass turns solid (or back) at once.
         NotificationCenter.default.addObserver(forName: UIAccessibility.reduceTransparencyStatusDidChangeNotification,
                                                object: nil, queue: .main) { [weak self] _ in
@@ -64,7 +92,9 @@ final class MainViewController: UIViewController {
         }
 
         let engine = EngineController.shared
-        engine.onStateChange = { [weak self] state in self?.engineStateChanged(state) }
+        NotificationCenter.default.addObserver(forName: EngineController.stateChanged, object: nil, queue: .main) { [weak self] _ in
+            self?.engineStateChanged(EngineController.shared.state)
+        }
         engineStateChanged(engine.state)
         if engine.state == .stopped { engine.start() }
     }
@@ -191,6 +221,8 @@ final class MainViewController: UIViewController {
             loadingView.show(message: UiText.of("正在启动…", "Starting…"), error: nil)
         case .ready:
             loadConsole()
+            // The engine made its folders (tmp): keep the ones that can be made again out of backups.
+            DispatchQueue.global(qos: .utility).async { BackupExclusion.apply() }
         case .failed:
             let engine = EngineController.shared
             loadingView.show(message: UiText.of("引擎没有启动", "The engine did not start"), error: engine.lastError)
@@ -238,6 +270,11 @@ final class MainViewController: UIViewController {
         statusBarStyle = dark ? .lightContent : .darkContent
         setNeedsStatusBarAppearanceUpdate()
         if let parsed = UIColor(hex: color) { view.backgroundColor = parsed }
+    }
+
+    /// The iPhone Duo's fold as the system reports it, for the layout record.
+    func foldInfo() -> [String: Any] {
+        ["reported": false]
     }
 
     /// Runs a script in the page (native → page events: AgentMobileUi calls and CustomEvents).
@@ -303,8 +340,13 @@ extension MainViewController: WKNavigationDelegate {
                 self.loadingView.hide()
                 StartupRecord.update(page: "ready")
                 SmokeWalk.runIfRequested(self)
-                if !self.updateCheckedThisRun, !ProcessInfo.processInfo.arguments.contains("--smoke-walk") {
-                    self.updateCheckedThisRun = true
+                AiConsent.ensure(from: self)
+                if let session = self.initialSession {
+                    self.initialSession = nil
+                    self.openSession(session, attempt: 0)
+                }
+                if !Self.updateCheckedThisRun, !ProcessInfo.processInfo.arguments.contains("--smoke-walk") {
+                    Self.updateCheckedThisRun = true
                     UpdateCheck.checkIfDue(from: self, atStart: true)
                 }
             } else if attempt < 40 {

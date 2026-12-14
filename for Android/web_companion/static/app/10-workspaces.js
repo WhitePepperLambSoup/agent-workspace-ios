@@ -381,8 +381,9 @@
     }
   }
 
-  function openDrawer() {
-    if (disposed || layerOpen(elements.sessionDrawer)) return;
+  function openDrawer(event) {
+    if (disposed || toggleDockedSidebar(event?.currentTarget === elements.btnSessions)) return;
+    if (layerOpen(elements.sessionDrawer)) return;
     if (layerOpen(elements.settingsOverlay) && !closeMenu()) return;
     closeModelSheet({ instant: true, keepFocus: true });
     if (elements.drawerSearchInput.value) { elements.drawerSearchInput.value = ""; syncDrawerSearch(); }
@@ -398,7 +399,8 @@
   }
 
   function closeDrawer(options = {}) {
-    if (!layerOpen(elements.sessionDrawer)) return false;
+    // Docked beside the conversation on a wide screen: nothing to close.
+    if (!layerOpen(elements.sessionDrawer) || sidebarDocked()) return false;
     elements.appShell.inert = false;
     elements.btnSessions.setAttribute("aria-expanded", "false");
     elements.btnSessions.focus({ preventScroll: true });

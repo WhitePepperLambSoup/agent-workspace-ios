@@ -27,6 +27,10 @@
 	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<!-- "sideload" (the CI's IPAs: updates come from the GitHub releases) or "appstore" (the App
+	     Store workflow: updates come only from the App Store). UpdateCheck reads it. -->
+	<key>AWDistribution</key>
+	<string>$(AW_DISTRIBUTION)</string>
 	<!-- "Open in Agent Workspace" from other apps' share sheets and Files: the file is copied into the
 	     attachment inbox (ShareInbox). Documents shows in Files as On My iPhone › Agent Workspace,
 	     where workspaces can be made (WorkspaceFolders). -->
@@ -71,10 +75,16 @@
 		<key>UIColorName</key>
 		<string>LaunchBackground</string>
 	</dict>
+	<!-- Several windows on an iPad (and the iPhone Duo's inner screen): each is a page of its own
+	     on the one engine; a conversation can be opened in a new one (SceneDelegate). -->
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>io.github.whitepepperlambsoup.agentworkspace.conversation</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
-		<false/>
+		<true/>
 		<key>UISceneConfigurations</key>
 		<dict>
 			<key>UIWindowSceneSessionRoleApplication</key>

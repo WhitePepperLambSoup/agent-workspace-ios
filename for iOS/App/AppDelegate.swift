@@ -6,6 +6,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Folders the user picked as workspaces, reachable again before the engine starts.
         WorkspaceFolders.restoreAccess()
+        // Models and other things that can be fetched again stay out of iCloud backups.
+        DispatchQueue.global(qos: .utility).async { BackupExclusion.apply() }
         // Crash and exit reports from earlier runs arrive once this subscribes.
         ExitReports.shared.start()
         let registry = NativeRegistry.shared
@@ -27,6 +29,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         LocalModels.register(registry)
         ShortcutRunner.register(registry)
         PythonSandbox.register(registry)
+        AiConsent.register(registry)
         NotificationReply.registerCategory()
         registry.install()
         // Receives notification taps from the first moment, a cold start from a notice included.
@@ -35,6 +38,20 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         // With the on-device model chosen, its engine starts now in the background (Metal compiles
         // its kernels as it starts), not when the first message is sent.
         LocalModels.prepareIfSelected()
+        // The app as a whole, not each window: on an iPad moving between two of its windows is
+        // neither leaving the app (no lock cover) nor coming back to it (no engine check).
+        let center = NotificationCenter.default
+        center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { _ in
+            AppLock.shared.willResignActive()
+        }
+        center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
+            AppLock.shared.didEnterBackground()
+            EngineController.shared.enteredBackground()
+        }
+        center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            AppLock.shared.didBecomeActive()
+            EngineController.shared.becameActive()
+        }
         return true
     }
 
@@ -44,13 +61,35 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 }
 
+/// One window. An iPad shows several side by side; each has its own page on the one engine.
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
+
+    /// A conversation opened in a window of its own (MainViewController "在新窗口打开").
+    static let conversationActivity = "io.github.whitepepperlambsoup.agentworkspace.conversation"
+
+    /// Opens `sessionId` in a new window (iPad); false where the app shows one window only.
+    @discardableResult
+    static func openInNewWindow(_ sessionId: String) -> Bool {
+        guard UIApplication.shared.supportsMultipleScenes else { return false }
+        let activity = NSUserActivity(activityType: conversationActivity)
+        activity.userInfo = ["session_id": sessionId]
+        activity.targetContentIdentifier = sessionId
+        UIApplication.shared.requestSceneSessionActivation(nil, userActivity: activity, options: nil) { error in
+            NSLog("[scene] a new window was not opened: %@", error.localizedDescription)
+        }
+        return true
+    }
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: windowScene)
-        window.rootViewController = MainViewController()
+        let main = MainViewController()
+        let activity = connectionOptions.userActivities.first { $0.activityType == Self.conversationActivity }
+        if let sessionId = activity?.userInfo?["session_id"] as? String, !sessionId.isEmpty {
+            main.initialSession = String(sessionId.prefix(128))
+        }
+        window.rootViewController = main
         window.makeKeyAndVisible()
         self.window = window
         AppLock.shared.attach(window)
@@ -76,14 +115,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         ShareInbox.shared.receive(contexts.subtracting(links))
     }
 
-    func sceneWillResignActive(_ scene: UIScene) { AppLock.shared.willResignActive() }
-    func sceneDidEnterBackground(_ scene: UIScene) {
-        AppLock.shared.didEnterBackground()
-        EngineController.shared.enteredBackground()
-    }
-
-    func sceneDidBecomeActive(_ scene: UIScene) {
-        AppLock.shared.didBecomeActive()
-        EngineController.shared.becameActive()
+    func sceneDidDisconnect(_ scene: UIScene) {
+        if let window { AppLock.shared.detach(window) }
     }
 }

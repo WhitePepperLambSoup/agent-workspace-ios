@@ -58,6 +58,9 @@
       sheetButton("download", t("导出为 PDF"), (event) => void exportSession(session, "pdf", event.currentTarget)),
       sheetButton("image-plus", t("导出为长图"), (event) => void exportSession(session, "image", event.currentTarget)),
       sheetButton("book-open", t("做成图文教程"), (event) => void chooseTutorialTask(session, event.currentTarget)),
+      // An iPad (or another app that can show several windows) opens the conversation beside this one.
+      ...(typeof bridge?.openInNewWindow === "function"
+        ? [sheetButton("app-window", t("在新窗口打开"), () => { closeSessionSheet(); bridge.openInNewWindow(session.id); })] : []),
       sheetButton(archived ? "archive-restore" : "archive", archived ? t("恢复") : t("归档"),
         () => { closeSessionSheet(); void setSessionArchived(session, !archived); }, archived ? "data-session-restore" : "data-session-archive"),
     ];

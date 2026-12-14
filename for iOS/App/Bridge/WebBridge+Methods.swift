@@ -253,6 +253,14 @@ extension WebBridge {
             DispatchQueue.main.async { QuickEntry.publish() }
             return nil
         }
+        // Only where the app can show several windows (an iPad): the conversation menu then offers it.
+        if UIApplication.shared.supportsMultipleScenes {
+            register("openInNewWindow") { [weak self] args in
+                let sessionId = try args.string(0)
+                guard !sessionId.isEmpty, sessionId.count <= 128 else { return false }
+                return self?.onMain { SceneDelegate.openInNewWindow(sessionId) } ?? false
+            }
+        }
     }
 
     // MARK: Provider and model settings

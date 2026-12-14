@@ -292,7 +292,8 @@
     "trigger from an automation": ["快捷指令自动化触发", "捷徑自動化觸發", "Trigger from an automation", "オートメーションからのトリガー", "자동화에서 트리거"],
     "local models": ["本机模型引擎", "本機模型引擎", "On-device model engine", "端末内モデルのエンジン", "기기 내 모델 엔진"],
     "python sandbox": ["Python 沙盒", "Python 沙盒", "Python sandbox", "Python サンドボックス", "Python 샌드박스"],
-    "python packages from the network": ["联网下载 Python 包", "連網下載 Python 套件", "Python packages from the network", "ネットから Python パッケージを取得", "네트워크에서 Python 패키지 받기"]
+    "python packages from the network": ["联网下载 Python 包", "連網下載 Python 套件", "Python packages from the network", "ネットから Python パッケージを取得", "네트워크에서 Python 패키지 받기"],
+    "store readiness": ["上架检查（备份、隐私清单）", "上架檢查（備份、隱私清單）", "Store readiness (backups, privacy manifests)", "ストア公開の確認（バックアップ、プライバシーマニフェスト）", "스토어 출시 점검(백업, 개인정보 매니페스트)"]
   };
   function inLanguage(texts) {
     var index = selfCheckLanguages.indexOf((window.MobileI18n && window.MobileI18n.language) || "zh");

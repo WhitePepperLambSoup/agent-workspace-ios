@@ -295,6 +295,8 @@ struct ProviderSettings {
         if let summary = contextSummaryEnabled { stored["context_summary_enabled"] = String(summary) }
         if let lan = allowLanHttp { stored["allow_lan_http"] = String(lan) }
         try writeStored(stored)
+        // A cloud service the user has not agreed to yet is asked about now (AiConsent).
+        DispatchQueue.main.async { NotificationCenter.default.post(name: .providerSettingsSaved, object: nil) }
     }
 
     /// Switches to a downloaded on-device model (Android: MobileProviderSettings.selectLocalModel);

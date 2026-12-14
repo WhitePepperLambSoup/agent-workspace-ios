@@ -1,10 +1,20 @@
 import UIKit
 
-/// Looks for a newer release of the iOS app on GitHub (Android: UpdateChecker). A sideloaded app
-/// cannot replace itself, so a new version is offered as its release page, where the IPA is.
+/// Looks for a newer version of the app (Android: UpdateChecker). A sideloaded build looks at the
+/// GitHub releases and offers the release page, where the IPA is, since it cannot replace itself.
+/// An App Store build (AWDistribution "appstore", set by the App Store workflow) never points
+/// anywhere but the App Store: it asks the App Store for its own listing and opens it.
 enum UpdateCheck {
     static let repository = "WhitePepperLambSoup/agent-workspace-ios"
-    static let releasesPage = "https://github.com/\(repository)/releases"
+    static let githubReleasesPage = "https://github.com/\(repository)/releases"
+
+    static var fromAppStore: Bool {
+        (Bundle.main.infoDictionary?["AWDistribution"] as? String) == "appstore"
+    }
+
+    static var releasesPage: String {
+        fromAppStore ? (defaults.string(forKey: "update_store_page") ?? "https://apps.apple.com") : githubReleasesPage
+    }
     private static let autoCheckInterval: TimeInterval = 12 * 3600
     private static let startCheckGap: TimeInterval = 5 * 60
     private static let defaults = UserDefaults.standard
@@ -31,6 +41,7 @@ enum UpdateCheck {
         JSON.string([
             "version": installedVersion, "autoCheck": autoCheck, "lastCheckedMs": lastCheckedMs,
             "latestVersion": defaults.string(forKey: "update_latest_version") ?? "", "releasesPage": releasesPage,
+            "appStore": fromAppStore,
         ])
     }
 
@@ -66,13 +77,16 @@ enum UpdateCheck {
 
     private static func offer(_ release: Release, from main: MainViewController) {
         let notes = release.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        let how = fromAppStore
+            ? UiText.of("在 App Store 里更新，数据会保留。", "Update it in the App Store; your data stays.")
+            : UiText.of("在发布页下载 IPA，再用安装时的工具（如 Sideloadly、AltStore）装上，数据会保留。",
+                        "Download the IPA from the release page and install it with the tool you used before (such as Sideloadly or AltStore); your data stays.")
         let alert = UIAlertController(
             title: UiText.of("有新版本 \(release.version)", "Version \(release.version) is available"),
-            message: (notes.isEmpty ? "" : String(notes.prefix(600)) + "\n\n")
-                + UiText.of("在发布页下载 IPA，再用安装时的工具（如 Sideloadly、AltStore）装上，数据会保留。",
-                            "Download the IPA from the release page and install it with the tool you used before (such as Sideloadly or AltStore); your data stays."),
+            message: (notes.isEmpty ? "" : String(notes.prefix(600)) + "\n\n") + how,
             preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: UiText.of("打开发布页", "Open release page"), style: .default) { _ in
+        let open = fromAppStore ? UiText.of("打开 App Store", "Open App Store") : UiText.of("打开发布页", "Open release page")
+        alert.addAction(UIAlertAction(title: open, style: .default) { _ in
             UIApplication.shared.open(release.page)
         })
         alert.addAction(UIAlertAction(title: UiText.of("跳过这个版本", "Skip this version"), style: .default) { _ in
@@ -88,8 +102,37 @@ enum UpdateCheck {
         main.topPresenter().present(alert, animated: true)
     }
 
-    /// The newest app release: tagged vX.Y.Z, not a draft or pre-release, carrying an IPA.
     private static func fetchLatest(_ done: @escaping (Result<Release, Error>) -> Void) {
+        if fromAppStore { fetchStoreListing(done) } else { fetchGitHubRelease(done) }
+    }
+
+    /// The App Store's listing of this app in the user's region (the iTunes lookup service).
+    private static func fetchStoreListing(_ done: @escaping (Result<Release, Error>) -> Void) {
+        var components = URLComponents(string: "https://itunes.apple.com/lookup")!
+        components.queryItems = [
+            URLQueryItem(name: "bundleId", value: Bundle.main.bundleIdentifier ?? ""),
+            URLQueryItem(name: "country", value: (Locale.current.region?.identifier ?? "US").lowercased()),
+        ]
+        let request = URLRequest(url: components.url!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        URLSession.shared.dataTask(with: request) { data, response, error in
+            let result: Result<Release, Error> = Result {
+                if let error { throw error }
+                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                guard code == 200 else { throw UserFacingError("App Store HTTP \(code)") }
+                guard let object = (try? JSONSerialization.jsonObject(with: data ?? Data())) as? [String: Any],
+                      let listing = (object["results"] as? [[String: Any]])?.first,
+                      let version = listing.string("version"),
+                      let page = URL(string: listing.string("trackViewUrl") ?? "")
+                else { throw UserFacingError(UiText.of("App Store 里还没有这个 App", "The app is not in the App Store yet")) }
+                defaults.set(page.absoluteString, forKey: "update_store_page")
+                return Release(version: version, notes: listing.string("releaseNotes") ?? "", page: page)
+            }
+            DispatchQueue.main.async { done(result) }
+        }.resume()
+    }
+
+    /// The newest app release: tagged vX.Y.Z, not a draft or pre-release, carrying an IPA.
+    private static func fetchGitHubRelease(_ done: @escaping (Result<Release, Error>) -> Void) {
         var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(repository)/releases?per_page=30")!,
                                  cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")

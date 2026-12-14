@@ -23,7 +23,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, BinaryIO
 
-from ios_adapter import container_move
+from ios_adapter import ai_consent, container_move
 
 # Android's accessibility tools: iOS does not let an app read or operate other apps.
 ANDROID_SCREEN_TOOLS = ("android_observe", "android_action", "android_verify", "android_screenshot")
@@ -601,6 +601,8 @@ ADJUSTMENTS: dict[str, Callable[[ModuleType], None]] = {
     "android_adapter.speech": _adjust_speech,
     "android_adapter.speech_tools": _adjust_speech_tools,
     "mobile_semantic": _adjust_semantic,
+    # Nothing goes to a cloud AI service before the user agreed to it (ai_consent).
+    **{name: ai_consent.adjust_provider_module for name in ai_consent.PROVIDER_MODULES},
 }
 
 

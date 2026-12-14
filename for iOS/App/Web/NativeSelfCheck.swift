@@ -16,7 +16,7 @@ enum NativeSelfCheck {
         "create_pdf text", "create_pdf markdown", "render_pdf with text recognition", "long_image", "check_page", "browser",
         "pairing code from a picture", "files for a computer", "computers nearby", "share inbox", "device link notice",
         "schedule notices", "widgets", "system alarms", "trigger from an automation", "local models", "python sandbox",
-        "python packages from the network",
+        "python packages from the network", "store readiness",
     ]
 
     /// On someone's phone a check leaves their data alone; the start check's simulator has none.
@@ -382,6 +382,7 @@ enum NativeSelfCheck {
                     "accelerator": accelerator, "steps": seconds]
         }
         pythonChecks(record)
+        record("store readiness") { try storeReadiness() }
         var finished = header
         finished["finished_at"] = ISO8601DateFormatter().string(from: Date())
         save(results, done: true, header: finished)
@@ -515,6 +516,32 @@ enum NativeSelfCheck {
                     "second": timings(again, againSeconds)]
         }
         try? FileManager.default.removeItem(at: root)
+    }
+
+    /// What App Review looks at that the app itself can see: folders that can be fetched again stay
+    /// out of backups, both privacy manifests are in the bundle, and where updates come from.
+    private static func storeReadiness() throws -> [String: Any] {
+        BackupExclusion.apply()
+        let folders = BackupExclusion.status()
+        let backedUp = folders.filter { $0["excluded"] as? Bool != true }.compactMap { $0["folder"] as? String }
+        let appManifest = Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy") != nil
+        let extensions = (try? FileManager.default.contentsOfDirectory(
+            at: Bundle.main.builtInPlugInsURL ?? Bundle.main.bundleURL.appendingPathComponent("PlugIns"),
+            includingPropertiesForKeys: nil)) ?? []
+        let withoutManifest = extensions.filter { $0.pathExtension == "appex" }
+            .filter { !FileManager.default.fileExists(atPath: $0.appendingPathComponent("PrivacyInfo.xcprivacy").path) }
+            .map { $0.lastPathComponent }
+        let result: [String: Any] = [
+            "backups_skip": folders, "privacy_manifest": appManifest, "extensions": extensions.map { $0.lastPathComponent },
+            "distribution": UpdateCheck.fromAppStore ? "appstore" : "sideload",
+            "ai_consent_services": AiConsent.agreedHosts().count,
+        ]
+        var problems: [String] = []
+        if !backedUp.isEmpty { problems.append("backed up: " + backedUp.joined(separator: ", ")) }
+        if !appManifest { problems.append("no PrivacyInfo.xcprivacy in the app") }
+        if !withoutManifest.isEmpty { problems.append("no PrivacyInfo.xcprivacy in " + withoutManifest.joined(separator: ", ")) }
+        guard problems.isEmpty else { throw Failure(problems.joined(separator: "; ") + " — " + JSON.string(result)) }
+        return result
     }
 
     /// A QR code as a picture, as the desktop shows it (or as a dark-mode screenshot shows it).

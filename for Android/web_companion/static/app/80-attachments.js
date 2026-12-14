@@ -937,7 +937,8 @@
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && (closeModelSheet() || closeDrawer() || closeMenu())) event.preventDefault();
-    const dialog = layerOpen(sheet.layer) ? sheet.panel : layerOpen(elements.sessionDrawer) ? elements.sessionDrawerPanel
+    const dialog = layerOpen(sheet.layer) ? sheet.panel
+      : layerOpen(elements.sessionDrawer) && !sidebarDocked() ? elements.sessionDrawerPanel
       : layerOpen(elements.settingsOverlay) ? elements.settingsSheet : null;
     if (event.key !== "Tab" || !dialog) return;
     const controls = [...dialog.querySelectorAll("button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], summary, [tabindex]")]

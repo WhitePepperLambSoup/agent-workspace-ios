@@ -2577,3 +2577,30 @@ body.elder-mode #appShell { display: none; }
 .attachment-suggestions[hidden] { display: none; }
 .attachment-suggestions .suggestion-chip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 4px 11px; font-size: 13px; }
 .attachment-suggestions .suggestion-chip svg { width: 15px; height: 15px; }
+/* ---------- Wide screens: the conversation list docked beside the conversation ----------
+   98-wide-layout.js sets data-layout="wide" from 840 x 480 px (an iPad, an unfolded phone, an
+   Android tablet) and data-sidebar="docked" unless the list was put away. A reported fold
+   (--fold-left, set by the app) makes the list the left half. */
+:root[data-layout="wide"] { --sidebar-width: clamp(280px, 28vw, 340px); }
+:root[data-layout="wide"][data-fold] { --sidebar-width: var(--fold-left); }
+:root[data-sidebar="docked"] #sessionDrawer { inset: 0 auto 0 0; width: var(--sidebar-width); z-index: 5; }
+:root[data-sidebar="docked"] :is(#sessionDrawerBackdrop, #btnDrawerClose) { display: none; }
+:root[data-sidebar="docked"] #sessionDrawerPanel {
+  inset: 0; width: auto; height: auto; max-height: none; animation: none; touch-action: auto;
+}
+:root[data-sidebar="docked"]:not([data-style="glass"]) #sessionDrawerPanel {
+  border-radius: 0; box-shadow: none; border-right: 1px solid var(--border); background: var(--surface);
+}
+:root[data-sidebar="docked"][data-style="glass"] #sessionDrawerPanel { height: auto; margin: 8px 0 8px 8px; }
+:root[data-sidebar="docked"] #appShell { margin-left: var(--sidebar-width); padding-left: 0; }
+:root[data-sidebar="docked"] .drawer-header { padding-left: 14px; }
+/* The list goes with the conversation: not over 长辈模式 or the studio. */
+:root[data-sidebar="docked"] body.elder-mode #sessionDrawer,
+:root[data-sidebar="docked"][data-studio-view="true"] #sessionDrawer { display: none; }
+:root[data-sidebar="docked"] body.elder-mode #appShell,
+:root[data-sidebar="docked"][data-studio-view="true"] #appShell { margin-left: 0; }
+/* A folding screen the browser reports as two segments: the list on the left one. */
+@media (horizontal-viewport-segments: 2) {
+  :root[data-layout="wide"] { --sidebar-width: env(viewport-segment-right 0 0, 50vw); }
+  :root[data-sidebar="docked"] #appShell { width: auto; }
+}

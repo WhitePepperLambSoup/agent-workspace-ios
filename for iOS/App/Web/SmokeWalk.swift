@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 
 /// The CI start check's page walk (launched with --smoke-walk): after the page is ready it opens
 /// the menu and a few settings pages one by one and writes each step's name to
@@ -30,13 +30,83 @@ enum SmokeWalk {
         ]
     }()
 
+    /// The layout walk (--layout-walk, scripts/layout_shots.sh) on an iPad and an iPhone Duo: a few
+    /// pages at a wide size, then what size the window was, in diagnostics/layout.json.
+    private static let layoutSteps: [(name: String, script: String)] = {
+        func page(_ button: String) -> String {
+            "window.AgentMobileUi.openMenu(); window.AgentMobileUi.setSettingsPage('home'); document.getElementById('\(button)').click()"
+        }
+        return [
+            ("home", "document.getElementById('btnSetupClose')?.click()"),
+            ("composer", "var box = document.getElementById('promptInput'); if (box) { box.value = '帮我把这周的会议整理成表格'; box.dispatchEvent(new Event('input')); }"),
+            ("menu", "window.AgentMobileUi.openMenu()"),
+            ("appearance", page("btnAppearancePage")),
+            ("doctor", page("btnDoctorPage")),
+        ]
+    }()
+
+    static var isLayoutWalk: Bool { ProcessInfo.processInfo.arguments.contains("--layout-walk") }
+
     static func runIfRequested(_ main: MainViewController) {
         guard ProcessInfo.processInfo.arguments.contains("--smoke-walk") else { return }
         // The start check's own screenshot of the first screen comes first; then it writes "watching".
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+            if isLayoutWalk {
+                afterShot(of: "watching", limit: 180) { layoutStep(0, main) }
+                return
+            }
             recordBrokenPipe()
             recordGlass(main)
             afterShot(of: "watching", limit: 180) { step(0, main) }
+        }
+    }
+
+    private static func layoutStep(_ index: Int, _ main: MainViewController) {
+        guard index < layoutSteps.count else {
+            recordLayout(main) { mark("done") }
+            return
+        }
+        let step = layoutSteps[index]
+        main.evaluate("try { \(step.script); true } catch (e) { String(e) }") { value in
+            if let problem = value as? String { NSLog("[layout] %@: %@", step.name, problem) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                mark(step.name)
+                afterShot(of: step.name, limit: 30) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { layoutStep(index + 1, main) }
+                }
+            }
+        }
+    }
+
+    /// The window and the page as laid out: size classes, safe areas, the page's own width and
+    /// which layout it chose, and the fold if the device reports one (MainViewController.foldInfo).
+    private static func recordLayout(_ main: MainViewController, then next: @escaping () -> Void) {
+        let view = main.view!
+        let native: [String: Any] = [
+            "window": ["width": view.bounds.width, "height": view.bounds.height],
+            "screen": ["width": view.window?.windowScene?.screen.bounds.width ?? 0,
+                       "height": view.window?.windowScene?.screen.bounds.height ?? 0],
+            "safe_area": ["top": view.safeAreaInsets.top, "left": view.safeAreaInsets.left,
+                          "bottom": view.safeAreaInsets.bottom, "right": view.safeAreaInsets.right],
+            "horizontal_size_class": main.traitCollection.horizontalSizeClass == .regular ? "regular" : "compact",
+            "vertical_size_class": main.traitCollection.verticalSizeClass == .regular ? "regular" : "compact",
+            "idiom": UIDevice.current.userInterfaceIdiom == .pad ? "pad" : "phone",
+            "fold": main.foldInfo(),
+            "multiple_windows": UIApplication.shared.supportsMultipleScenes,
+        ]
+        let script = """
+        (function () {
+          var root = document.documentElement;
+          return JSON.stringify({ inner_width: window.innerWidth, inner_height: window.innerHeight,
+            layout: root.dataset.layout || "", fold: getComputedStyle(root).getPropertyValue("--aw-fold-left").trim(),
+            drawer_docked: !!document.querySelector("[data-layout=wide] #mobileDrawer, [data-layout=wide] .drawer") });
+        })()
+        """
+        main.evaluate(script) { value in
+            var report = native
+            report["page"] = (value as? String).flatMap { JSON.object($0) } ?? NSNull()
+            try? Data(JSON.string(report).utf8).write(to: AppPaths.diagnosticsDir.appendingPathComponent("layout.json"), options: .atomic)
+            next()
         }
     }
 

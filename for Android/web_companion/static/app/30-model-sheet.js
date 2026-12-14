@@ -491,7 +491,7 @@
   // The drawer follows a leftward swipe; the phone's bottom-sheet menu follows a pull on its header.
   motionApi()?.draggable(elements.sessionDrawerPanel, {
     axis: "x-", extras: [elements.sessionDrawerBackdrop],
-    canStart: (event) => !event.target.closest(".drawer-workspaces, input, textarea, select"),
+    canStart: (event) => !sidebarDocked() && !event.target.closest(".drawer-workspaces, input, textarea, select"),
     onDismiss: () => closeDrawer({ instant: true }),
   });
   motionApi()?.draggable(elements.settingsSheet, {

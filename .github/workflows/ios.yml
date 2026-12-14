@@ -15,8 +15,10 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26
-    timeout-minutes: 60
+    # Xcode 27.1 or later: an app built with an older SDK is shown letterboxed (an iPhone-sized
+    # window) on the iPhone Duo's inner screen; 27.1 also has the iPhone Duo simulator.
+    runs-on: xcode-27
+    timeout-minutes: 100
     defaults:
       run:
         working-directory: for iOS
@@ -32,6 +34,11 @@ jobs:
           xcodebuild -version
           xcrun simctl list runtimes
           python3 --version
+
+      # The declarations of the newer APIs as this SDK has them (build-logs/sdk-probe.txt).
+      - name: Probe the SDK
+        continue-on-error: true
+        run: bash scripts/probe_sdk.sh build/sdk-probe.txt
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -111,6 +118,11 @@ jobs:
       - name: Start in the simulator
         run: bash scripts/smoke_simulator.sh build/dd-sim/Build/Products/Debug-iphonesimulator/AgentWorkspace.app build/smoke
 
+      # Pictures and window sizes on an iPad and on the iPhone Duo's inner screen.
+      - name: Layout on iPad and iPhone Duo
+        continue-on-error: true
+        run: bash scripts/layout_shots.sh build/dd-sim/Build/Products/Debug-iphonesimulator/AgentWorkspace.app build/smoke/layout
+
       - name: Build for devices (unsigned)
         run: |
           status=0
@@ -127,6 +139,22 @@ jobs:
           if [ "$status" -ne 0 ]; then tail -60 build/xcodebuild-device.log; exit "$status"; fi
           test -d build/dd-device/Build/Products/Release-iphoneos/AgentWorkspace.app
           test -d build/dd-device/Build/Products/Release-iphoneos/AgentWorkspace.app/PlugIns/AgentWidgets.appex
+
+      # What App Review checks in the binary: no "itms-services" anywhere (Python's urllib had it),
+      # and a privacy manifest in the app and in each extension.
+      - name: Check the build for App Review
+        run: |
+          app=build/dd-device/Build/Products/Release-iphoneos/AgentWorkspace.app
+          if grep -rl --binary-files=text "itms-services" "$app"; then
+            echo "error: the app contains 'itms-services' (files above)" >&2
+            exit 1
+          fi
+          test -f "$app/PrivacyInfo.xcprivacy"
+          for extension in "$app"/PlugIns/*.appex; do
+            test -f "$extension/PrivacyInfo.xcprivacy" || { echo "error: no privacy manifest in $extension" >&2; exit 1; }
+          done
+          plutil -lint "$app/PrivacyInfo.xcprivacy" "$app"/PlugIns/*.appex/PrivacyInfo.xcprivacy
+          echo "ok: no itms-services; privacy manifests in the app and $(ls -d "$app"/PlugIns/*.appex | wc -l | tr -d ' ') extension(s)"
 
       - name: Package IPA
         run: bash scripts/make_unsigned_ipa.sh build/dd-device/Build/Products/Release-iphoneos/AgentWorkspace.app build/AgentWorkspace-unsigned.ipa
@@ -160,5 +188,6 @@ jobs:
           name: build-logs
           path: |
             for iOS/build/xcodebuild-*.log
+            for iOS/build/sdk-probe.txt
             for iOS/build/smoke/
           if-no-files-found: ignore

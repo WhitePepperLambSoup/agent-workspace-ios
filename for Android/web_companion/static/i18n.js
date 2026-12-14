@@ -1039,6 +1039,7 @@
     "标签": "Tags",
     "导出为 Markdown": "Export as Markdown",
     "导出为 PDF": "Export as PDF",
+    "在新窗口打开": "Open in a new window",
     "导出为长图": "Export as a long image",
     "归档": "Archive",
     "正在导出...": "Exporting...",

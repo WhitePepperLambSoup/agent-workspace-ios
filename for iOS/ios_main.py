@@ -73,6 +73,8 @@ def main() -> None:
     provider = start.get("provider") or {}
     # Code paths that differ from Android (no shell, no accessibility service) check this.
     os.environ["AGENT_WORKSPACE_MOBILE_OS"] = "ios"
+    # Where the app keeps the user's answers about cloud AI services (ios_adapter/ai_consent).
+    os.environ["AGENT_IOS_FILES_DIR"] = files_dir
     _use_bundled_certificates()
     import mobile_embedded
 

@@ -20,8 +20,9 @@ final class EngineController {
     private var generation = 0
     private var startedAt = Date()
 
-    /// Called on the main queue whenever the state changes.
-    var onStateChange: ((State) -> Void)?
+    /// Posted on the main queue whenever the state changes; every window's page listens (an iPad
+    /// can show several, all on this one engine).
+    static let stateChanged = Notification.Name("AgentWorkspaceEngineStateChanged")
 
     private init() {}
 
@@ -187,7 +188,7 @@ final class EngineController {
 
     private func setState(_ state: State) {
         self.state = state
-        onStateChange?(state)
+        NotificationCenter.default.post(name: Self.stateChanged, object: self)
     }
 
     // MARK: Native class for the engine
