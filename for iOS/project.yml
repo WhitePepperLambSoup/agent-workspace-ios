@@ -71,7 +71,10 @@ targets:
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) AGENT_APP"
         # AlarmKit exists from iOS 26; the app also runs on 17 and 18 without it.
         # Frameworks newer than iOS 17: the app still starts on 17 without them.
-        OTHER_LDFLAGS: "$(inherited) -weak_framework AlarmKit -weak_framework Translation -weak_framework FoundationModels -weak_framework VisualIntelligence"
+        # The Simulator SDK has no VisualIntelligence, so only device builds link it (its code is
+        # behind canImport and drops out of Simulator builds).
+        OTHER_LDFLAGS: "$(inherited) -weak_framework AlarmKit -weak_framework Translation -weak_framework FoundationModels"
+        "OTHER_LDFLAGS[sdk=iphoneos*]": "$(inherited) -weak_framework AlarmKit -weak_framework Translation -weak_framework FoundationModels -weak_framework VisualIntelligence"
         FRAMEWORK_SEARCH_PATHS: "$(PROJECT_DIR)/Support"
         HEADER_SEARCH_PATHS:
           - "$(BUILT_PRODUCTS_DIR)/Python.framework/Headers"

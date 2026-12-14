@@ -42,6 +42,14 @@ block() {  # swiftinterface file, label, start of a declaration (awk regex, no b
     echo "Xcode: $(xcodebuild -version | tr '\n' ' ')"
     echo "iOS SDK: $SDK"
     echo "watchOS SDK: ${WATCH_SDK:-none}"
+    SIM_SDK="$(xcrun --sdk iphonesimulator --show-sdk-path 2>/dev/null || true)"
+    for framework in VisualIntelligence FoundationModels AlarmKit Translation; do
+        if [ -d "$SIM_SDK/System/Library/Frameworks/$framework.framework" ]; then
+            echo "Simulator SDK has $framework"
+        else
+            echo "Simulator SDK has no $framework"
+        fi
+    done
     echo
     echo "=== simulator device types"
     xcrun simctl list devicetypes | grep -E "iPhone|iPad" | grep -v -E "iPad|iPhone [0-9]+( |$)|iPhone (SE|X)" | tail -40
