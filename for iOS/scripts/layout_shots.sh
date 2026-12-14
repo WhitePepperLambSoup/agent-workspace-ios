@@ -24,6 +24,8 @@ note() {  # what is happening, with the time, also kept in progress.txt
 }
 
 limit 60 "$SIMCTL" list devicetypes > "$OUT/devicetypes.txt" 2>&1 || true
+# Its commands, to see whether this Xcode can open or close the Duo's fold from a script.
+limit 60 "$SIMCTL" help > "$OUT/simctl-help.txt" 2>&1 || true
 
 # The newest runtime's available device whose name matches the pattern; when there is none, one is
 # made from the newest device type that matches and the newest runtime that runs it.
@@ -63,13 +65,18 @@ print("")
 PY
 }
 
-# A picture of every screen the device shows; a device with two screens needs --display.
-snap() {  # udid, file without .png, dir
-    local udid="$1" base="$2" display
-    limit 30 "$SIMCTL" io "$udid" screenshot "$base.png" >/dev/null 2>&1 && return
+# A picture of every screen the device shows; a device with two screens needs --display. What
+# simctl said when a try failed goes to snap-errors.txt (exit 142: stopped at the time limit).
+# The app keeps a picture of its own window too (layout-<step>.png, App/Web/SmokeWalk.swift).
+snap() {  # udid, file without .png
+    local udid="$1" base="$2" display errors
+    errors="$(dirname "$base")/snap-errors.txt"
+    echo "--- $(basename "$base") $(date +%H:%M:%S)" >> "$errors"
+    limit 30 "$SIMCTL" io "$udid" screenshot "$base.png" >/dev/null 2>>"$errors" && return
+    echo "default display: exit $?" >> "$errors"
     for display in Internal-1 Internal-2 internal external; do
-        limit 30 "$SIMCTL" io "$udid" screenshot --display="$display" "$base-$display.png" >/dev/null 2>&1 \
-            || rm -f "$base-$display.png"
+        limit 30 "$SIMCTL" io "$udid" screenshot --display="$display" "$base-$display.png" >/dev/null 2>>"$errors" \
+            || { echo "$display: exit $?" >> "$errors"; rm -f "$base-$display.png"; }
     done
 }
 
@@ -147,6 +154,7 @@ shoot() {  # label, device name pattern
     done
     note "[$label] walk: last step ${last:-none}"
     cp "$data/Library/Application Support/AgentWorkspace/diagnostics/layout.json" "$dir/" 2>/dev/null || true
+    cp "$data/Library/Application Support/AgentWorkspace/diagnostics/"layout-*.png "$dir/" 2>/dev/null || true
     cat "$dir/layout.json" 2>/dev/null || echo "[$label] (no layout.json)"
     echo
     limit 60 "$SIMCTL" terminate "$udid" "$BUNDLE_ID" 2>/dev/null || true

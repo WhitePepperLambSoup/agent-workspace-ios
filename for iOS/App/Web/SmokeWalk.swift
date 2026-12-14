@@ -70,6 +70,7 @@ enum SmokeWalk {
         main.evaluate("try { \(step.script); true } catch (e) { String(e) }") { value in
             if let problem = value as? String { NSLog("[layout] %@: %@", step.name, problem) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                saveWindowPicture(main, name: step.name)
                 mark(step.name)
                 afterShot(of: step.name, limit: 30) {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { layoutStep(index + 1, main) }
@@ -78,14 +79,39 @@ enum SmokeWalk {
         }
     }
 
+    /// A picture of the app's own window, in diagnostics/layout-<name>.png. The script's
+    /// `simctl io screenshot` ran out of time on every try on the iPhone Duo, so the walk keeps
+    /// one of its own as well.
+    private static func saveWindowPicture(_ main: MainViewController, name: String) {
+        guard let window = main.view.window else { return }
+        let picture = UIGraphicsImageRenderer(bounds: window.bounds).pngData { _ in
+            _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        try? picture.write(to: AppPaths.diagnosticsDir.appendingPathComponent("layout-\(name).png"), options: .atomic)
+    }
+
     /// The window and the page as laid out: size classes, safe areas, the page's own width and
     /// which layout it chose, and the fold if the device reports one (MainViewController.foldInfo).
     private static func recordLayout(_ main: MainViewController, then next: @escaping () -> Void) {
         let view = main.view!
+        let scene = view.window?.windowScene
+        let orientation: String = {
+            switch scene?.effectiveGeometry.interfaceOrientation ?? .unknown {
+            case .portrait: return "portrait"
+            case .portraitUpsideDown: return "portrait upside down"
+            case .landscapeLeft: return "landscape left"
+            case .landscapeRight: return "landscape right"
+            default: return "unknown"
+            }
+        }()
         let native: [String: Any] = [
             "window": ["width": view.bounds.width, "height": view.bounds.height],
-            "screen": ["width": view.window?.windowScene?.screen.bounds.width ?? 0,
-                       "height": view.window?.windowScene?.screen.bounds.height ?? 0],
+            "screen": ["width": scene?.screen.bounds.width ?? 0, "height": scene?.screen.bounds.height ?? 0],
+            "screen_pixels": ["width": scene?.screen.nativeBounds.width ?? 0,
+                              "height": scene?.screen.nativeBounds.height ?? 0],
+            "screen_scale": scene?.screen.scale ?? 0,
+            "orientation": orientation,
+            "window_scenes": UIApplication.shared.connectedScenes.filter { $0 is UIWindowScene }.count,
             "safe_area": ["top": view.safeAreaInsets.top, "left": view.safeAreaInsets.left,
                           "bottom": view.safeAreaInsets.bottom, "right": view.safeAreaInsets.right],
             "horizontal_size_class": main.traitCollection.horizontalSizeClass == .regular ? "regular" : "compact",
@@ -97,9 +123,10 @@ enum SmokeWalk {
         let script = """
         (function () {
           var root = document.documentElement;
+          // 98-wide-layout.js: data-layout="wide", data-sidebar="docked", data-fold and --fold-left.
           return JSON.stringify({ inner_width: window.innerWidth, inner_height: window.innerHeight,
-            layout: root.dataset.layout || "", fold: getComputedStyle(root).getPropertyValue("--aw-fold-left").trim(),
-            drawer_docked: !!document.querySelector("[data-layout=wide] #mobileDrawer, [data-layout=wide] .drawer") });
+            layout: root.dataset.layout || "", drawer_docked: root.dataset.sidebar === "docked",
+            fold: root.dataset.fold || "", fold_left: root.style.getPropertyValue("--fold-left").trim() });
         })()
         """
         main.evaluate(script) { value in
