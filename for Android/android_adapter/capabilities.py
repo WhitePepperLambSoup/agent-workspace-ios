@@ -654,10 +654,15 @@ def runtime_capabilities(runtime: Any | None = None) -> dict[str, Any]:
                 or (None if registered else "Tool is not registered in this runtime"),
             }
         )
+    # The iOS app runs the same embedded code (mobile_embedded sets the variable) but not Chaquopy.
+    if os.getenv("AGENT_WORKSPACE_MOBILE_OS") == "ios":
+        runtime = f"Python {sys.version_info.major}.{sys.version_info.minor} (iOS)"
+    elif os.getenv("AGENT_WORKSPACE_EMBEDDED_PYTHON") == "chaquopy":
+        runtime = "chaquopy"
+    else:
+        runtime = "termux"
     return {
-        "runtime": "chaquopy"
-        if os.getenv("AGENT_WORKSPACE_EMBEDDED_PYTHON") == "chaquopy"
-        else "termux",
+        "runtime": runtime,
         "embedded_python": os.getenv("AGENT_WORKSPACE_EMBEDDED_PYTHON") == "chaquopy",
         "termux_environment": bool(
             os.getenv("PREFIX")
