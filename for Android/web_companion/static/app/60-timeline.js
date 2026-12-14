@@ -342,6 +342,10 @@
     app_audit: t("应用体检"), manage_app: t("处理应用"),
     compose_sms: t("写好短信"), system_settings: t("调整手机设置"), system_status: t("查看手机状态"),
     find_contacts: t("查找联系人"), current_location: t("查看位置"),
+    // iOS only (for iOS/ios_adapter/ios_tools.py).
+    run_shortcut: t("运行快捷指令"), list_alarms: t("查看闹钟"), cancel_alarm: t("取消闹钟"),
+    list_reminders: t("查看提醒事项"), add_reminder: t("添加提醒事项"), complete_reminder: t("完成提醒事项"),
+    read_image_text: t("识别图片文字"), translate_text: t("翻译文本"),
     // Tools that ask for approval: the shelf names them in words too.
     android_action: t("操作手机"), speak_text: t("朗读"), copy_file: t("复制文件"), move_path: t("移动文件"),
     apply_patch: t("修改文件"), download_file: t("下载文件"), http_request: t("发送网络请求"), run_process: t("运行程序"),

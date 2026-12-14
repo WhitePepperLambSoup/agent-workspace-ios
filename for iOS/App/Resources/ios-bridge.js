@@ -226,6 +226,14 @@
     anchor.insertAdjacentElement(position, note);
   }
   function addIosNotes() {
+    // Conversation titles in Spotlight (App/Native/SpotlightIndex.swift).
+    addNote(document.getElementById("appLockHint"), "afterend", {
+      zh: "对话标题会出现在系统搜索里，点开即可进入对话，对话内容不会被收录。开启应用锁后标题会从搜索中移除；也可以在「设置」›「App」›「Agent Workspace」›「搜索」里关闭。",
+      "zh-Hant": "對話標題會出現在系統搜尋裡，點開即可進入對話，對話內容不會被收錄。開啟應用鎖後標題會從搜尋中移除；也可以在「設定」›「App」›「Agent Workspace」›「搜尋」裡關閉。",
+      en: "Conversation titles appear in system search and open the conversation when tapped; what was said is not indexed. Turning on the app lock removes them, or turn search off in Settings › Apps › Agent Workspace › Search.",
+      ja: "会話のタイトルはシステムの検索に表示され、タップすると会話が開きます。会話の内容は登録されません。アプリロックをオンにするとタイトルは検索から消えます。「設定」›「アプリ」›「Agent Workspace」›「検索」でオフにすることもできます。",
+      ko: "대화 제목이 시스템 검색에 표시되고 누르면 대화가 열립니다. 대화 내용은 등록되지 않습니다. 앱 잠금을 켜면 제목이 검색에서 사라지며, ‘설정’ › ‘앱’ › ‘Agent Workspace’ › ‘검색’에서 끌 수도 있습니다."
+    });
     // Shortcuts automations cannot see an unlock.
     var unlock = document.querySelector('#triggerKind option[value="unlock"]');
     if (unlock) unlock.remove();

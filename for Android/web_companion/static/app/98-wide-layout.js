@@ -2,9 +2,10 @@
   // beside the conversation instead of sliding over it. From 840 px wide (the width where a list
   // and a conversation both fit) and 480 px tall (a phone on its side stays as it is). The header's
   // list button puts the list away and brings it back; the choice is kept. A device that reports a
-  // fold sets --fold-left on <html> (iOS: MainViewController), and the list then fills the left
-  // half, like the left page of a book. ----
+  // fold down the middle (iOS: MainViewController calls AgentMobileUi.setFold) gets the list on the
+  // left half and the conversation on the right, like the two pages of a book, from 600 px wide. ----
   const wideLayoutQuery = window.matchMedia("(min-width: 840px) and (min-height: 480px)");
+  const foldLayoutQuery = window.matchMedia("(min-width: 600px) and (min-height: 480px)");
   const sidebarKey = "agent-mobile-sidebar-hidden";
   let sidebarHidden = readStorage(sidebarKey, false) === true;
   let sidebarWasDocked = false;  // as the last applyWideLayout left it
@@ -12,11 +13,28 @@
   function wideLayoutOn() { return document.documentElement.dataset.layout === "wide"; }
   function sidebarDocked() { return wideLayoutOn() && !sidebarHidden; }
 
+  // fold: { left, right } in CSS px from the page's left edge (a vertical fold), or null.
+  function setFold(fold) {
+    const root = document.documentElement;
+    const left = Number(fold?.left), right = Number(fold?.right);
+    const width = window.innerWidth;
+    if (Number.isFinite(left) && Number.isFinite(right) && right >= left && left > width * 0.3 && right < width * 0.7) {
+      root.dataset.fold = "vertical";
+      root.style.setProperty("--fold-left", `${Math.round(left)}px`);
+      root.style.setProperty("--fold-right", `${Math.round(right)}px`);
+    } else {
+      delete root.dataset.fold;
+      root.style.removeProperty("--fold-left");
+      root.style.removeProperty("--fold-right");
+    }
+    applyWideLayout();
+  }
+
   function applyWideLayout() {
     if (disposed) return;
     const root = document.documentElement;
     const wasDocked = sidebarWasDocked;
-    if (wideLayoutQuery.matches) root.dataset.layout = "wide";
+    if (wideLayoutQuery.matches || (root.dataset.fold && foldLayoutQuery.matches)) root.dataset.layout = "wide";
     else delete root.dataset.layout;
     const docked = sidebarDocked();
     if (docked) root.dataset.sidebar = "docked";
@@ -60,5 +78,7 @@
   }
 
   wideLayoutQuery.addEventListener("change", applyWideLayout);
+  foldLayoutQuery.addEventListener("change", applyWideLayout);
+  window.AgentMobileUi.setFold = setFold;
   applyWideLayout();
 

@@ -44,6 +44,8 @@ final class AppLock: NSObject {
             if success {
                 self.defaults.set(true, forKey: "app_lock_enabled")
                 self.defaults.set(minutes, forKey: "app_lock_delay_minutes")
+                // Conversation titles leave Spotlight while the app is locked.
+                SpotlightIndex.clear()
             }
             done(self.state())
         }

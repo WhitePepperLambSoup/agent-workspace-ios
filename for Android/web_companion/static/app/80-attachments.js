@@ -571,10 +571,12 @@
 
   elements.promptInput.addEventListener("input", () => { recoveredPendingDraft = null; saveDraft(); resizePrompt(); syncControls(); });
   // Soft keyboards have no Shift+Enter, so Enter inserts a line there; Ctrl+Enter always sends.
+  // A hardware keyboard on a touch device (the app sets data-hardware-keyboard) sends with Enter.
   const touchKeyboard = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)")?.matches === true;
   elements.promptInput.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
-    if (touchKeyboard && !event.ctrlKey && !event.metaKey) return;
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+    const hardwareKeyboard = document.documentElement.dataset.hardwareKeyboard === "true";
+    if (touchKeyboard && !hardwareKeyboard && !event.ctrlKey && !event.metaKey) return;
     event.preventDefault();
     sendPrompt();
   });
@@ -631,6 +633,13 @@
     closeAttachMenu();
     haptic();
     pickIntoConversation(() => bridge.pickShareInboxPhotos(), t("无法选择照片"), currentSessionId, false);
+  });
+  // Paper through the system's document camera (iOS), as one PDF in the open conversation.
+  $("btnAttachScan").hidden = typeof bridge?.scanShareInboxDocument !== "function";
+  $("btnAttachScan").addEventListener("click", () => {
+    closeAttachMenu();
+    haptic();
+    pickIntoConversation(() => bridge.scanShareInboxDocument(), t("无法打开文档扫描"), currentSessionId, false);
   });
   // Records until the user is done; the recording comes back as a new conversation with minutes.
   $("btnAttachVoiceNote").hidden = typeof bridge?.startVoiceNote !== "function";

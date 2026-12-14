@@ -1,3 +1,4 @@
+import GameController
 import UIKit
 import WebKit
 
@@ -12,6 +13,7 @@ final class MainViewController: UIViewController {
     private var loadedToken: String?
     /// Once per run, not per window.
     private static var updateCheckedThisRun = false
+    private static var spotlightRefreshedThisRun = false
     /// The conversation this window was opened for ("在新窗口打开"), opened once the page is ready.
     var initialSession: String?
 
@@ -84,6 +86,12 @@ final class MainViewController: UIViewController {
         NotificationCenter.default.addObserver(forName: .providerSettingsSaved, object: nil, queue: .main) { [weak self] _ in
             guard let self, Self.active === self else { return }
             AiConsent.ensure(from: self)
+        }
+        // A keyboard attached or taken off: Enter sends with one, makes a new line without.
+        for name in [Notification.Name.GCKeyboardDidConnect, .GCKeyboardDidDisconnect] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.evaluate(KeyCommands.keyboardScript())
+            }
         }
         // Reduce Transparency switched while the app runs: the glass turns solid (or back) at once.
         NotificationCenter.default.addObserver(forName: UIAccessibility.reduceTransparencyStatusDidChangeNotification,
@@ -272,9 +280,44 @@ final class MainViewController: UIViewController {
         if let parsed = UIColor(hex: color) { view.backgroundColor = parsed }
     }
 
-    /// The iPhone Duo's fold as the system reports it, for the layout record.
+    /// The iPhone Duo's fold as the system reports it (iOS 27.1: a .division reserved region), in the
+    /// web view's points, which are the page's CSS px. Also in the layout record.
     func foldInfo() -> [String: Any] {
-        ["reported": false]
+        guard #available(iOS 27.1, *), let webView else { return ["reported": false] }
+        let regions = webView.reservedRegions(kind: .division, options: .includeInactive)
+        guard let region = regions.first(where: { $0.isActive }) ?? regions.first else { return ["reported": false] }
+        let frame = region.frame, margins = region.margins
+        return [
+            "reported": true, "active": region.isActive, "count": regions.count,
+            "vertical": frame.height > frame.width,
+            "frame": [frame.minX, frame.minY, frame.width, frame.height].map { Double($0) },
+            "margins": [margins.top, margins.left, margins.bottom, margins.right].map { Double($0) },
+            // What the page keeps clear: the region and the room the system asks for beside it.
+            "left": Double(frame.minX - margins.left), "right": Double(frame.maxX + margins.right),
+        ]
+    }
+
+    /// The fold last sent to the page (as script text), so a layout pass that changes nothing is quiet.
+    private var foldSent: String?
+
+    /// Tells the page about a fold down the middle of the screen, or that there is none (folded
+    /// shut, a horizontal fold, another device). The page lays the list and the conversation on
+    /// either side of it (98-wide-layout.js).
+    private func sendFold() {
+        // Before the page is ready the call does nothing; the page-ready check sends it again.
+        guard webView != nil else { return }
+        let info = foldInfo()
+        let usable = info["active"] as? Bool == true && info["vertical"] as? Bool == true
+        let fold: Any = usable ? ["left": info["left"] ?? 0, "right": info["right"] ?? 0] : NSNull()
+        let script = "window.AgentMobileUi?.setFold?.(\(JSON.string(fold)));"
+        guard script != foldSent else { return }
+        foldSent = script
+        evaluate(script)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        sendFold()
     }
 
     /// Runs a script in the page (native → page events: AgentMobileUi calls and CustomEvents).
@@ -339,6 +382,9 @@ extension MainViewController: WKNavigationDelegate {
             if (value as? Bool) == true {
                 self.loadingView.hide()
                 StartupRecord.update(page: "ready")
+                self.evaluate(KeyCommands.keyboardScript())
+                self.foldSent = nil
+                self.sendFold()
                 SmokeWalk.runIfRequested(self)
                 AiConsent.ensure(from: self)
                 if let session = self.initialSession {
@@ -348,6 +394,10 @@ extension MainViewController: WKNavigationDelegate {
                 if !Self.updateCheckedThisRun, !ProcessInfo.processInfo.arguments.contains("--smoke-walk") {
                     Self.updateCheckedThisRun = true
                     UpdateCheck.checkIfDue(from: self, atStart: true)
+                }
+                if !Self.spotlightRefreshedThisRun {
+                    Self.spotlightRefreshedThisRun = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { SpotlightIndex.refresh() }
                 }
             } else if attempt < 40 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.checkPageReady(attempt: attempt + 1) }

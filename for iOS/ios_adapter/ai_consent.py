@@ -18,9 +18,10 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import httpx
+if TYPE_CHECKING:  # the engine has it; the CI's file-read check imports this without it
+    import httpx
 
 CONSENT_FILE = "ai-consent.json"
 FILES_DIR_VARIABLE = "AGENT_IOS_FILES_DIR"

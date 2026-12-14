@@ -1,4 +1,5 @@
-"NSCameraUsageDescription" = "拍照或录像后作为附件发给 AI，扫描电脑上的配对码，或拍照发给已配对的电脑。";
+"NSCameraUsageDescription" = "拍照、录像或扫描纸质文件后作为附件发给 AI，扫描电脑上的配对码，或拍照发给已配对的电脑。";
+"NSRemindersFullAccessUsageDescription" = "让 AI 查看你的提醒事项，在你批准后添加提醒，并按你的要求标记完成。";
 "NSMicrophoneUsageDescription" = "语音输入，以及录像作为附件时录下声音。";
 "NSLocalNetworkUsageDescription" = "连接局域网里的模型服务（如电脑上的 Ollama）或电脑版 Agent Workspace。";
 "NSCalendarsFullAccessUsageDescription" = "让 AI 查看你的日程，并在你批准后添加日程。";

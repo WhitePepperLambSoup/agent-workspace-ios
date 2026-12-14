@@ -26,6 +26,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         TriggerEvents.register(registry)
         WidgetData.register(registry)
         IosAlarms.register(registry)
+        PhoneReminders.register(registry)
+        PhoneVision.register(registry)
+        PhoneTranslation.register(registry)
         LocalModels.register(registry)
         ShortcutRunner.register(registry)
         PythonSandbox.register(registry)
@@ -47,6 +50,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
             AppLock.shared.didEnterBackground()
             EngineController.shared.enteredBackground()
+            SpotlightIndex.refreshOnLeaving()
         }
         center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             AppLock.shared.didBecomeActive()
@@ -58,6 +62,12 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
+    }
+
+    /// The menu bar (iPad) and the shortcut list shown while ⌘ is held.
+    override func buildMenu(with builder: UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        KeyCommands.build(builder)
     }
 }
 
@@ -89,6 +99,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         if let sessionId = activity?.userInfo?["session_id"] as? String, !sessionId.isEmpty {
             main.initialSession = String(sessionId.prefix(128))
         }
+        // Started from a conversation in Spotlight search.
+        if let sessionId = connectionOptions.userActivities.lazy.compactMap(SpotlightIndex.sessionId).first {
+            main.initialSession = sessionId
+        }
         window.rootViewController = main
         window.makeKeyAndVisible()
         self.window = window
@@ -107,6 +121,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
         receive(URLContexts)
+    }
+
+    /// A conversation tapped in Spotlight search while the app was running.
+    func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        guard let sessionId = SpotlightIndex.sessionId(from: userActivity) else { return }
+        NotificationCenter.default.post(name: .openSessionRequested, object: nil, userInfo: ["session_id": sessionId])
     }
 
     private func receive(_ contexts: Set<UIOpenURLContext>) {

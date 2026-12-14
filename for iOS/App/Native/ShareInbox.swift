@@ -1,9 +1,11 @@
 import AVFoundation
 import CryptoKit
 import ImageIO
+import PDFKit
 import PhotosUI
 import UIKit
 import UniformTypeIdentifiers
+import VisionKit
 
 /// Files given to the app from elsewhere before they reach a conversation (Android:
 /// ShareInboxController, ShareInboxStore, ShareInboxUpload): files opened in the app from another
@@ -499,7 +501,7 @@ final class ShareInbox {
 
     // MARK: Pickers, voice notes, other apps
 
-    /// "files", "photos" or "camera" from the message box; the page attaches the batch it gets back
+    /// "files", "photos", "camera" or "scan" from the message box; the page attaches the batch it gets back
     /// to the open conversation once its files arrive.
     func pick(_ kind: String) -> String {
         let batch = Self.newId()
@@ -728,6 +730,12 @@ final class TemporaryPick: NSObject, UIAdaptivePresentationControllerDelegate {
         let pick = TemporaryPick(completion)
         let controller: UIViewController
         switch kind {
+        case "scan":
+            // Paper scanned with the system's document camera (edges found, straightened, cleaned).
+            guard VNDocumentCameraViewController.isSupported else { return false }
+            let scanner = VNDocumentCameraViewController()
+            scanner.delegate = pick
+            controller = scanner
         case "camera":
             guard UIImagePickerController.isSourceTypeAvailable(.camera) else { return false }
             let camera = UIImagePickerController()
@@ -863,6 +871,52 @@ extension TemporaryPick: UIImagePickerControllerDelegate, UINavigationController
     func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
         picker.dismiss(animated: true)
         finish(nil)
+    }
+}
+
+extension TemporaryPick: VNDocumentCameraViewControllerDelegate {
+    /// The scanned pages as one PDF; read_document recognizes its text on the phone.
+    func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
+        controller.dismiss(animated: true)
+        let name = "scan-\(TemporaryPick.stamp()).pdf"
+        guard scan.pageCount > 0 else { return finish(nil) }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let document = PDFDocument()
+            for index in 0..<scan.pageCount {
+                // Full size scans run to several megabytes a page; 2000 px on the long side reads fine.
+                let page = TemporaryPick.scaled(scan.imageOfPage(at: index), longSide: 2000)
+                if let pdfPage = PDFPage(image: page) { document.insert(pdfPage, at: document.pageCount) }
+            }
+            do {
+                let folder = FileManager.default.temporaryDirectory.appendingPathComponent("pick-\(UUID().uuidString)", isDirectory: true)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let url = folder.appendingPathComponent(name)
+                guard document.pageCount > 0, document.write(to: url) else { throw CocoaError(.fileWriteUnknown) }
+                self.finish([(url: url, name: name)])
+            } catch {
+                self.finish([], [name])
+            }
+        }
+    }
+
+    func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) {
+        controller.dismiss(animated: true)
+        finish(nil)
+    }
+
+    func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) {
+        controller.dismiss(animated: true)
+        finish([], ["scan-\(TemporaryPick.stamp()).pdf"])
+    }
+
+    static func scaled(_ image: UIImage, longSide: CGFloat) -> UIImage {
+        let long = max(image.size.width, image.size.height)
+        guard long > longSide else { return image }
+        let factor = longSide / long
+        let size = CGSize(width: (image.size.width * factor).rounded(), height: (image.size.height * factor).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
     }
 }
 

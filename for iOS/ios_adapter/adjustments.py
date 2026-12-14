@@ -389,11 +389,14 @@ def _adjust_capabilities(module: ModuleType) -> None:
     configure = module.configure_android_registry
 
     def configure_android_registry(registry: Any, workspace: Any | None = None) -> dict[str, Any]:
-        """Android's tools, then run_python, the sandbox iOS has in place of commands."""
+        """Android's tools, then run_python, the sandbox iOS has in place of commands, and
+        read_image_text."""
         result = configure(registry, workspace)
+        from .ios_tools import add_workspace_tools
         from .python_tool import add_python_tool
 
         add_python_tool(registry)
+        add_workspace_tools(registry)
         if isinstance(result, dict):
             result["unavailable"] = dict(getattr(registry, "_android_unavailable", {}) or {})
         return result

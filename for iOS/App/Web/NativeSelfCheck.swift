@@ -134,6 +134,35 @@ enum NativeSelfCheck {
                 return ["pictures": outputs.count, "height": jsonValue(outputs.first?["height"])]
             }
         }
+        record("read_image_text") {
+            // A picture with two lines of text and a QR code, as read_image_text reads a workspace picture.
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("selfcheck-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let picture = folder.appendingPathComponent("sign.png")
+            let link = "https://example.com/selfcheck"
+            guard let code = CIFilter(name: "CIQRCodeGenerator", parameters: ["inputMessage": Data(link.utf8)])?.outputImage?
+                    .transformed(by: CGAffineTransform(scaleX: 10, y: 10)),
+                  let codeImage = CIContext().createCGImage(code, from: code.extent)
+            else { throw Failure("no QR code picture") }
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            format.opaque = true
+            try UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 700), format: format).pngData { context in
+                UIColor.white.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 1200, height: 700))
+                let style: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 56, weight: .semibold), .foregroundColor: UIColor.black]
+                ("第一行 first line" as NSString).draw(at: CGPoint(x: 60, y: 80), withAttributes: style)
+                ("合计 ¥42.00" as NSString).draw(at: CGPoint(x: 60, y: 200), withAttributes: style)
+                UIImage(cgImage: codeImage).draw(in: CGRect(x: 820, y: 330, width: 330, height: 330))
+            }.write(to: picture)
+            let answer = try PhoneVision.recognize(["path": picture.path])
+            let text = answer["text"] as? String ?? ""
+            let codes = (answer["barcodes"] as? [[String: Any]])?.compactMap { $0["value"] as? String } ?? []
+            guard text.contains("first line") || text.contains("第一行") else { throw Failure("recognized: \(text.prefix(120))") }
+            guard codes.contains(link) else { throw Failure("codes: \(codes)") }
+            return ["text": String(text.prefix(80)), "codes": codes.count, "languages": jsonValue(answer["languages"])]
+        }
 
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("selfcheck-\(UUID().uuidString)", isDirectory: true)
         let page = folder.appendingPathComponent("index.html")

@@ -2583,6 +2583,8 @@ body.elder-mode #appShell { display: none; }
    (--fold-left, set by the app) makes the list the left half. */
 :root[data-layout="wide"] { --sidebar-width: clamp(280px, 28vw, 340px); }
 :root[data-layout="wide"][data-fold] { --sidebar-width: var(--fold-left); }
+/* Nothing sits in the fold itself: the conversation starts on the right page. */
+:root[data-sidebar="docked"][data-fold] #appShell { margin-left: var(--fold-right); }
 :root[data-sidebar="docked"] #sessionDrawer { inset: 0 auto 0 0; width: var(--sidebar-width); z-index: 5; }
 :root[data-sidebar="docked"] :is(#sessionDrawerBackdrop, #btnDrawerClose) { display: none; }
 :root[data-sidebar="docked"] #sessionDrawerPanel {
@@ -2603,4 +2605,9 @@ body.elder-mode #appShell { display: none; }
 @media (horizontal-viewport-segments: 2) {
   :root[data-layout="wide"] { --sidebar-width: env(viewport-segment-right 0 0, 50vw); }
   :root[data-sidebar="docked"] #appShell { width: auto; }
+}
+/* Files dragged over the conversation (97-keys-and-drops.js). */
+#appShell[data-dropping="true"]::after {
+  content: ""; position: absolute; inset: 8px; z-index: 6; pointer-events: none;
+  border: 2px dashed rgba(var(--accent-rgb), .75); border-radius: var(--radius-lg); background: rgba(var(--accent-rgb), .07);
 }

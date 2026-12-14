@@ -1,4 +1,5 @@
 import UIKit
+import VisionKit
 
 /// The bridge methods, grouped as in Android's NativeJsBridge.
 extension WebBridge {
@@ -67,6 +68,9 @@ extension WebBridge {
         register("pickShareInboxFiles") { _ in inbox.pick("files") }
         register("pickShareInboxPhotos") { _ in inbox.pick("photos") }
         register("captureShareInboxPhoto") { _ in inbox.pick("camera") }
+        if VNDocumentCameraViewController.isSupported {
+            register("scanShareInboxDocument") { _ in inbox.pick("scan") }
+        }
         register("startVoiceNote") { _ in
             DispatchQueue.main.async { inbox.startVoiceNote() }
             return nil

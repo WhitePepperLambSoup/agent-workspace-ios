@@ -32,7 +32,7 @@ look() {  # framework, pattern, lines after
     echo "watchOS SDK: ${WATCH_SDK:-none}"
     echo
     echo "=== simulator device types"
-    xcrun simctl list devicetypes | grep -E "iPhone|iPad" | tail -30
+    xcrun simctl list devicetypes | grep -E "iPhone|iPad" | grep -v -E "iPad|iPhone [0-9]+( |$)|iPhone (SE|X)" | tail -40
     echo
     echo "=== simulator runtimes"
     xcrun simctl list runtimes
