@@ -90,7 +90,13 @@ final class EngineController {
     /// Polls for serve.token and checks /health, like WebUiActivity's start-up wait.
     private func waitForServer(generation current: Int) {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            // A build machine's Simulator takes 140 s or more to start the engine (a phone takes a
+            // fraction of that), and longer while another Simulator runs.
+            #if targetEnvironment(simulator)
+            let deadline = Date().addingTimeInterval(480)
+            #else
             let deadline = Date().addingTimeInterval(180)
+            #endif
             while Date() < deadline {
                 guard let self, self.generation == current, PythonEngine.isRunning() || self.state == .starting else { return }
                 // Only the port this engine wrote after it bound it (the files are cleared before each

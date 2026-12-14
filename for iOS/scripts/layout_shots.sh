@@ -74,7 +74,7 @@ snap() {  # udid, file without .png, dir
 }
 
 shoot() {  # label, device name pattern
-    local label="$1" pattern="$2" udid dir data status walk shot start step last
+    local label="$1" pattern="$2" udid dir data status walk shot start step last state log_pid walk_limit
     note "[$label] looking for a simulator matching '$pattern'"
     udid="$(device_udid "$pattern")"
     dir="$OUT/$label"
@@ -103,24 +103,39 @@ shoot() {  # label, device name pattern
         return
     fi
     note "[$label] installed, launching"
+    "$SIMCTL" spawn "$udid" log stream --level debug --style compact \
+        --predicate 'process == "AgentWorkspace"' > "$dir/app.log" 2>&1 &
+    log_pid=$!
     limit 120 "$SIMCTL" launch "$udid" "$BUNDLE_ID" --smoke-walk --layout-walk >/dev/null || note "[$label] launch did not answer"
     data="$(limit 60 "$SIMCTL" get_app_container "$udid" "$BUNDLE_ID" data)"
     status="$data/Library/Application Support/AgentWorkspace/diagnostics/startup.json"
     walk="$data/Library/Application Support/AgentWorkspace/diagnostics/walk.txt"
     shot="$data/Library/Application Support/AgentWorkspace/diagnostics/walk-shot.txt"
     start=$(date +%s)
-    while [ $(( $(date +%s) - start )) -lt 300 ]; do
+    # The engine's own deadline in the Simulator is 480 s (App/Engine/EngineController.swift).
+    while [ $(( $(date +%s) - start )) -lt 510 ]; do
         state="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("engine",""), d.get("page",""))' "$status" 2>/dev/null || true)"
         [ "$state" = "ready ready" ] && break
         case "$state" in failed*) break ;; esac
         sleep 2
     done
     note "[$label] start-up: ${state:-none} after $(( $(date +%s) - start )) s"
+    cp "$status" "$dir/startup.json" 2>/dev/null || true
+    case "$state" in
+        "ready ready") ;;
+        *)
+            cat "$dir/startup.json" 2>/dev/null || true
+            echo "--- [$label] last app log lines ---"
+            tail -n 60 "$dir/app.log" 2>/dev/null || true
+            ;;
+    esac
     snap "$udid" "$dir/start"
     printf 'watching' > "$shot"
     last=""
     start=$(date +%s)
-    while [ $(( $(date +%s) - start )) -lt 240 ]; do
+    walk_limit=240
+    [ "$state" = "ready ready" ] || walk_limit=0
+    while [ $(( $(date +%s) - start )) -lt "$walk_limit" ]; do
         step="$(cat "$walk" 2>/dev/null || true)"
         if [ -n "$step" ] && [ "$step" != "$last" ]; then
             [ "$step" = "done" ] && break
@@ -135,6 +150,7 @@ shoot() {  # label, device name pattern
     cat "$dir/layout.json" 2>/dev/null || echo "[$label] (no layout.json)"
     echo
     limit 60 "$SIMCTL" terminate "$udid" "$BUNDLE_ID" 2>/dev/null || true
+    kill "$log_pid" 2>/dev/null || true
     limit 120 "$SIMCTL" shutdown "$udid" 2>/dev/null || true
     note "[$label] done"
 }

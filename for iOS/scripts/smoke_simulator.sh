@@ -113,6 +113,10 @@ fi
 cp "$STATUS" "$OUT/startup.json" 2>/dev/null || true
 cp -R "$DATA/Library/Application Support/AgentWorkspace/diagnostics" "$OUT/diagnostics" 2>/dev/null || true
 echo "Start-up result: $result after $(( $(date +%s) - start )) s"
+# The layout step boots other Simulators next; this one running beside them slowed their start-up
+# past the engine's deadline.
+xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
+xcrun simctl shutdown "$UDID" 2>/dev/null || true
 cat "$OUT/startup.json" 2>/dev/null || true
 if [ "$result" != "ready" ]; then
     echo "--- last app log lines ---"

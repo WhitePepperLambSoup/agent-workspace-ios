@@ -1,3 +1,4 @@
+import CoreImage
 import ImageIO
 import UIKit
 import Vision
@@ -71,10 +72,21 @@ enum PhoneVision {
                 "box": [round3(box.minX), round3(1 - box.maxY), round3(box.width), round3(box.height)],
             ])
         }
-        let barcodes: [[String: Any]] = (codes.results ?? []).compactMap { code in
+        var barcodes: [[String: Any]] = (codes.results ?? []).compactMap { code in
             guard let payload = code.payloadStringValue, !payload.isEmpty else { return nil }
             return ["kind": code.symbology.rawValue.replacingOccurrences(of: "VNBarcodeSymbology", with: ""),
                     "value": String(payload.prefix(4000))]
+        }
+        // Core Image's QR detector where Vision finds no code (the Simulator, some older devices),
+        // as DeviceLink.decodeQr does for pairing codes. It reads QR codes only.
+        if barcodes.isEmpty {
+            let detector = CIDetector(ofType: CIDetectorTypeQRCode, context: nil,
+                                      options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])
+            let picture = CIImage(cgImage: image).oriented(orientation)
+            barcodes = (detector?.features(in: picture) ?? []).compactMap { feature in
+                guard let text = (feature as? CIQRCodeFeature)?.messageString, !text.isEmpty else { return nil }
+                return ["kind": "QR", "value": String(text.prefix(4000))]
+            }
         }
         return [
             "text": lines.compactMap { $0["text"] as? String }.joined(separator: "\n"),

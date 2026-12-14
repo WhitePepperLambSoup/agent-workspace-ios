@@ -421,6 +421,15 @@ enum NativeSelfCheck {
                 "request_id": UUID().uuidString, "instructions": "Answer in one short sentence.",
                 "prompt": "What is 2 + 3?", "max_output_tokens": 60,
             ]))) ?? [:]
+            #if targetEnvironment(simulator)
+            // The Simulator reports the model as available whenever the OS supports it, but answers
+            // come from the Mac it runs on; a build machine without Apple Intelligence cannot answer.
+            if answer["ok"] as? Bool != true {
+                return ["available": true, "answered": false,
+                        "skipped": "the Mac running the Simulator has no usable on-device model",
+                        "error": String(JSON.string(answer).prefix(300))]
+            }
+            #endif
             guard answer["ok"] as? Bool == true, (answer["text"] as? String ?? "").contains("5") else {
                 throw Failure("answer: \(JSON.string(answer).prefix(300))")
             }

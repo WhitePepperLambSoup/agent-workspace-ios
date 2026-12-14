@@ -121,8 +121,9 @@ jobs:
       - name: Layout on iPad and iPhone Duo
         continue-on-error: true
         # A stuck simulator call once used up the job's whole time; the script limits each call,
-        # and this keeps the device build and the uploads even if something still hangs.
-        timeout-minutes: 30
+        # and this keeps the device build and the uploads even if something still hangs. Each
+        # device takes about 20 minutes here (boot 3-4, install 4-5, engine start up to 8, walk).
+        timeout-minutes: 50
         run: bash scripts/layout_shots.sh build/dd-sim/Build/Products/Debug-iphonesimulator/AgentWorkspace.app build/smoke/layout
 
       - name: Build for devices (unsigned)
