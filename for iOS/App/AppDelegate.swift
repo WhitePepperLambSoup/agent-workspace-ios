@@ -29,6 +29,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         PhoneReminders.register(registry)
         PhoneVision.register(registry)
         PhoneTranslation.register(registry)
+        AppleModel.register(registry)
         LocalModels.register(registry)
         ShortcutRunner.register(registry)
         PythonSandbox.register(registry)
@@ -37,6 +38,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         registry.install()
         // Receives notification taps from the first moment, a cold start from a notice included.
         _ = TaskMonitor.shared
+        // The watch app can wake the app in the background to ask something (WatchLink).
+        WatchLink.shared.start()
         QuickEntry.publish()
         // With the on-device model chosen, its engine starts now in the background (Metal compiles
         // its kernels as it starts), not when the first message is sent.

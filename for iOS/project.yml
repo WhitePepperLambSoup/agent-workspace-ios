@@ -54,6 +54,13 @@ targets:
       - target: AgentShare
         embed: true
         codeSign: false
+      # The Apple Watch app, in the app's Watch folder (what Xcode's "Embed Watch Content" does).
+      - target: AgentWatch
+        embed: true
+        codeSign: false
+        copy:
+          destination: productsDirectory
+          subpath: "$(CONTENTS_FOLDER_PATH)/Watch"
     settings:
       base:
         PRODUCT_NAME: AgentWorkspace
@@ -63,7 +70,8 @@ targets:
         # Shared/ code that only the app runs (the intents' work) is behind this flag.
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) AGENT_APP"
         # AlarmKit exists from iOS 26; the app also runs on 17 and 18 without it.
-        OTHER_LDFLAGS: "$(inherited) -weak_framework AlarmKit"
+        # Frameworks newer than iOS 17: the app still starts on 17 without them.
+        OTHER_LDFLAGS: "$(inherited) -weak_framework AlarmKit -weak_framework Translation -weak_framework FoundationModels -weak_framework VisualIntelligence"
         FRAMEWORK_SEARCH_PATHS: "$(PROJECT_DIR)/Support"
         HEADER_SEARCH_PATHS:
           - "$(BUILT_PRODUCTS_DIR)/Python.framework/Headers"
@@ -151,3 +159,33 @@ targets:
         SKIP_INSTALL: YES
         APPLICATION_EXTENSION_API_ONLY: YES
         "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+
+  # The Apple Watch app (watchOS 10 and later): the phone's tasks, the start of each reply, a new
+  # question or a reply by dictation, and one approval at a time. The work runs on the iPhone
+  # (App/Native/WatchLink.swift); the two share Shared/WatchProtocol.swift.
+  AgentWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: Watch
+        excludes:
+          - "**/*.md"
+          - PrivacyInfo.xcprivacy
+      - path: Watch/PrivacyInfo.xcprivacy
+        buildPhase: resources
+      - path: Shared/WatchProtocol.swift
+    settings:
+      base:
+        PRODUCT_NAME: AgentWatch
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.whitepepperlambsoup.agentworkspace.watchkitapp
+        # The iPhone app it belongs to (WKCompanionAppBundleIdentifier in Watch/Info.plist).
+        AW_COMPANION_BUNDLE_ID: io.github.whitepepperlambsoup.agentworkspace
+        INFOPLIST_FILE: Watch/Info.plist
+        TARGETED_DEVICE_FAMILY: "4"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGNING_REQUIRED: NO
+        DEVELOPMENT_TEAM: ""
+        SKIP_INSTALL: YES

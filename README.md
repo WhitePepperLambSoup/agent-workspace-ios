@@ -16,7 +16,7 @@
 2. 用 [Sideloadly](https://sideloadly.io/) 或 [AltStore](https://altstore.io/) 以你自己的 Apple ID 签名并安装。
 3. 在 iPhone 的「设置 → 通用 → VPN 与设备管理」里信任你的开发者证书；iOS 16 及以上还要在「设置 → 隐私与安全性」里打开「开发者模式」。
 
-免费 Apple ID 签名的应用 7 天后需要重新签名（Sideloadly / AltStore 可以自动续签），同一账号最多同时装 3 个这样的应用。应用带一个小组件扩展，签名时会多用一个 App ID（免费账号每周 10 个）。
+免费 Apple ID 签名的应用 7 天后需要重新签名（Sideloadly / AltStore 可以自动续签），同一账号最多同时装 3 个这样的应用。应用带小组件、分享扩展和 Apple Watch 应用，签名时一共用 4 个 App ID（免费账号每周 10 个）；不用手表的话，签名工具里可以去掉手表应用。
 
 同一次运行里还有 `AgentWorkspace-widget-data-unsigned-ipa`：内容相同，但申请了 App Group，让「任务」和「AI 卡片」小组件能读到应用的数据。签名工具要能为你的 Apple ID 注册 App Group 才能装上；装不上就用上面那个，其他功能都一样。
 
@@ -48,6 +48,14 @@
 | 连接电脑版（扫描配对码、查找同一网络里的电脑、互发文件和文字、交接任务、电脑消息通知） | 已完成，待真机验证；应用退到后台后暂停收发 |
 | iOS 26、27 的液态玻璃：「玻璃」外观按 iOS 调过材质和高光（iOS 27 加深边缘），按住玻璃按钮时会微微鼓起；跟随系统的「降低透明度」「增强对比度」；iOS 26 起新安装默认用玻璃外观；启动页按钮和提示用系统玻璃；应用图标有深色和着色版本 | 已完成，待真机验证 |
 | 本机模型（Qwen3.5、Qwen3、Gemma 4 E2B，与安卓版同一个 llama.cpp 引擎和同一批模型；用 Metal GPU 加速；Qwen3.5 能看图；知识库语义搜索） | 已完成，模拟器里引擎能启动，待真机验证；能跑多大的模型取决于 iPhone 的内存 |
+| iPad：屏幕够宽时对话列表留在对话旁边（可以收起）、多个窗口（对话可以在新窗口打开）、键盘快捷键（菜单栏和 ⌘ 列表；接实体键盘时回车发送）、拖入或粘贴文件即作为附件 | 已完成，待真机验证 |
+| iPhone Duo：按系统报告的折痕分栏，内屏展开时对话列表在左半边、对话在右半边 | 已完成，待真机验证（需要 iOS 27.1） |
+| 扫描纸质文件成 PDF、提醒事项（查看；添加需要批准；完成）、识别图片里的文字和二维码（在手机上）、离线翻译（iOS 26 起）、对话标题出现在聚焦搜索里（应用锁打开时不出现） | 已完成，待真机验证 |
+| 分享扩展：在其他应用的分享菜单里选 Agent Workspace，文件、照片和视频进附件收件箱，文字和链接进输入框；需要含小组件数据的安装包 | 已完成，待真机验证 |
+| Apple 端侧模型（iOS 26 起、打开了 Apple 智能的设备）：在模型配置里选「Apple 端侧模型」，模型在手机上运行，对话不发给云端模型服务；能用提醒事项、搜索、读写文件等少量工具，上下文较短，适合简单任务 | 已完成，待真机验证 |
+| 专注模式过滤（在某个专注模式里让任务通知安静送达）、视觉智能（iOS 26 起，把相机或截屏的画面放进新对话） | 已完成，待真机验证 |
+| Apple Watch 应用（watchOS 10 起）：看 iPhone 上的任务和回复的开头，用听写提新问题或接着说，批准或拒绝一次请求；任务在 iPhone 上运行，应用锁打开时手表上不显示对话内容 | 已完成，待真机验证 |
+| 上架准备：第一次发给某个云端模型服务前先征得同意，App Store 版只从 App Store 更新，隐私清单，模型和缓存不进 iCloud 备份；App Store 工作流（自动签名，上传 TestFlight，见 docs/app-store.md） | 已完成，待用开发者账号验证 |
 
 ### iOS 的限制和替代做法
 
@@ -55,11 +63,11 @@
 | --- | --- | --- |
 | 在「时钟」里设闹钟和计时器 | 应用不能往「时钟」里加闹钟 | iOS 26 起是系统级闹钟：静音模式下也响，锁屏全屏提醒；「时钟」里看不到，问 AI「我有哪些闹钟」可以查看和删除。更早的系统用到点响铃的通知 |
 | 调音量、勿扰模式、Wi‑Fi、蓝牙 | 应用不能改这些开关 | AI 可以运行你在「快捷指令」里做好的快捷指令（每次先请你批准），例如用「设定音量」「设定专注模式」「设定无线局域网」做几个快捷指令，告诉 AI 名字即可；也可以去控制中心 |
-| 截屏提问、圈选提问 | 应用不能截取其他应用的画面 | 快捷指令里有「交给 Agent」：把「截屏」和它放进一个快捷指令，设为辅助功能里的「轻点背面」或操作按钮，截屏后直接问 |
+| 截屏提问、圈选提问 | 应用不能截取其他应用的画面 | 快捷指令里有「交给 Agent」：把「截屏」和它放进一个快捷指令，设为辅助功能里的「轻点背面」或操作按钮，截屏后直接问；iOS 26 起也可以在视觉智能（相机控制或截屏）的结果里选「问 Agent Workspace」 |
 | 通知里直接回复 | — | 长按「任务已完成」的通知可以直接回复，对话在后台接着进行 |
 | 定时任务准点在后台运行 | 应用不能常驻后台 | 到点发通知，打开应用即运行；或用快捷指令的「特定时间」自动化运行「运行到期的 Agent 定时任务」 |
 | 充电、Wi‑Fi、打开应用等自动触发 | 应用收不到这些系统事件 | 应用在前台时直接响应；其他时候用快捷指令的自动化运行「触发 Agent 自动规则」 |
-| 在终端里运行 Python 脚本、`pip install` | 应用不能启动其他进程 | AI 用「运行 Python」在沙盒里运行代码（[Pyodide](https://pyodide.org/)，Python 3.14 的 WebAssembly 版本，在隔离的网页进程里运行，代码不能联网）。numpy、matplotlib（图表里的中文能正常显示）随应用安装，离线也能用；pandas、scipy 等 Pyodide 自带的包和 PyPI 上的纯 Python 包在第一次用到时下载，之后留在手机上。沙盒在任务开始时提前启动，空闲 5 分钟后释放；每次只拷入改动过的工作区文件 |
+| 在终端里运行 Python 脚本、`pip install` | 应用不能启动其他进程 | AI 用「运行 Python」在沙盒里运行代码（[Pyodide](https://pyodide.org/)，Python 3.14 的 WebAssembly 版本，在隔离的网页进程里运行）。代码默认不能联网；需要时 AI 会列出要访问的网站（最多 10 个），你批准这次运行后，代码只能访问这些网站和它们的子域名，本机和局域网地址一律拒绝。numpy、matplotlib（图表里的中文能正常显示）随应用安装，离线也能用；pandas、scipy 等 Pyodide 自带的包和 PyPI 上的纯 Python 包在第一次用到时下载，之后留在手机上。沙盒在任务开始时提前启动，空闲 5 分钟后释放；每次只拷入改动过的工作区文件 |
 
 下面这些 iOS 版没有，也没有替代做法：
 
@@ -105,7 +113,7 @@ GitHub Actions builds every push on a cloud Mac and starts the app in the iOS Si
 2. Sign and install `AgentWorkspace-unsigned.ipa` with your own Apple ID using [Sideloadly](https://sideloadly.io/) or [AltStore](https://altstore.io/).
 3. Trust your developer certificate under Settings → General → VPN & Device Management; on iOS 16 and later, also turn on Developer Mode under Settings → Privacy & Security.
 
-Apps signed with a free Apple ID must be signed again after 7 days (Sideloadly and AltStore can do it automatically), and one account can have at most 3 such apps installed. The app has a widget extension, which takes one more App ID when signing (a free account gets 10 a week).
+Apps signed with a free Apple ID must be signed again after 7 days (Sideloadly and AltStore can do it automatically), and one account can have at most 3 such apps installed. The app comes with widgets, a share extension and an Apple Watch app, four App IDs in all when signing (a free account gets 10 a week); without a watch, the signing tool can leave the watch app out.
 
 The same run also has `AgentWorkspace-widget-data-unsigned-ipa`: the same app, asking for an App Group so the Tasks and AI card widgets can read the app's data. It installs only where the signing tool can register an App Group for your Apple ID; otherwise use the plain IPA, which has everything else.
 
@@ -137,6 +145,14 @@ Once installed, Menu → Device & tools → Run self-check tests whether documen
 | Desktop link (scanning the pairing code, finding computers on the same network, sending files and text both ways, handing over tasks, notices from the computer) | Done, not yet checked on a device; pauses while the app is in the background |
 | Liquid Glass on iOS 26 and 27: the Glass style tuned for iOS (material and highlights; a darker edge on iOS 27), glass buttons that swell slightly while held; follows Reduce Transparency and Increase Contrast; new installs on iOS 26 and later start in the Glass style; system glass on the start screen's buttons and notices; dark and tinted app icons | Done, not yet checked on a device |
 | On-device models (Qwen3.5, Qwen3, Gemma 4 E2B: the same llama.cpp engine and models as on Android; Metal GPU acceleration; Qwen3.5 reads pictures; semantic knowledge-base search) | Done, the engine starts in the Simulator, not yet checked on a device; how large a model runs depends on the iPhone's memory |
+| iPad: on a wide enough screen the conversation list stays beside the conversation (it can be put away), several windows (a conversation can open in a new one), keyboard shortcuts (the menu bar and the ⌘ list; Return sends with a hardware keyboard), files dropped or pasted in become attachments | Done, not yet checked on a device |
+| iPhone Duo: split at the fold the system reports, with the conversation list on the left half of the open inner screen and the conversation on the right | Done, not yet checked on a device (needs iOS 27.1) |
+| Scanning paper into a PDF, Reminders (listing; adding asks first; completing), reading text, QR codes and barcodes in pictures (on the device), offline translation (iOS 26 and later), conversation titles in Spotlight (none while the app lock is on) | Done, not yet checked on a device |
+| Share extension: pick Agent Workspace in another app's share sheet; files, photos and videos go to the attachment inbox, text and links into the message box; needs the IPA with widget data | Done, not yet checked on a device |
+| Apple's on-device model (iOS 26 and later, on devices with Apple Intelligence on): choose Apple on-device in the model profiles; the model runs on the device and conversations do not go to a cloud model service; it has a few tools (Reminders, search, reading and writing files) and a short context, for simple tasks | Done, not yet checked on a device |
+| Focus filter (task notices arrive quietly in a chosen Focus), visual intelligence (iOS 26 and later: what the camera or a screenshot shows goes into a new conversation) | Done, not yet checked on a device |
+| Apple Watch app (watchOS 10 and later): the iPhone's tasks and the start of each reply, a new question or a reply by dictation, allowing or declining one request; tasks run on the iPhone, and no conversation text reaches the watch while the app lock is on | Done, not yet checked on a device |
+| Store readiness: consent before a conversation first goes to a cloud model service, App Store builds update from the App Store only, privacy manifests, models and caches kept out of iCloud backups; an App Store workflow (automatic signing, upload to TestFlight; docs/app-store.md) | Done, not yet checked with a developer account |
 
 ### iOS limits and what the iOS version does instead
 
@@ -144,11 +160,11 @@ Once installed, Menu → Device & tools → Run self-check tests whether documen
 | --- | --- | --- |
 | Alarms and timers in the Clock app | Apps cannot add alarms to the Clock app | From iOS 26 they are system alarms: they ring in silent mode and fill the Lock Screen. The Clock app does not list them; ask the AI which alarms you have to see or remove them. Older iOS versions get a notification with a sound |
 | Volume, Do Not Disturb, Wi‑Fi, Bluetooth | Apps cannot change these switches | The AI can run shortcuts you made in the Shortcuts app (asking you each time), for example a few built with Set Volume, Set Focus or Set Wi-Fi: tell the AI their names. Control Center works too |
-| Asking about the screen, circle to ask | Apps cannot capture other apps' screens | Shortcuts has Send to Agent: put it after Take Screenshot in a shortcut and set that as Back Tap in Accessibility or as the Action button |
+| Asking about the screen, circle to ask | Apps cannot capture other apps' screens | Shortcuts has Send to Agent: put it after Take Screenshot in a shortcut and set that as Back Tap in Accessibility or as the Action button. From iOS 26, visual intelligence (the Camera Control, or a screenshot) also offers Ask Agent Workspace |
 | Replying from a notification | — | Long-press a Task completed notification to reply; the conversation goes on in the background |
 | Schedules that run on time in the background | Apps cannot stay running in the background | A notification at the due time, and the task runs when you open the app; or a Time of Day automation in Shortcuts running Run due Agent schedules |
 | Automatic triggers (charging, Wi‑Fi, opening an app and others) | Apps do not get these system events | Handled directly while the app is in front; at other times a Shortcuts automation runs Run Agent rule |
-| Running Python scripts and `pip install` in the terminal | Apps cannot start other processes | The AI runs code in a sandbox with Run Python ([Pyodide](https://pyodide.org/), Python 3.14 built for WebAssembly, running in an isolated web process with no network access for the code). numpy and matplotlib (Chinese text in charts included) come with the app and work offline; pandas, scipy and the other packages Pyodide builds, and pure-Python packages from PyPI, download the first time they are used and stay on the phone. The sandbox starts ahead of time when a task begins and is let go after 5 idle minutes; only workspace files that changed are copied in |
+| Running Python scripts and `pip install` in the terminal | Apps cannot start other processes | The AI runs code in a sandbox with Run Python ([Pyodide](https://pyodide.org/), Python 3.14 built for WebAssembly, running in an isolated web process). The code has no network access unless the AI names the sites it needs (up to 10): once you approve the run, it can reach only those sites and their subdomains, never local or private addresses. numpy and matplotlib (Chinese text in charts included) come with the app and work offline; pandas, scipy and the other packages Pyodide builds, and pure-Python packages from PyPI, download the first time they are used and stay on the phone. The sandbox starts ahead of time when a task begins and is let go after 5 idle minutes; only workspace files that changed are copied in |
 
 The iOS version does not have these, and there is no way around them:
 

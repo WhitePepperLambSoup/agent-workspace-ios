@@ -287,6 +287,7 @@
     "create_pdf markdown": ["生成 PDF（Markdown 和公式）", "產生 PDF（Markdown 與公式）", "Create a PDF (Markdown and math)", "PDF 作成（Markdown と数式）", "PDF 만들기(Markdown과 수식)"],
     "render_pdf with text recognition": ["PDF 转图片并识别文字", "PDF 轉圖片並辨識文字", "Render a PDF and recognize its text", "PDF を画像にして文字認識", "PDF를 이미지로 바꾸고 글자 인식"],
     long_image: ["拼长图", "拼長圖", "Long picture", "縦長画像の作成", "긴 이미지 만들기"],
+    read_image_text: ["识别图片文字和二维码", "辨識圖片文字與 QR 碼", "Text and codes in a picture", "画像の文字とコードの読み取り", "이미지 속 글자와 코드 읽기"],
     check_page: ["网页检查", "網頁檢查", "Page check", "ページのチェック", "페이지 검사"],
     browser: ["应用内浏览器", "應用內瀏覽器", "In-app browser", "アプリ内ブラウザ", "앱 내 브라우저"],
     "pairing code from a picture": ["从图片识别配对码", "從圖片辨識配對碼", "Pairing code from a picture", "画像からペアリングコードを読み取る", "이미지에서 페어링 코드 읽기"],
@@ -302,6 +303,8 @@
     "python sandbox": ["Python 沙盒", "Python 沙盒", "Python sandbox", "Python サンドボックス", "Python 샌드박스"],
     "python packages from the network": ["联网下载 Python 包", "連網下載 Python 套件", "Python packages from the network", "ネットから Python パッケージを取得", "네트워크에서 Python 패키지 받기"],
     "python network": ["Python 联网", "Python 連網", "Python network access", "Python のネット接続", "Python 네트워크 접속"],
+    "apple model": ["Apple 端侧模型", "Apple 裝置端模型", "Apple on-device model", "Apple のデバイス上モデル", "Apple 기기 내 모델"],
+    "apple watch": ["Apple Watch 应用", "Apple Watch App", "Apple Watch app", "Apple Watch アプリ", "Apple Watch 앱"],
     "store readiness": ["上架检查（备份、隐私清单）", "上架檢查（備份、隱私清單）", "Store readiness (backups, privacy manifests)", "ストア公開の確認（バックアップ、プライバシーマニフェスト）", "스토어 출시 점검(백업, 개인정보 매니페스트)"]
   };
   function inLanguage(texts) {

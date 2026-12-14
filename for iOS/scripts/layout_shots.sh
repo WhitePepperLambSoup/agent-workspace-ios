@@ -9,17 +9,32 @@ set -uo pipefail
 APP="$1"
 OUT="$2"
 BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")"
+SIMCTL="$(xcrun -f simctl)"
 mkdir -p "$OUT"
-xcrun simctl list devicetypes > "$OUT/devicetypes.txt" 2>&1 || true
+
+# Every simctl call has a time limit: one that never returned once held the job until its
+# 100-minute limit, with no log left. perl's alarm survives exec, so the call itself is stopped.
+limit() {  # seconds, command...
+    local secs="$1"
+    shift
+    perl -e 'alarm shift @ARGV; exec @ARGV or die "exec: $!\n"' "$secs" "$@"
+}
+note() {  # what is happening, with the time, also kept in progress.txt
+    echo "[$(date +%H:%M:%S)] $*" | tee -a "$OUT/progress.txt"
+}
+
+limit 60 "$SIMCTL" list devicetypes > "$OUT/devicetypes.txt" 2>&1 || true
 
 # The newest runtime's available device whose name matches the pattern; when there is none, one is
 # made from the newest device type that matches and the newest runtime that runs it.
 device_udid() {
-    python3 - "$1" <<'PY'
+    python3 - "$1" "$SIMCTL" <<'PY'
 import json, re, subprocess, sys
 pattern = re.compile(sys.argv[1], re.I)
+SIMCTL = sys.argv[2]
 def simctl(*args):
-    return json.loads(subprocess.run(["xcrun", "simctl", "list", *args, "--json"], capture_output=True, text=True).stdout)
+    return json.loads(subprocess.run([SIMCTL, "list", *args, "--json"], capture_output=True, text=True,
+                                     timeout=120).stdout)
 def version(identifier):
     m = re.search(r"iOS-(\d+)-(\d+)", identifier)
     return (int(m.group(1)), int(m.group(2))) if m else None
@@ -40,8 +55,8 @@ for t in reversed(types):
     fits = [r for r in runtimes if any(s["identifier"] == t["identifier"] for s in r.get("supportedDeviceTypes", []))]
     if fits:
         runtime = max(fits, key=lambda r: version(r["identifier"]))
-        made = subprocess.run(["xcrun", "simctl", "create", t["name"], t["identifier"], runtime["identifier"]],
-                              capture_output=True, text=True)
+        made = subprocess.run([SIMCTL, "create", t["name"], t["identifier"], runtime["identifier"]],
+                              capture_output=True, text=True, timeout=180)
         print(made.stdout.strip())
         sys.exit()
 print("")
@@ -51,30 +66,45 @@ PY
 # A picture of every screen the device shows; a device with two screens needs --display.
 snap() {  # udid, file without .png, dir
     local udid="$1" base="$2" display
-    xcrun simctl io "$udid" screenshot "$base.png" >/dev/null 2>&1 && return
+    limit 30 "$SIMCTL" io "$udid" screenshot "$base.png" >/dev/null 2>&1 && return
     for display in Internal-1 Internal-2 internal external; do
-        xcrun simctl io "$udid" screenshot --display="$display" "$base-$display.png" >/dev/null 2>&1 || rm -f "$base-$display.png"
+        limit 30 "$SIMCTL" io "$udid" screenshot --display="$display" "$base-$display.png" >/dev/null 2>&1 \
+            || rm -f "$base-$display.png"
     done
 }
 
 shoot() {  # label, device name pattern
     local label="$1" pattern="$2" udid dir data status walk shot start step last
+    note "[$label] looking for a simulator matching '$pattern'"
     udid="$(device_udid "$pattern")"
     dir="$OUT/$label"
     mkdir -p "$dir"
     if [ -z "$udid" ]; then
-        echo "[$label] no simulator matching '$pattern' in this Xcode: skipped" | tee "$dir/skipped.txt"
+        note "[$label] no simulator matching '$pattern' in this Xcode: skipped"
+        echo "no simulator matching '$pattern'" > "$dir/skipped.txt"
         return
     fi
-    echo "[$label] $pattern: $udid"
-    xcrun simctl boot "$udid" 2>/dev/null || true
-    xcrun simctl bootstatus "$udid" -b >/dev/null
-    xcrun simctl io "$udid" enumerate > "$dir/displays.txt" 2>&1 || true
-    xcrun simctl ui "$udid" > "$dir/ui.txt" 2>&1 || true
-    xcrun simctl spawn "$udid" defaults write -g AppleLanguages -array zh-Hans en || true
-    xcrun simctl install "$udid" "$APP"
-    xcrun simctl launch "$udid" "$BUNDLE_ID" --smoke-walk --layout-walk >/dev/null
-    data="$(xcrun simctl get_app_container "$udid" "$BUNDLE_ID" data)"
+    note "[$label] $pattern: $udid, booting"
+    limit 300 "$SIMCTL" boot "$udid" 2>/dev/null || true
+    if ! limit 420 "$SIMCTL" bootstatus "$udid" -b >/dev/null; then
+        note "[$label] did not finish booting within 7 min: skipped"
+        echo "did not boot" > "$dir/skipped.txt"
+        limit 120 "$SIMCTL" shutdown "$udid" 2>/dev/null || true
+        return
+    fi
+    note "[$label] booted, installing"
+    limit 30 "$SIMCTL" io "$udid" enumerate > "$dir/displays.txt" 2>&1 || true
+    limit 30 "$SIMCTL" ui "$udid" > "$dir/ui.txt" 2>&1 || true
+    limit 60 "$SIMCTL" spawn "$udid" defaults write -g AppleLanguages -array zh-Hans en || true
+    if ! limit 300 "$SIMCTL" install "$udid" "$APP"; then
+        note "[$label] install failed or took over 5 min: skipped"
+        echo "not installed" > "$dir/skipped.txt"
+        limit 120 "$SIMCTL" shutdown "$udid" 2>/dev/null || true
+        return
+    fi
+    note "[$label] installed, launching"
+    limit 120 "$SIMCTL" launch "$udid" "$BUNDLE_ID" --smoke-walk --layout-walk >/dev/null || note "[$label] launch did not answer"
+    data="$(limit 60 "$SIMCTL" get_app_container "$udid" "$BUNDLE_ID" data)"
     status="$data/Library/Application Support/AgentWorkspace/diagnostics/startup.json"
     walk="$data/Library/Application Support/AgentWorkspace/diagnostics/walk.txt"
     shot="$data/Library/Application Support/AgentWorkspace/diagnostics/walk-shot.txt"
@@ -85,7 +115,7 @@ shoot() {  # label, device name pattern
         case "$state" in failed*) break ;; esac
         sleep 2
     done
-    echo "[$label] start-up: ${state:-none} after $(( $(date +%s) - start )) s"
+    note "[$label] start-up: ${state:-none} after $(( $(date +%s) - start )) s"
     snap "$udid" "$dir/start"
     printf 'watching' > "$shot"
     last=""
@@ -100,12 +130,13 @@ shoot() {  # label, device name pattern
         fi
         sleep 1
     done
-    echo "[$label] walk: last step ${last:-none}"
+    note "[$label] walk: last step ${last:-none}"
     cp "$data/Library/Application Support/AgentWorkspace/diagnostics/layout.json" "$dir/" 2>/dev/null || true
     cat "$dir/layout.json" 2>/dev/null || echo "[$label] (no layout.json)"
     echo
-    xcrun simctl terminate "$udid" "$BUNDLE_ID" 2>/dev/null || true
-    xcrun simctl shutdown "$udid" 2>/dev/null || true
+    limit 60 "$SIMCTL" terminate "$udid" "$BUNDLE_ID" 2>/dev/null || true
+    limit 120 "$SIMCTL" shutdown "$udid" 2>/dev/null || true
+    note "[$label] done"
 }
 
 shoot ipad "^iPad Pro 13-inch"

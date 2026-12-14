@@ -97,6 +97,7 @@ final class TaskMonitor: NSObject {
         let changes = tracker.accept(snapshots, enabled: enabled)
         let active = snapshots.filter { $0.state == "running" || $0.state == "queued" }
         WidgetData.tasks(snapshots)
+        WatchLink.shared.tasks(tasks)
         DispatchQueue.main.async {
             TaskActivities.shared.sync(snapshots)
             for change in changes { self.publish(change) }
@@ -146,6 +147,8 @@ final class TaskMonitor: NSObject {
             // Long-press to reply: the conversation goes on (NotificationReply).
             content.categoryIdentifier = NotificationReply.category
         }
+        // A Focus with Agent Workspace's filter on (FocusFilter.swift).
+        FocusQuiet.apply(to: content, approval: change.task.state == "waiting_approval")
         center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
     }
 

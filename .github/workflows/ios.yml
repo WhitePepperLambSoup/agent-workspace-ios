@@ -107,7 +107,6 @@ jobs:
             -project AgentWorkspace.xcodeproj \
             -scheme AgentWorkspace \
             -configuration Debug \
-            -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/dd-sim \
             > build/xcodebuild-sim.log 2>&1 || status=$?
@@ -121,6 +120,9 @@ jobs:
       # Pictures and window sizes on an iPad and on the iPhone Duo's inner screen.
       - name: Layout on iPad and iPhone Duo
         continue-on-error: true
+        # A stuck simulator call once used up the job's whole time; the script limits each call,
+        # and this keeps the device build and the uploads even if something still hangs.
+        timeout-minutes: 30
         run: bash scripts/layout_shots.sh build/dd-sim/Build/Products/Debug-iphonesimulator/AgentWorkspace.app build/smoke/layout
 
       - name: Build for devices (unsigned)
@@ -130,7 +132,6 @@ jobs:
             -project AgentWorkspace.xcodeproj \
             -scheme AgentWorkspace \
             -configuration Release \
-            -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build/dd-device \
             CODE_SIGNING_ALLOWED=NO \
@@ -140,6 +141,7 @@ jobs:
           test -d build/dd-device/Build/Products/Release-iphoneos/AgentWorkspace.app
           test -d build/dd-device/Build/Products/Release-iphoneos/AgentWorkspace.app/PlugIns/AgentWidgets.appex
           test -d build/dd-device/Build/Products/Release-iphoneos/AgentWorkspace.app/PlugIns/AgentShare.appex
+          test -d build/dd-device/Build/Products/Release-iphoneos/AgentWorkspace.app/Watch/AgentWatch.app
 
       # What App Review checks in the binary: no "itms-services" anywhere (Python's urllib had it),
       # and a privacy manifest in the app and in each extension.
@@ -154,8 +156,9 @@ jobs:
           for extension in "$app"/PlugIns/*.appex; do
             test -f "$extension/PrivacyInfo.xcprivacy" || { echo "error: no privacy manifest in $extension" >&2; exit 1; }
           done
-          plutil -lint "$app/PrivacyInfo.xcprivacy" "$app"/PlugIns/*.appex/PrivacyInfo.xcprivacy
-          echo "ok: no itms-services; privacy manifests in the app and $(ls -d "$app"/PlugIns/*.appex | wc -l | tr -d ' ') extension(s)"
+          test -f "$app/Watch/AgentWatch.app/PrivacyInfo.xcprivacy" || { echo "error: no privacy manifest in the watch app" >&2; exit 1; }
+          plutil -lint "$app/PrivacyInfo.xcprivacy" "$app"/PlugIns/*.appex/PrivacyInfo.xcprivacy "$app/Watch/AgentWatch.app/PrivacyInfo.xcprivacy"
+          echo "ok: no itms-services; privacy manifests in the app, the watch app and $(ls -d "$app"/PlugIns/*.appex | wc -l | tr -d ' ') extension(s)"
 
       - name: Package IPA
         run: bash scripts/make_unsigned_ipa.sh build/dd-device/Build/Products/Release-iphoneos/AgentWorkspace.app build/AgentWorkspace-unsigned.ipa

@@ -13,10 +13,11 @@ import UIKit
 enum NativeSelfCheck {
     /// The checks in the order they run (the page shows progress against this list).
     static let checks = [
-        "create_pdf text", "create_pdf markdown", "render_pdf with text recognition", "long_image", "check_page", "browser",
+        "create_pdf text", "create_pdf markdown", "render_pdf with text recognition", "long_image", "read_image_text",
+        "check_page", "browser",
         "pairing code from a picture", "files for a computer", "computers nearby", "share inbox", "device link notice",
         "schedule notices", "widgets", "system alarms", "trigger from an automation", "local models", "python sandbox",
-        "python packages from the network", "python network", "store readiness",
+        "python packages from the network", "python network", "apple model", "apple watch", "store readiness",
     ]
 
     /// On someone's phone a check leaves their data alone; the start check's simulator has none.
@@ -411,6 +412,47 @@ enum NativeSelfCheck {
                     "accelerator": accelerator, "steps": seconds]
         }
         pythonChecks(record)
+        // Apple's on-device model (AppleModel.swift): why it cannot run here, or a short answer and a
+        // tool call when it can. Simulators and CI machines have no Apple Intelligence.
+        record("apple model") {
+            let status = AppleModel.status()
+            guard status["available"] as? Bool == true else { return ["available": false, "reason": jsonValue(status["reason"])] }
+            let answer = JSON.object(AppleModel.respond(JSON.string([
+                "request_id": UUID().uuidString, "instructions": "Answer in one short sentence.",
+                "prompt": "What is 2 + 3?", "max_output_tokens": 60,
+            ]))) ?? [:]
+            guard answer["ok"] as? Bool == true, (answer["text"] as? String ?? "").contains("5") else {
+                throw Failure("answer: \(JSON.string(answer).prefix(300))")
+            }
+            let parameters: [String: Any] = [
+                "type": "object", "required": ["title"],
+                "properties": ["title": ["type": "string"], "due": ["type": "string", "description": "YYYY-MM-DDTHH:MM"]],
+            ]
+            let reminder: [String: Any] = ["name": "add_reminder", "description": "Add a reminder to the Reminders app.",
+                                           "parameters": parameters]
+            let tool = JSON.object(AppleModel.respond(JSON.string([
+                "request_id": UUID().uuidString, "instructions": "Use the tools when the task needs them.",
+                "prompt": "Remind me to buy milk tomorrow at 9.", "tools": [reminder],
+            ]))) ?? [:]
+            let calls = tool["tool_calls"] as? [[String: Any]] ?? []
+            return ["available": true, "answer": String((answer["text"] as? String ?? "").prefix(80)),
+                    "tool_call": jsonValue(calls.first?["name"]), "tool_arguments": jsonValue(calls.first?["arguments"])]
+        }
+        // The watch app in the bundle (Watch/, WatchLink.swift); the simulator has no watch paired.
+        // A signing tool may leave it out or rename the app, so only the start check insists.
+        record("apple watch") {
+            let info = NSDictionary(contentsOf: Bundle.main.bundleURL.appendingPathComponent("Watch/AgentWatch.app/Info.plist")) as? [String: Any]
+            let companion = info?["WKCompanionAppBundleIdentifier"] as? String
+            if origin == .startCheck {
+                guard info != nil else { throw Failure("no Watch/AgentWatch.app in the app") }
+                guard companion == Bundle.main.bundleIdentifier else { throw Failure("companion app: \(companion ?? "none")") }
+            }
+            var result = WatchLink.shared.status()
+            result["embedded"] = info != nil
+            result["companion_matches"] = companion == Bundle.main.bundleIdentifier
+            result["watch_bundle"] = jsonValue(info?["CFBundleIdentifier"])
+            return result
+        }
         record("store readiness") { try storeReadiness() }
         var finished = header
         finished["finished_at"] = ISO8601DateFormatter().string(from: Date())

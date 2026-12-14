@@ -9,8 +9,9 @@
    - 套装 ID（Bundle ID）：`io.github.whitepepperlambsoup.agentworkspace`
    - 小组件：`io.github.whitepepperlambsoup.agentworkspace.widgets`
    - 分享扩展：`io.github.whitepepperlambsoup.agentworkspace.share`
+   - 手表 App：`io.github.whitepepperlambsoup.agentworkspace.watchkitapp`
    - App Group：`group.io.github.whitepepperlambsoup.agentworkspace`
-   自动签名第一次运行时会登记这些 ID 和 App Group；App 记录本身要先在 App Store Connect 里建好。
+   新建 App 时套装 ID 只能从已登记的里选，所以先在 developer.apple.com → 证书、标识符和描述文件 → 标识符 里登记主程序的 ID（明确 App ID，不勾功能）。其余 ID 和 App Group 由自动签名第一次运行时登记。
 3. App Store Connect → 用户和访问 → 集成 → App Store Connect API，新建一个**管理（Admin）**角色的密钥，下载 `.p8` 文件（只能下载一次），记下密钥 ID 和 Issuer ID。
 4. 在 GitHub 仓库 Settings → Secrets and variables → Actions 里添加：
 

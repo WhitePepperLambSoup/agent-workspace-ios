@@ -132,6 +132,7 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :AWDistribution' "$app/Info.plist")" = appstore
           test -f "$app/PrivacyInfo.xcprivacy"
           for extension in "$app"/PlugIns/*.appex; do test -f "$extension/PrivacyInfo.xcprivacy"; done
+          test -f "$app/Watch/AgentWatch.app/PrivacyInfo.xcprivacy"
           codesign -d --entitlements :- "$app" | grep -q application-groups
           echo "ok"
 

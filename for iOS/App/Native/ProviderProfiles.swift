@@ -25,14 +25,27 @@ enum ProviderProfiles {
             && profile.string("model") == settings.model
     }
 
+    /// Apple's on-device model (AppleModel.swift) while the phone can run it, or while chosen.
+    private static func builtIn(_ current: ProviderSettings) -> [String: Any]? {
+        let chosen = AppleModel.isSelected(current.baseUrl)
+        guard chosen || AppleModel.available else { return nil }
+        return [
+            "id": AppleModel.profileId, "name": UiText.of("Apple 端侧模型", "Apple on-device"),
+            "protocol": "openai-compatible", "base_url": AppleModel.baseUrl, "model": AppleModel.modelId,
+            "reasoning_effort": "auto", "allow_lan_http": false, "built_in": true,
+        ]
+    }
+
     static func snapshot() -> String {
         let current = ProviderSettings.load()
-        let profiles: [[String: Any]] = read().map { profile in
+        var stored = read()
+        if let apple = builtIn(current) { stored.append(apple) }
+        let profiles: [[String: Any]] = stored.map { profile in
             var value = profile
             let protocolName = profile.string("protocol") ?? ""
             let baseUrl = profile.string("base_url") ?? ""
             value["has_api_key"] = !(ProviderSettings.apiKeyFor(protocolName, baseUrl) ?? "").isEmpty
-            value["local"] = ProviderSettings.isEmbedded(baseUrl)
+            value["local"] = ProviderSettings.isEmbedded(baseUrl) || AppleModel.isSelected(baseUrl)
             value["active"] = sameTarget(profile, current)
             return value
         }
@@ -75,6 +88,12 @@ enum ProviderProfiles {
     }
 
     static func get(_ id: String) throws -> [String: Any] {
+        if id == AppleModel.profileId {
+            guard let apple = builtIn(ProviderSettings.load()) else {
+                throw UserFacingError(UiText.of("这台设备现在不能使用 Apple 端侧模型", "Apple's on-device model cannot run on this device now"))
+            }
+            return apple
+        }
         guard let profile = read().first(where: { $0.string("id") == id }) else {
             throw UserFacingError("Unknown model profile")
         }

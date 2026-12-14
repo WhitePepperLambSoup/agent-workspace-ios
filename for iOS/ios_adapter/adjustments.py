@@ -568,6 +568,21 @@ def _adjust_entrypoint(module: ModuleType) -> None:
     _wrap_once(module, "_run_mobile_web_server", make)
 
 
+def _adjust_local_provider(module: ModuleType) -> None:
+    """Apple's on-device model next to the embedded Qwen one (apple_model)."""
+
+    def make(original: Any) -> Any:
+        def install_local_provider_factory() -> None:
+            original()
+            from ios_adapter import apple_model
+
+            apple_model.install_factory()
+
+        return install_local_provider_factory
+
+    _wrap_once(module, "install_local_provider_factory", make)
+
+
 def move_container_paths(files_dir: Path) -> dict[str, Any] | None:
     """Runs container_move and notes what it did in the start-up log; never stops the start."""
     try:
@@ -596,6 +611,7 @@ ADJUSTMENTS: dict[str, Callable[[ModuleType], None]] = {
     "entrypoint": _adjust_entrypoint,
     "agent_workspace.tools.paths": _adjust_paths,
     "android_adapter.capabilities": _adjust_capabilities,
+    "android_adapter.local_provider": _adjust_local_provider,
     "android_adapter.personal_tools": _adjust_personal_tools,
     "android_adapter.command_guard": _adjust_command_guard,
     "mobile_runtime_controller": _adjust_runtime_controller,

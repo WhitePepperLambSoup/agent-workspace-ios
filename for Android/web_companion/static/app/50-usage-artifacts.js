@@ -304,7 +304,8 @@
         try { bridgeResult("deleteProviderProfile", profile.id); renderProfiles(); }
         catch (error) { pageStatus($("profileStatus"), error.message, true); }
       });
-      row.append(body, use, remove);
+      // One the app offers itself (Apple's on-device model on iOS) cannot be deleted.
+      row.append(body, use, ...(profile.built_in ? [] : [remove]));
       list.append(row);
     }
     if (!(data.profiles || []).length) {

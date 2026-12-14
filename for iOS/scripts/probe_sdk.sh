@@ -26,6 +26,18 @@ look() {  # framework, pattern, lines after
     grep -n -E -A "${3:-2}" "$2" "$file" | head -80
 }
 
+block() {  # swiftinterface file, label, start of a declaration (awk regex, no backslashes), most lines
+    echo "=== $2: $3"
+    if [ -z "$1" ]; then
+        echo "(no swiftinterface)"
+        return
+    fi
+    awk -v pattern="$3" -v limit="${4:-80}" '
+        $0 ~ pattern { on = 1; n = 0 }
+        on { print NR ": " $0; n++; if ($0 ~ /^ *}$/ && n > 1 || n >= limit) on = 0 }
+    ' "$1" | head -400
+}
+
 {
     echo "Xcode: $(xcodebuild -version | tr '\n' ' ')"
     echo "iOS SDK: $SDK"
@@ -63,7 +75,18 @@ look() {  # framework, pattern, lines after
     look VisionKit "class VNDocumentCameraViewController|class DataScannerViewController" 2
     look Vision "struct RecognizeTextRequest|class VNRecognizeTextRequest" 2
     look EventKit "case reminder|requestFullAccessToReminders|class EKReminder" 2
+    # Whole declarations the app's code is written against (grep -A cuts them short).
+    models="$(interface FoundationModels)"
+    block "$models" FoundationModels "^public protocol Tool" 40
+    block "$models" FoundationModels "^public struct GenerationOptions" 30
+    block "$models" FoundationModels "^public struct DynamicGenerationSchema" 60
+    block "$models" FoundationModels "^ *public enum GenerationError" 40
+    block "$models" FoundationModels "^ *public struct ToolCallError" 20
+    block "$models" FoundationModels "^ *public enum UnavailableReason" 12
+    block "$(interface CoreVideo)" CoreVideo "^final public class CVReadOnlyPixelBuffer" 40
     if [ -n "$WATCH_SDK" ]; then
+        block "$(find "$WATCH_SDK/System/Library/Frameworks/SwiftUI.framework" -name "*watchos.swiftinterface" 2>/dev/null | head -1)" \
+            "watchOS SwiftUI" "^public struct TextFieldLink" 30
         echo "=== watchOS WatchConnectivity"
         find "$WATCH_SDK/System/Library/Frameworks/WatchConnectivity.framework" -name "*.h" | head -3
     fi
