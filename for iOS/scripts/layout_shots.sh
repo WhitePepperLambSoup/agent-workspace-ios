@@ -2,7 +2,8 @@
 # The app at the sizes it has to fill besides an iPhone: an iPad and the iPhone Duo's inner screen.
 # For each device: install, start with --layout-walk (App/Web/SmokeWalk.swift), take a picture of
 # each step, and keep diagnostics/layout.json (window size, size classes, the page's layout, the
-# fold). A device this Xcode does not have is skipped; a step that does not come is not a failure.
+# fold). The Duo walks twice: folded (its outer screen) and open (open/). A device this Xcode does
+# not have is skipped; a step that does not come is not a failure.
 # Usage: layout_shots.sh <path/to/AgentWorkspace.app> <output dir>
 set -uo pipefail
 
@@ -24,9 +25,6 @@ note() {  # what is happening, with the time, also kept in progress.txt
 }
 
 limit 60 "$SIMCTL" list devicetypes > "$OUT/devicetypes.txt" 2>&1 || true
-# Its commands, to see whether this Xcode can open or close the Duo's fold from a script (the
-# command list has no fold command; io and ui are the likely places).
-{ limit 60 "$SIMCTL" help io; limit 60 "$SIMCTL" help ui; } > "$OUT/simctl-help.txt" 2>&1 || true
 
 # The newest runtime's available device whose name matches the pattern; when there is none, one is
 # made from the newest device type that matches and the newest runtime that runs it.
@@ -66,37 +64,125 @@ print("")
 PY
 }
 
-# The displays of a device with more than one, as "id=name" lines (empty: one display). Asked for
-# "internal", such a device lists them instead: on the iPhone Duo "--display=3  LCD-1 (primary-1)
-# 2007x2853" (inner) and "--display=1  LCD (primary) 1398x2034" (outer); naming none hung there.
-display_list() {  # udid, scratch file
-    limit 30 "$SIMCTL" io "$1" screenshot --display=internal "$2" 2>&1 \
-        | sed -n 's/^[[:space:]]*--display=\([^[:space:]]*\)[[:space:]]*\([^[:space:]]*\).*/\1=\2/p'
-    rm -f "$2"
-}
+# The current device's displays as "id=name=WxH" words, once a screenshot has said there is more
+# than one: a device with two refuses a screenshot that names none and lists them, on the iPhone
+# Duo "--display=3  LCD-1 (primary-1) 2007x2853" (inner) and "--display=1  LCD (primary)
+# 1398x2034" (outer). Asked right after boot, the list was not there yet.
+DISPLAYS=""
+DISPLAY_LINE='s/^[[:space:]]*--display=\([^[:space:]]*\)[[:space:]]*\([^[:space:]]*\).*[[:space:]]\([0-9][0-9]*x[0-9][0-9]*\)[[:space:]]*$/\1=\2=\3/p'
 
 # A picture of every display. What simctl said when a try failed goes to snap-errors.txt (exit
 # 142: stopped at the time limit). The app keeps a picture of its own window too
 # (layout-<step>.png, App/Web/SmokeWalk.swift).
-snap() {  # udid, file without .png, display list (display_list)
-    local udid="$1" base="$2" displays="$3" display id name errors
+snap() {  # udid, file without .png
+    local udid="$1" base="$2" display id name errors said
     errors="$(dirname "$base")/snap-errors.txt"
     echo "--- $(basename "$base") $(date +%H:%M:%S)" >> "$errors"
-    if [ -z "$displays" ]; then
-        limit 30 "$SIMCTL" io "$udid" screenshot "$base.png" >/dev/null 2>>"$errors" \
-            || echo "default display: exit $?" >> "$errors"
-        return
+    if [ -z "$DISPLAYS" ]; then
+        said="$(limit 30 "$SIMCTL" io "$udid" screenshot "$base.png" 2>&1 >/dev/null)" && return
+        echo "default display: exit $?: $said" >> "$errors"
+        DISPLAYS="$(printf '%s\n' "$said" | sed -n "$DISPLAY_LINE")"
+        [ -n "$DISPLAYS" ] || return
+        note "displays: $(echo $DISPLAYS)"
     fi
-    for display in $displays; do
+    for display in $DISPLAYS; do
         id="${display%%=*}"
         name="${display#*=}"
+        name="${name%%=*}"
         limit 30 "$SIMCTL" io "$udid" screenshot --display="$id" "$base-$name.png" >/dev/null 2>>"$errors" \
             || { echo "display $id ($name): exit $?" >> "$errors"; rm -f "$base-$name.png"; }
     done
 }
 
+# Starts the app with the layout walk and keeps in `dir` its start-up state, a picture of each
+# step (simctl's per display and the app's own), layout.json and layout-steps.json.
+walk_once() {  # label, udid, dir
+    local label="$1" udid="$2" dir="$3" data diag status walk shot start step last state walk_limit
+    mkdir -p "$dir"
+    data="$(limit 60 "$SIMCTL" get_app_container "$udid" "$BUNDLE_ID" data 2>/dev/null)"
+    diag="$data/Library/Application Support/AgentWorkspace/diagnostics"
+    # A second walk must not read the first one's files.
+    if [ -n "$data" ]; then
+        rm -f "$diag/startup.json" "$diag/walk.txt" "$diag/walk-shot.txt" "$diag/layout.json" \
+            "$diag/layout-steps.json" "$diag"/layout-*.png 2>/dev/null || true
+    fi
+    limit 120 "$SIMCTL" launch "$udid" "$BUNDLE_ID" --smoke-walk --layout-walk >/dev/null || note "[$label] launch did not answer"
+    if [ -z "$data" ]; then
+        data="$(limit 60 "$SIMCTL" get_app_container "$udid" "$BUNDLE_ID" data)"
+        diag="$data/Library/Application Support/AgentWorkspace/diagnostics"
+    fi
+    status="$diag/startup.json"
+    walk="$diag/walk.txt"
+    shot="$diag/walk-shot.txt"
+    start=$(date +%s)
+    state=""
+    # The engine's own deadline in the Simulator is 480 s (App/Engine/EngineController.swift).
+    while [ $(( $(date +%s) - start )) -lt 510 ]; do
+        state="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("engine",""), d.get("page",""))' "$status" 2>/dev/null || true)"
+        [ "$state" = "ready ready" ] && break
+        case "$state" in failed*) break ;; esac
+        sleep 2
+    done
+    note "[$label] start-up: ${state:-none} after $(( $(date +%s) - start )) s"
+    cp "$status" "$dir/startup.json" 2>/dev/null || true
+    case "$state" in
+        "ready ready") ;;
+        *) cat "$dir/startup.json" 2>/dev/null || true ;;
+    esac
+    snap "$udid" "$dir/start"
+    printf 'watching' > "$shot"
+    last=""
+    start=$(date +%s)
+    walk_limit=240
+    [ "$state" = "ready ready" ] || walk_limit=0
+    while [ $(( $(date +%s) - start )) -lt "$walk_limit" ]; do
+        step="$(cat "$walk" 2>/dev/null || true)"
+        if [ -n "$step" ] && [ "$step" != "$last" ]; then
+            [ "$step" = "done" ] && break
+            snap "$udid" "$dir/$step"
+            printf '%s' "$step" > "$shot"
+            last="$step"
+        fi
+        sleep 1
+    done
+    note "[$label] walk: last step ${last:-none}"
+    cp "$diag/layout.json" "$diag/layout-steps.json" "$dir/" 2>/dev/null || true
+    cp "$diag"/layout-*.png "$dir/" 2>/dev/null || true
+    cat "$dir/layout.json" 2>/dev/null || echo "[$label] (no layout.json)"
+    echo
+    limit 60 "$SIMCTL" terminate "$udid" "$BUNDLE_ID" 2>/dev/null || true
+}
+
+# The iPhone Duo boots folded, the app on its outer screen. Its largest display powered on and
+# the others off (simctl io screenConfig) stands for opening it.
+open_device() {  # label, udid
+    local label="$1" udid="$2" display id rest size area best=0 inner=""
+    for display in $DISPLAYS; do
+        id="${display%%=*}"
+        rest="${display#*=}"
+        size="${rest#*=}"
+        case "$size" in *x*) ;; *) continue ;; esac
+        area=$(( ${size%x*} * ${size#*x} ))
+        if [ "$area" -gt "$best" ]; then best=$area; inner=$id; fi
+    done
+    [ -n "$inner" ] || return 1
+    if ! limit 30 "$SIMCTL" io "$udid" screenConfig --display="$inner" power on >> "$OUT/$label/open.txt" 2>&1; then
+        note "[$label] could not power on display $inner"
+        return 1
+    fi
+    for display in $DISPLAYS; do
+        id="${display%%=*}"
+        [ "$id" = "$inner" ] && continue
+        limit 30 "$SIMCTL" io "$udid" screenConfig --display="$id" power off >> "$OUT/$label/open.txt" 2>&1 \
+            || note "[$label] could not power off display $id"
+    done
+    note "[$label] opened: display $inner on, the others off"
+    sleep 5
+}
+
 shoot() {  # label, device name pattern
-    local label="$1" pattern="$2" udid dir data status walk shot start step last state log_pid walk_limit displays
+    local label="$1" pattern="$2" udid dir log_pid
+    DISPLAYS=""
     note "[$label] looking for a simulator matching '$pattern'"
     udid="$(device_udid "$pattern")"
     dir="$OUT/$label"
@@ -116,8 +202,6 @@ shoot() {  # label, device name pattern
     fi
     note "[$label] booted, installing"
     # (`io enumerate` and `ui` with no option ran to their time limit on both devices: not asked.)
-    displays="$(display_list "$udid" "$dir/probe.png")"
-    [ -z "$displays" ] || note "[$label] displays: $(echo $displays)"
     limit 60 "$SIMCTL" spawn "$udid" defaults write -g AppleLanguages -array zh-Hans en || true
     if ! limit 300 "$SIMCTL" install "$udid" "$APP"; then
         note "[$label] install failed or took over 5 min: skipped"
@@ -129,52 +213,15 @@ shoot() {  # label, device name pattern
     "$SIMCTL" spawn "$udid" log stream --level debug --style compact \
         --predicate 'process == "AgentWorkspace"' > "$dir/app.log" 2>&1 &
     log_pid=$!
-    limit 120 "$SIMCTL" launch "$udid" "$BUNDLE_ID" --smoke-walk --layout-walk >/dev/null || note "[$label] launch did not answer"
-    data="$(limit 60 "$SIMCTL" get_app_container "$udid" "$BUNDLE_ID" data)"
-    status="$data/Library/Application Support/AgentWorkspace/diagnostics/startup.json"
-    walk="$data/Library/Application Support/AgentWorkspace/diagnostics/walk.txt"
-    shot="$data/Library/Application Support/AgentWorkspace/diagnostics/walk-shot.txt"
-    start=$(date +%s)
-    # The engine's own deadline in the Simulator is 480 s (App/Engine/EngineController.swift).
-    while [ $(( $(date +%s) - start )) -lt 510 ]; do
-        state="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("engine",""), d.get("page",""))' "$status" 2>/dev/null || true)"
-        [ "$state" = "ready ready" ] && break
-        case "$state" in failed*) break ;; esac
-        sleep 2
-    done
-    note "[$label] start-up: ${state:-none} after $(( $(date +%s) - start )) s"
-    cp "$status" "$dir/startup.json" 2>/dev/null || true
-    case "$state" in
-        "ready ready") ;;
-        *)
-            cat "$dir/startup.json" 2>/dev/null || true
-            echo "--- [$label] last app log lines ---"
-            tail -n 60 "$dir/app.log" 2>/dev/null || true
-            ;;
-    esac
-    snap "$udid" "$dir/start" "$displays"
-    printf 'watching' > "$shot"
-    last=""
-    start=$(date +%s)
-    walk_limit=240
-    [ "$state" = "ready ready" ] || walk_limit=0
-    while [ $(( $(date +%s) - start )) -lt "$walk_limit" ]; do
-        step="$(cat "$walk" 2>/dev/null || true)"
-        if [ -n "$step" ] && [ "$step" != "$last" ]; then
-            [ "$step" = "done" ] && break
-            snap "$udid" "$dir/$step" "$displays"
-            printf '%s' "$step" > "$shot"
-            last="$step"
-        fi
-        sleep 1
-    done
-    note "[$label] walk: last step ${last:-none}"
-    cp "$data/Library/Application Support/AgentWorkspace/diagnostics/layout.json" "$dir/" 2>/dev/null || true
-    cp "$data/Library/Application Support/AgentWorkspace/diagnostics/layout-steps.json" "$dir/" 2>/dev/null || true
-    cp "$data/Library/Application Support/AgentWorkspace/diagnostics/"layout-*.png "$dir/" 2>/dev/null || true
-    cat "$dir/layout.json" 2>/dev/null || echo "[$label] (no layout.json)"
-    echo
-    limit 60 "$SIMCTL" terminate "$udid" "$BUNDLE_ID" 2>/dev/null || true
+    walk_once "$label" "$udid" "$dir"
+    # Two displays (the iPhone Duo): again with the inner one on, in open/.
+    if [ "$(echo $DISPLAYS | wc -w | tr -d ' ')" = "2" ] && open_device "$label" "$udid"; then
+        walk_once "$label (open)" "$udid" "$dir/open"
+    fi
+    if [ ! -s "$dir/startup.json" ] || ! grep -q '"engine" : "ready"' "$dir/startup.json"; then
+        echo "--- [$label] last app log lines ---"
+        tail -n 60 "$dir/app.log" 2>/dev/null || true
+    fi
     kill "$log_pid" 2>/dev/null || true
     limit 120 "$SIMCTL" shutdown "$udid" 2>/dev/null || true
     note "[$label] done"

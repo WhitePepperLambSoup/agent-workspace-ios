@@ -164,10 +164,12 @@
    capsules; behind them the top of the page fades and blurs a little so the conversation passing
    under stays out of the way of the title. */
 :root.ios-glass.ios-26[data-style="glass"] #mobileHeader {
-  gap: 8px; left: 12px; right: 12px; padding: 0; border-color: transparent;
+  gap: 8px; left: calc(12px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right));
+  padding: 0; border-color: transparent;
   background-color: transparent; background-image: none;
   -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none;
 }
+:root.ios-glass.ios-26[data-sidebar="docked"][data-style="glass"] #mobileHeader { left: 12px; }
 :root.ios-glass.ios-26[data-style="glass"] #mobileHeader::after { display: none; }
 :root.ios-glass.ios-26[data-style="glass"]:not(.liquid-refraction) #mobileHeader::before {
   content: ""; position: absolute; z-index: -1; pointer-events: none;

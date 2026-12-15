@@ -1862,17 +1862,27 @@ body, #mobileHeader, #modelBar, .composer, .menu-group, .sheet-header, .message-
 .festival-notice > p { flex: 1 1 auto; margin: 0; color: var(--accent-soft-text); font-size: 13px; }
 .festival-notice > button { flex: none; }
 
-/* Floating layout: header and dock overlay the timeline. */
+/* Floating layout: header and dock overlay the timeline. They are placed from #appShell's outer
+   edge, not inside its padding, so they keep clear of the left and right safe areas themselves
+   (a phone on its side, the iPhone Duo's outer screen); a docked list already covers the left. */
 :root[data-style="glass"] #mobileHeader {
-  position: absolute; top: env(safe-area-inset-top); left: 10px; right: 10px; margin-top: 8px; min-height: 54px;
+  position: absolute; top: env(safe-area-inset-top); left: calc(10px + env(safe-area-inset-left));
+  right: calc(10px + env(safe-area-inset-right)); margin-top: 8px; min-height: 54px;
   border: 1px solid var(--glass-edge); border-radius: 22px;
 }
-:root[data-style="glass"] #timelineArea { position: absolute; inset: 0; }
+:root[data-style="glass"] #timelineArea {
+  position: absolute; inset: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+:root[data-sidebar="docked"][data-style="glass"] #mobileHeader { left: 10px; }
+:root[data-sidebar="docked"][data-style="glass"] :is(#timelineArea, #bottomDock) { left: 0; }
 :root[data-style="glass"] #timelineList {
   padding-top: calc(var(--header-h, 64px) + env(safe-area-inset-top) + 24px);
   padding-bottom: calc(var(--dock-h, 120px) + env(safe-area-inset-bottom) + 12px);
 }
-:root[data-style="glass"] #bottomDock { position: absolute; left: 0; right: 0; bottom: env(safe-area-inset-bottom); margin-top: auto; }
+:root[data-style="glass"] #bottomDock {
+  position: absolute; left: env(safe-area-inset-left); right: env(safe-area-inset-right);
+  bottom: env(safe-area-inset-bottom); margin-top: auto;
+}
 :root[data-style="glass"] #btnJumpLatest { bottom: calc(var(--dock-h, 120px) + env(safe-area-inset-bottom) + 10px); }
 :root[data-style="glass"] #inputFooter { background: transparent; padding-bottom: 12px; }
 :root[data-style="glass"] .empty-state { margin-top: calc(var(--header-h, 64px) + 18vh); }
