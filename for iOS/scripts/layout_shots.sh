@@ -1,9 +1,10 @@
 #!/bin/bash
-# The app at the sizes it has to fill besides an iPhone: an iPad and the iPhone Duo's inner screen.
+# The app at the sizes it has to fill besides an iPhone: an iPad and the iPhone Duo.
 # For each device: install, start with --layout-walk (App/Web/SmokeWalk.swift), take a picture of
 # each step, and keep diagnostics/layout.json (window size, size classes, the page's layout, the
-# fold). The Duo walks twice: folded (its outer screen) and open (open/). A device this Xcode does
-# not have is skipped; a step that does not come is not a failure.
+# fold). The Duo boots folded, the app on its outer screen, and simctl cannot open it: with the inner
+# display powered on (io screenConfig) the app stayed on the outer one. A device this Xcode does not
+# have is skipped; a step that does not come is not a failure.
 # Usage: layout_shots.sh <path/to/AgentWorkspace.app> <output dir>
 set -uo pipefail
 
@@ -64,12 +65,12 @@ print("")
 PY
 }
 
-# The current device's displays as "id=name=WxH" words, once a screenshot has said there is more
+# The current device's displays as "id=name" words, once a screenshot has said there is more
 # than one: a device with two refuses a screenshot that names none and lists them, on the iPhone
 # Duo "--display=3  LCD-1 (primary-1) 2007x2853" (inner) and "--display=1  LCD (primary)
 # 1398x2034" (outer). Asked right after boot, the list was not there yet.
 DISPLAYS=""
-DISPLAY_LINE='s/^[[:space:]]*--display=\([^[:space:]]*\)[[:space:]]*\([^[:space:]]*\).*[[:space:]]\([0-9][0-9]*x[0-9][0-9]*\)[[:space:]]*$/\1=\2=\3/p'
+DISPLAY_LINE='s/^[[:space:]]*--display=\([^[:space:]]*\)[[:space:]]*\([^[:space:]]*\).*/\1=\2/p'
 
 # A picture of every display. What simctl said when a try failed goes to snap-errors.txt (exit
 # 142: stopped at the time limit). The app keeps a picture of its own window too
@@ -88,7 +89,6 @@ snap() {  # udid, file without .png
     for display in $DISPLAYS; do
         id="${display%%=*}"
         name="${display#*=}"
-        name="${name%%=*}"
         limit 30 "$SIMCTL" io "$udid" screenshot --display="$id" "$base-$name.png" >/dev/null 2>>"$errors" \
             || { echo "display $id ($name): exit $?" >> "$errors"; rm -f "$base-$name.png"; }
     done
@@ -101,7 +101,7 @@ walk_once() {  # label, udid, dir
     mkdir -p "$dir"
     data="$(limit 60 "$SIMCTL" get_app_container "$udid" "$BUNDLE_ID" data 2>/dev/null)"
     diag="$data/Library/Application Support/AgentWorkspace/diagnostics"
-    # A second walk must not read the first one's files.
+    # Not the files of an earlier start.
     if [ -n "$data" ]; then
         rm -f "$diag/startup.json" "$diag/walk.txt" "$diag/walk-shot.txt" "$diag/layout.json" \
             "$diag/layout-steps.json" "$diag"/layout-*.png 2>/dev/null || true
@@ -153,33 +153,6 @@ walk_once() {  # label, udid, dir
     limit 60 "$SIMCTL" terminate "$udid" "$BUNDLE_ID" 2>/dev/null || true
 }
 
-# The iPhone Duo boots folded, the app on its outer screen. Its largest display powered on and
-# the others off (simctl io screenConfig) stands for opening it.
-open_device() {  # label, udid
-    local label="$1" udid="$2" display id rest size area best=0 inner=""
-    for display in $DISPLAYS; do
-        id="${display%%=*}"
-        rest="${display#*=}"
-        size="${rest#*=}"
-        case "$size" in *x*) ;; *) continue ;; esac
-        area=$(( ${size%x*} * ${size#*x} ))
-        if [ "$area" -gt "$best" ]; then best=$area; inner=$id; fi
-    done
-    [ -n "$inner" ] || return 1
-    if ! limit 30 "$SIMCTL" io "$udid" screenConfig --display="$inner" power on >> "$OUT/$label/open.txt" 2>&1; then
-        note "[$label] could not power on display $inner"
-        return 1
-    fi
-    for display in $DISPLAYS; do
-        id="${display%%=*}"
-        [ "$id" = "$inner" ] && continue
-        limit 30 "$SIMCTL" io "$udid" screenConfig --display="$id" power off >> "$OUT/$label/open.txt" 2>&1 \
-            || note "[$label] could not power off display $id"
-    done
-    note "[$label] opened: display $inner on, the others off"
-    sleep 5
-}
-
 shoot() {  # label, device name pattern
     local label="$1" pattern="$2" udid dir log_pid
     DISPLAYS=""
@@ -214,10 +187,6 @@ shoot() {  # label, device name pattern
         --predicate 'process == "AgentWorkspace"' > "$dir/app.log" 2>&1 &
     log_pid=$!
     walk_once "$label" "$udid" "$dir"
-    # Two displays (the iPhone Duo): again with the inner one on, in open/.
-    if [ "$(echo $DISPLAYS | wc -w | tr -d ' ')" = "2" ] && open_device "$label" "$udid"; then
-        walk_once "$label (open)" "$udid" "$dir/open"
-    fi
     if [ ! -s "$dir/startup.json" ] || ! grep -q '"engine" : "ready"' "$dir/startup.json"; then
         echo "--- [$label] last app log lines ---"
         tail -n 60 "$dir/app.log" 2>/dev/null || true
