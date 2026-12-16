@@ -170,7 +170,7 @@ enum ScheduleNotices {
         if status == .notDetermined {
             let asked = DispatchSemaphore(value: 0)
             var granted = false
-            center.requestAuthorization(options: [.alert, .sound, .badge]) { answer, _ in
+            center.requestAuthorization(options: TaskMonitor.permissionOptions) { answer, _ in
                 granted = answer
                 asked.signal()
             }

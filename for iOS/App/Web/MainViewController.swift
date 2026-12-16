@@ -11,6 +11,8 @@ final class MainViewController: UIViewController {
     private let loadingView = LoadingView()
     private var statusBarStyle: UIStatusBarStyle = .default
     private var loadedToken: String?
+    /// Loads in a row that ended without the page's scripts running (checkPageReady).
+    private var incompleteLoads = 0
     /// Once per run, not per window.
     private static var updateCheckedThisRun = false
     private static var spotlightRefreshedThisRun = false
@@ -381,6 +383,7 @@ extension MainViewController: WKNavigationDelegate {
             guard let self else { return }
             if (value as? Bool) == true {
                 self.loadingView.hide()
+                self.incompleteLoads = 0
                 StartupRecord.update(page: "ready")
                 self.evaluate(KeyCommands.keyboardScript())
                 self.foldSent = nil
@@ -401,8 +404,14 @@ extension MainViewController: WKNavigationDelegate {
                 }
             } else if attempt < 40 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.checkPageReady(attempt: attempt + 1) }
+            } else if self.incompleteLoads < 2 {
+                // A script did not arrive (a dropped connection): nothing on the page works. Load it again.
+                self.incompleteLoads += 1
+                NSLog("[page] incomplete after loading, loading it again (%d)", self.incompleteLoads)
+                self.reconnect()
             } else {
                 // Show the page anyway; it reports its own errors.
+                self.incompleteLoads = 0
                 self.loadingView.hide()
                 StartupRecord.update(page: "incomplete")
             }

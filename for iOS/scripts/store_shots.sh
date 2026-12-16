@@ -63,9 +63,29 @@ boot_in() {  # language, locale
     limit 300 "$SIMCTL" boot "$UDID" || true
     limit 420 "$SIMCTL" bootstatus "$UDID" -b >/dev/null || { note "did not boot"; return 1; }
     # The status bar of a product page: full battery and signal, a fixed time.
-    limit 60 "$SIMCTL" status_bar "$UDID" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 \
-        --cellularMode active --cellularBars 4 --operatorName "" --batteryState charged --batteryLevel 100 \
-        || note "the status bar was not set"
+    # Right after booting it may not answer yet.
+    for TRY in 1 2 3 4; do
+        limit 60 "$SIMCTL" status_bar "$UDID" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 \
+            --cellularMode active --cellularBars 4 --operatorName "" --batteryState charged --batteryLevel 100 \
+            && return 0
+        sleep 10
+    done
+    note "the status bar was not set"
+    FAILED=1
+}
+
+start_app() {  # locale, language: until the page is up; 1 when it is not
+    limit 180 "$SIMCTL" launch "$UDID" "$BUNDLE_ID" --smoke-walk --store-walk -AppleLanguages "($2)" -AppleLocale "$1" >/dev/null \
+        || note "launch did not answer"
+    START=$(date +%s)
+    STATE=""
+    while [ $(( $(date +%s) - START )) -lt 510 ]; do
+        STATE="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("engine",""), d.get("page",""))' "$DIAG/startup.json" 2>/dev/null || true)"
+        [ "$STATE" = "ready ready" ] && return 0
+        case "$STATE" in failed*|*incomplete) break ;; esac
+        sleep 2
+    done
+    return 1
 }
 
 FAILED=0
@@ -103,17 +123,20 @@ PY
         > "$DIR/app.log" 2>&1 &
     LOG_PID=$!
     note "[$LANGUAGE] launching"
-    limit 180 "$SIMCTL" launch "$UDID" "$BUNDLE_ID" --smoke-walk --store-walk -AppleLanguages "($3)" -AppleLocale "$2" >/dev/null \
-        || note "launch did not answer"
-    START=$(date +%s)
-    STATE=""
-    while [ $(( $(date +%s) - START )) -lt 510 ]; do
-        STATE="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("engine",""), d.get("page",""))' "$DIAG/startup.json" 2>/dev/null || true)"
-        [ "$STATE" = "ready ready" ] && break
-        case "$STATE" in failed*) break ;; esac
-        sleep 2
-    done
+    if ! start_app "$2" "$3"; then
+        note "[$LANGUAGE] start-up: ${STATE:-none}, once more"
+        cp "$DIAG/startup.json" "$DIR/startup-first.json" 2>/dev/null || true
+        limit 60 "$SIMCTL" terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
+        rm -f "$DIAG/startup.json"
+        start_app "$2" "$3" || true
+    fi
     note "[$LANGUAGE] start-up: ${STATE:-none}"
+    if [ "$STATE" != "ready ready" ]; then
+        cp "$DIAG/startup.json" "$DIR/" 2>/dev/null || true
+        kill "$LOG_PID" 2>/dev/null || true
+        FAILED=1
+        continue
+    fi
     sleep 5
     printf 'watching' > "$DIAG/walk-shot.txt"
     LAST=""

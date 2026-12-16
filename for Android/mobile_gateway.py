@@ -280,6 +280,10 @@ def _record_gateway_error(method: str, path: str, exc: BaseException) -> None:
 class _BoundedThreadingHTTPServer(ThreadingHTTPServer):
     """A thread per connection, up to a cap; connections over it are refused at once."""
 
+    # Connections waiting to be taken in. The page asks for its scripts all at once while the engine is
+    # still busy starting; with Python's default of 5, iOS dropped the rest and the page stayed dead.
+    request_queue_size = 128
+
     def __init__(
         self,
         server_address: tuple[str, int],

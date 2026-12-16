@@ -211,6 +211,11 @@
       scroll.className = "table-scroll";
       table.replaceWith(scroll);
       scroll.appendChild(table);
+      // Dates and amounts stay on one line ("2026-06" would break at its hyphen on a phone).
+      table.querySelectorAll("th, td").forEach((cell) => {
+        const text = cell.textContent.trim();
+        if (text.length <= 16 && /\d/.test(text) && /^[\d\s.,:%+\-–−~/\u5e74\u6708\u65e5\u4e07\u4ebf\u5143¥$€£]+$/.test(text)) cell.classList.add("cell-figure");
+      });
     });
     body.querySelectorAll("a[href]").forEach((link) => {
       try {

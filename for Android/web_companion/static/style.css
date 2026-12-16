@@ -296,6 +296,7 @@ strong { font-weight: 600; }
 /* A column is at least as wide as its longest word (links and code still break): the table scrolls
    sideways instead of cutting "temperature" in two. */
 .message-body th, .message-body td { min-width: 72px; padding: 8px 10px; border: 1px solid var(--border); vertical-align: top; overflow-wrap: break-word; }
+.message-body .cell-figure { white-space: nowrap; }
 .message-body th { background: var(--surface-2); font-weight: 600; text-align: left; }
 
 .card-action-bar { display: flex; gap: 0; margin: 4px 0 0 -10px; }

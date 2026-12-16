@@ -94,7 +94,7 @@
     { name: "2-approval", limit: 240, run: () => ask(PROMPTS.analysis), ready: () => waiting() && (idle += 1) > 10 },
     { name: "1-analysis", limit: 900, run: () => $("btnApproveAction").click(), ready: finished, then: () => scrollReply(".message-body img", 380) },
     { name: "3-minutes", limit: 600, run: () => ask(PROMPTS.minutes), ready: finished, then: () => scrollReply("", 12) },
-    { name: "4-papers", limit: 900, run: () => ask(PROMPTS.papers), ready: finished, then: () => scrollReply("table", 60) },
+    { name: "4-papers", limit: 900, run: () => ask(PROMPTS.papers), ready: finished, then: () => scrollReply("table", 200) },
     // The engine's first start takes most of a minute in the Simulator; the page says so until then.
     { name: "5-models", limit: 180, run: () => openPage("btnLocalModelsPage"), ready: () => $("localModelList").children.length > 2 && !$("localModelControlStatus").textContent },
     { name: "6-schedules", limit: 60, run: addSchedules, ready: () => $("schedulesList").children.length > 1 },

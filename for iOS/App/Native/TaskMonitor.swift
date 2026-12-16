@@ -152,9 +152,16 @@ final class TaskMonitor: NSObject {
         center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
     }
 
+    /// What permission is asked for. The store screenshots' run takes quiet notifications, which iOS
+    /// grants without its question: that would cover the page in the picture.
+    static var permissionOptions: UNAuthorizationOptions {
+        let options: UNAuthorizationOptions = [.alert, .sound, .badge]
+        return ProcessInfo.processInfo.arguments.contains("--store-walk") ? options.union(.provisional) : options
+    }
+
     /// Asks for permission the first time notifications are on (Android 13's POST_NOTIFICATIONS).
     static func requestPermission(completion: ((Bool) -> Void)? = nil) {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+        UNUserNotificationCenter.current().requestAuthorization(options: permissionOptions) { granted, _ in
             DispatchQueue.main.async { completion?(granted) }
         }
     }
