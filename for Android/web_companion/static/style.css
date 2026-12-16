@@ -974,6 +974,8 @@ strong { font-weight: 600; }
 .page-toolbar > span, .page-toolbar > strong { flex: 1 1 120px; min-width: 0; color: var(--text-2); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
 .page-toolbar .button-primary, .page-toolbar .button-secondary { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .management-section > .page-toolbar, .settings-page > .page-toolbar + .page-toolbar { margin-top: 10px; }
+/* A hint's last line would otherwise touch the buttons under it. */
+.setting-hint + .page-toolbar, .setting-hint + .button-secondary { margin-top: 10px; }
 .page-status { margin: 10px 2px; color: var(--text-2); font-size: 12.5px; line-height: 1.6; overflow-wrap: anywhere; }
 .page-status:empty { display: none; }
 .page-status.error { padding: 8px 12px; border-radius: var(--radius-sm); background: var(--danger-soft); color: var(--danger); }

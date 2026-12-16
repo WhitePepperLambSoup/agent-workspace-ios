@@ -71,7 +71,7 @@ boot_in() {  # language, locale
         sleep 10
     done
     note "the status bar was not set"
-    FAILED=1
+    return 1
 }
 
 start_app() {  # locale, language: until the page is up; 1 when it is not
@@ -88,21 +88,48 @@ start_app() {  # locale, language: until the page is up; 1 when it is not
     return 1
 }
 
-FAILED=0
+snap() {  # step: three tries, simctl itself has crashed while taking one
+    local try
+    for try in 1 2 3; do
+        limit 60 "$SIMCTL" io "$UDID" screenshot "$DIR/$1.png" >/dev/null 2>>"$OUT/snap-errors.txt" \
+            && [ -s "$DIR/$1.png" ] && return 0
+        sleep 2
+    done
+    note "no picture of $1"
+    return 1
+}
+
+# What the processes were waiting for, when the walk stops moving: the simulator's own services
+# have hung on a CI machine, and the app's log alone does not tell that from a fault of the app.
+record_stall() {
+    local pid
+    for pid in $(pgrep -x AgentWorkspace | head -1) $(pgrep -f com.apple.WebKit.WebContent | head -3) $(pgrep -f com.apple.WebKit.GPU | head -2); do
+        limit 60 sample "$pid" 2 -file "$DIR/stalled-$pid.txt" >/dev/null 2>&1 || true
+    done
+}
+
+end_walk() {
+    cp "$DIAG/store-walk.txt" "$DIAG/startup.json" "$DIR/" 2>/dev/null || true
+    kill "$LOG_PID" 2>/dev/null || true
+    limit 60 "$SIMCTL" terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
+}
+
 INSTALLED=""
-for PAIR in "zh-Hans zh_CN zh-Hans" "en-US en_US en"; do
-    set -- $PAIR
+walk_language() {  # language, locale, the system's language: 0 with every picture taken
+    local last="" step="" moved complete=0
     LANGUAGE="$1"
     DIR="$OUT/$LANGUAGE/$DEVICE"
     mkdir -p "$DIR"
+    rm -f "$DIR"/*.png
     note "[$LANGUAGE] booting"
-    boot_in "$3" "$2" || { FAILED=1; continue; }
+    boot_in "$3" "$2" || return 1
     if [ -z "$INSTALLED" ]; then
         note "installing"
-        limit 600 "$SIMCTL" install "$UDID" "$APP" || { note "not installed"; exit 1; }
+        limit 600 "$SIMCTL" install "$UDID" "$APP" || { note "not installed"; return 1; }
         INSTALLED=1
     fi
     DATA="$(limit 60 "$SIMCTL" get_app_container "$UDID" "$BUNDLE_ID" data)"
+    [ -d "$DATA" ] || { note "no folder of the app"; return 1; }
     # A fresh start for each language: no conversations, no web storage.
     rm -rf "$DATA/Library/Application Support" "$DATA/Library/WebKit" "$DATA/Library/Caches" "$DATA/Documents"/*
     FILES="$DATA/Library/Application Support/AgentWorkspace"
@@ -132,32 +159,46 @@ PY
     fi
     note "[$LANGUAGE] start-up: ${STATE:-none}"
     if [ "$STATE" != "ready ready" ]; then
-        cp "$DIAG/startup.json" "$DIR/" 2>/dev/null || true
-        kill "$LOG_PID" 2>/dev/null || true
-        FAILED=1
-        continue
+        end_walk
+        return 1
     fi
     sleep 5
     printf 'watching' > "$DIAG/walk-shot.txt"
-    LAST=""
-    START=$(date +%s)
-    while [ $(( $(date +%s) - START )) -lt 1800 ]; do
-        STEP="$(cat "$DIAG/walk.txt" 2>/dev/null || true)"
-        if [ -n "$STEP" ] && [ "$STEP" != "$LAST" ]; then
-            [ "$STEP" = "done" ] && break
-            limit 60 "$SIMCTL" io "$UDID" screenshot "$DIR/$STEP.png" >/dev/null 2>>"$OUT/snap-errors.txt" || note "no picture of $STEP"
-            note "[$LANGUAGE] $STEP"
-            printf '%s' "$STEP" > "$DIAG/walk-shot.txt"
-            LAST="$STEP"
+    moved=$(date +%s)
+    while true; do
+        step="$(cat "$DIAG/walk.txt" 2>/dev/null || true)"
+        if [ -n "$step" ] && [ "$step" != "$last" ]; then
+            [ "$step" = "done" ] && break
+            snap "$step" || complete=1
+            note "[$LANGUAGE] $step"
+            printf '%s' "$step" > "$DIAG/walk-shot.txt"
+            last="$step"
+            moved=$(date +%s)
+        fi
+        # The slowest step takes about a minute and a half.
+        if [ $(( $(date +%s) - moved )) -gt 420 ]; then
+            note "[$LANGUAGE] nothing new after ${last:-the start-up} for 7 minutes"
+            record_stall
+            complete=1
+            break
         fi
         sleep 1
     done
-    [ "${STEP:-}" = "done" ] || { note "[$LANGUAGE] the walk did not finish"; FAILED=1; }
-    cp "$DIAG/store-walk.txt" "$DIAG/startup.json" "$DIR/" 2>/dev/null || true
+    end_walk
     cat "$DIR/store-walk.txt" 2>/dev/null || true
-    if grep -q "NOT READY" "$DIR/store-walk.txt" 2>/dev/null; then FAILED=1; fi
-    kill "$LOG_PID" 2>/dev/null || true
-    limit 60 "$SIMCTL" terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
+    if grep -q "NOT READY" "$DIR/store-walk.txt" 2>/dev/null; then complete=1; fi
+    for step in $(sed -n 's/^\([0-9]-[a-z]*\) .*/\1/p' "$DIR/store-walk.txt" 2>/dev/null); do
+        [ -s "$DIR/$step.png" ] || { note "[$LANGUAGE] $step has no picture"; complete=1; }
+    done
+    return "$complete"
+}
+
+FAILED=0
+for PAIR in "zh-Hans zh_CN zh-Hans" "en-US en_US en"; do
+    set -- $PAIR
+    walk_language "$@" && continue
+    note "[$1] from the beginning, once more"
+    walk_language "$@" || { note "[$1] not complete"; FAILED=1; }
 done
 
 # App Store Connect takes no alpha channel.

@@ -127,7 +127,8 @@ enum SmokeWalk {
                             noteStoreStep("\(names[index]) \(ready ? "ready" : "NOT READY") \(value as? String ?? "")")
                             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                                 mark(names[index])
-                                afterShot(of: names[index], limit: 60) {
+                                // The script tries three times; moving on sooner would put the next page in this picture.
+                                afterShot(of: names[index], limit: 240) {
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { storeStep(index + 1, names, main) }
                                 }
                             }

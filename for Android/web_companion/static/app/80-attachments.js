@@ -1,6 +1,19 @@
+  const TITLE_CHARACTERS = 40;
+
+  // A long first message is cut for its title: never inside a word of a script that puts spaces between words.
+  function titleFrom(text) {
+    const characters = Array.from(String(text || "").replace(/\s+/g, " ").trim());
+    if (characters.length <= TITLE_CHARACTERS) return characters.join("");
+    const kept = characters.slice(0, TITLE_CHARACTERS - 1).join("");
+    const word = /[\p{Script=Latin}\p{Script=Cyrillic}\p{N}]/u;
+    const whole = word.test(characters[TITLE_CHARACTERS - 1]) ? kept.replace(/[\p{Script=Latin}\p{Script=Cyrillic}\p{N}'’-]+$/u, "") : kept;
+    // One very long word, such as a link, is cut all the same.
+    return `${(whole.length >= TITLE_CHARACTERS / 2 ? whole : kept).replace(/[\s,;:.\uff0c\uff1b\uff1a\u3001\u3002]+$/, "")}…`;
+  }
+
   function titleUntitledSession(sessionId, text) {
     const session = sessions.find(item => item.id === sessionId);
-    const title = String(text || "").replace(/\s+/g, " ").trim().slice(0, 40);
+    const title = titleFrom(text);
     if (!session || !title || !placeholderTitles.has(String(session.title || "").trim())) return;
     const previous = session.title;
     session.title = title;
