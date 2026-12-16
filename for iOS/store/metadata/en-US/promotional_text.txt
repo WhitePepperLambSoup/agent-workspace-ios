@@ -1,0 +1,1 @@
+Connect your own model service, or download a model and run it on the device. The agent works with files, looks things up and runs Python, asking when approval is needed.

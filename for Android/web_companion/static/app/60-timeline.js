@@ -227,9 +227,52 @@
     });
   }
 
-  function setMarkdown(body, value, final = true) {
-    body.innerHTML = window.MobileUi?.renderMarkdown(value) || "";
+  // ![chart](reports/chart.png) in a reply names a file in the conversation's workspace, which the
+  // engine serves only as a download (with the token, after its path checks). The renderer has
+  // already turned pictures on other hosts into links.
+  function picturePath(address, folder) {
+    let path = String(address || "").split(/[?#]/)[0];
+    try { path = decodeURIComponent(path); } catch { /* A bare "%" in a file name. */ }
+    const parts = path.startsWith("/") || !folder ? [] : folder.split("/");
+    for (const part of path.replace(/^\/+/, "").split("/")) {
+      if (part === "..") { if (!parts.length) return ""; parts.pop(); }
+      else if (part && part !== ".") parts.push(part);
+    }
+    path = parts.join("/");
+    return /\.(png|jpe?g|webp|gif|svg)$/i.test(path) && validArtifactPath(path) ? path : "";
+  }
+
+  async function showWorkspacePicture(picture, path, workspaceId) {
+    try {
+      const downloaded = await downloadArtifact({ path, workspaceId });
+      const url = URL.createObjectURL(/\.svg$/i.test(path) ? new Blob([downloaded], { type: "image/svg+xml" }) : downloaded);
+      // Drawn (or given up), the picture no longer needs the address.
+      picture.addEventListener("load", () => URL.revokeObjectURL(url), { once: true });
+      picture.addEventListener("error", () => { URL.revokeObjectURL(url); picture.replaceWith(picture.alt || path); }, { once: true });
+      picture.src = url;
+    } catch {
+      // Moved or deleted since: its description stays.
+      picture.replaceWith(picture.alt || path);
+    }
+  }
+
+  function setMarkdown(body, value, final = true, place = {}) {
+    // Parsed in a template, where nothing loads: a workspace path is no address of this page.
+    const parsed = document.createElement("template");
+    parsed.innerHTML = window.MobileUi?.renderMarkdown(value) || "";
+    const pictures = [...parsed.content.querySelectorAll("img")].map((picture) => {
+      const path = picturePath(picture.getAttribute("src"), place.folder);
+      picture.removeAttribute("src");
+      return { picture, path };
+    });
+    body.replaceChildren(parsed.content);
     decorateMarkdown(body, final);
+    // While the reply is being written it is drawn again and again: pictures come at the end.
+    if (!final) return;
+    for (const { picture, path } of pictures) {
+      if (path) void showWorkspacePicture(picture, path, place.workspaceId || workspaceOfSession(currentSessionId) || currentWorkspaceId);
+      else picture.replaceWith(picture.alt);
+    }
   }
 
   function appendMessageCard(role, label, text, reasoning = "") {
@@ -349,6 +392,12 @@
     // Tools that ask for approval: the shelf names them in words too.
     android_action: t("操作手机"), speak_text: t("朗读"), copy_file: t("复制文件"), move_path: t("移动文件"),
     apply_patch: t("修改文件"), download_file: t("下载文件"), http_request: t("发送网络请求"), run_process: t("运行程序"),
+    organize_files: t("整理文件"), make_directory: t("新建文件夹"), edit_docx: t("修改 Word 文档"), update_xlsx: t("修改表格"),
+    create_pptx: t("制作幻灯片"), android_screen_action: t("操作手机"), android_clean_app: t("清空应用数据"),
+    attach_image: t("查看图片"), query_table: t("读取表格"), search_files: t("搜索文件内容"), code_map: t("查看代码结构"),
+    git_status: t("查看 Git 状态"), git_diff: t("查看 Git 改动"), git_log: t("查看 Git 记录"), git_blame: t("查看 Git 逐行记录"),
+    git_commit: t("提交到 Git"), discover_executables: t("查看可用程序"),
+    todo: t("更新任务清单"), session_history: t("查阅本对话记录"), recent_notifications: t("查看最近通知"),
   };
   // What each tool call was asked to do (from its proposal), for a step label in plain words.
   const toolArguments = new Map();
@@ -375,7 +424,8 @@
     if (args && name === "ask_computer" && args.task) return t("让电脑做：{0}", short(args.task, 40));
     if (args && name === "notification_reply" && args.to) return t("回复「{0}」", short(args.to));
     if (args && name === "manage_app" && args.page) return `${appCheckActionName(args.page)} · ${short(args.package_name)}`;
-    if (args && ["read_file", "write_file", "append_file", "read_document", "create_pdf", "create_docx", "create_xlsx"].includes(name) && args.path) {
+    if (args && ["read_file", "write_file", "append_file", "read_document", "create_pdf", "create_docx", "create_xlsx",
+      "create_pptx", "edit_docx", "update_xlsx", "query_table", "attach_image"].includes(name) && args.path) {
       return `${toolTitles[name]} · ${file(args.path)}`;
     }
     return toolTitles[name] || name || t("工具");

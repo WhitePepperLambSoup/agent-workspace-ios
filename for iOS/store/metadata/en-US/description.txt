@@ -1,0 +1,48 @@
+Agent Workspace is an AI agent that runs on iPhone and iPad. Describe what you want done and it reads and writes files, looks things up and runs code until the task is finished. Every step is shown.
+
+You need a model first. There are two options:
+• Enter an API key for your own model service: OpenAI-compatible endpoints, Anthropic, Gemini, or Ollama on your local network. The service bills you for usage.
+• Download a model and run it on the device, with no key and no connection. How large a model runs depends on the device's memory, and it is less capable than cloud models.
+
+The app is free, with no ads, no in-app purchases and no account to create.
+
+FILES AND DOCUMENTS
+• Read PDF, Word, Excel and PowerPoint files and pictures; scans are recognized on the device
+• Create Word, Excel, PowerPoint and PDF files and web pages, with typeset math; edit existing Word and Excel files
+• Keep a workspace in the Files app or iCloud Drive, where other apps can open it
+• Scan paper into a PDF, or share files in from other apps
+
+DATA AND CODE
+• Run Python in an isolated sandbox to work through spreadsheets and draw charts
+• Code has no network access by default; you approve the sites it may reach before it runs
+
+RESEARCH
+• Search the web and read pages and papers, with sources in the answer
+• A built-in browser where the agent can open pages, fill in forms and take screenshots
+• Build a knowledge base from your own documents and have answers based on it
+
+RECORDINGS AND VOICE
+• Recordings are transcribed on the device and turned into minutes
+• Ask by voice and have answers read aloud
+
+CALENDAR AND AUTOMATION
+• Look at your calendar and reminders, and add to them after you approve
+• Set alarms and timers
+• Scheduled tasks, and tasks started by automations in the Shortcuts app
+• Widgets, Control Center buttons, and task progress on the Lock Screen and in the Dynamic Island
+
+IPAD AND APPLE WATCH
+• On iPad the conversation list sits beside the conversation, with multiple windows, keyboard shortcuts and drag and drop
+• On Apple Watch, follow tasks, dictate a question, and allow or decline requests
+
+PERMISSIONS AND PRIVACY
+• The developer collects no data. Conversations and files stay on the device, and API keys are kept in the system Keychain
+• Before anything first goes to a cloud AI service, the app says what is sent and to whom, and sends it only if you agree. You can withdraw later
+• With the default permission, network access, running code, deleting files and adding events all ask you first
+• Lock the app with Face ID, Touch ID or a passcode
+
+The app can also be paired with Agent Workspace on your computer to exchange files and hand over tasks.
+
+Requires iOS 17 or later. Widgets, Control Center buttons and task progress in the Dynamic Island need iOS 18. System alarms, tasks that continue after you leave the app, offline translation and the Apple on-device model need iOS 26; the Apple on-device model also needs Apple Intelligence turned on.
+
+The source code is available under the Apache-2.0 license.

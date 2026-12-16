@@ -1,0 +1,12 @@
+{
+ "zh-Hans": {
+  "analysis": "分析 咖啡店销售.csv：按月汇总各品类的销售额，画一张折线图，说说哪个品类在涨、哪个在跌。",
+  "minutes": "把 会议记录.txt 整理成会议纪要，列出待办事项、负责人和日期，存成 Word 文件。",
+  "papers": "找 3 篇 2020 年以后关于城市树木降温效果的论文，用表格对比结论，附上链接。"
+ },
+ "en-US": {
+  "analysis": "Analyze cafe-sales.csv: total the revenue of each category by month, show a line chart in your answer, and tell me which categories are growing and which are falling.",
+  "minutes": "Turn meeting-transcript.txt into meeting minutes with action items, owners and dates, and save them as a Word file.",
+  "papers": "Find 3 papers from 2020 or later on how much urban trees cool cities, compare their findings in a table, and include links."
+ }
+}

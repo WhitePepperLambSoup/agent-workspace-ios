@@ -55,6 +55,12 @@ enum SmokeWalk {
                 afterShot(of: "watching", limit: 180) { layoutStep(0, main) }
                 return
             }
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--store-walk") {
+                afterShot(of: "watching", limit: 180) { startStoreWalk(main) }
+                return
+            }
+            #endif
             recordBrokenPipe()
             recordGlass(main)
             afterShot(of: "watching", limit: 180) { step(0, main) }
@@ -80,6 +86,65 @@ enum SmokeWalk {
             }
         }
     }
+
+    #if DEBUG
+    /// The App Store screenshots (--store-walk, scripts/store_shots.sh): runs the steps of
+    /// store/shots/walk.js, which the script put in diagnostics/store-walk.js, and marks each one
+    /// for its picture. What the page said after each step goes to diagnostics/store-walk.txt.
+    private static func startStoreWalk(_ main: MainViewController) {
+        guard let script = try? String(contentsOf: AppPaths.diagnosticsDir.appendingPathComponent("store-walk.js"), encoding: .utf8)
+        else {
+            noteStoreStep("no store-walk.js")
+            mark("done")
+            return
+        }
+        main.evaluate(script) { value in
+            guard let names = (value as? String).flatMap({ JSON.parse($0) }) as? [String] else {
+                noteStoreStep("the walk did not load: \(value ?? "no answer")")
+                mark("done")
+                return
+            }
+            storeStep(0, names, main)
+        }
+    }
+
+    private static func storeStep(_ index: Int, _ names: [String], _ main: MainViewController) {
+        guard index < names.count else {
+            mark("done")
+            return
+        }
+        main.evaluate("AwStoreWalk.run(\(index)); AwStoreWalk.limit(\(index))") { value in
+            let deadline = Date().addingTimeInterval((value as? NSNumber)?.doubleValue ?? 60)
+            func poll() {
+                main.evaluate("AwStoreWalk.ready(\(index))") { value in
+                    let ready = (value as? NSNumber)?.boolValue ?? false
+                    guard ready || Date() > deadline else {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: poll)
+                        return
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                        main.evaluate("AwStoreWalk.then(\(index)); AwStoreWalk.state()") { value in
+                            noteStoreStep("\(names[index]) \(ready ? "ready" : "NOT READY") \(value as? String ?? "")")
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                                mark(names[index])
+                                afterShot(of: names[index], limit: 60) {
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { storeStep(index + 1, names, main) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            poll()
+        }
+    }
+
+    private static func noteStoreStep(_ line: String) {
+        let file = AppPaths.diagnosticsDir.appendingPathComponent("store-walk.txt")
+        let before = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        try? Data((before + line + "\n").utf8).write(to: file, options: .atomic)
+    }
+    #endif
 
     private static var insetRecords: [[String: Any]] = []
 

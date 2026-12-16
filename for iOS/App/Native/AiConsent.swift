@@ -54,6 +54,15 @@ enum AiConsent {
         }
     }
 
+    /// For 隐私 on 关于与更新 (ios-bridge.js): the services agreed to, the latest first.
+    static func listing() -> String {
+        let services: [[String: Any]] = agreedHosts().map { host, answer in
+            let answer = answer as? [String: Any] ?? [:]
+            return ["host": host, "name": answer.string("name") ?? host, "at": answer["at"] as? Int ?? 0]
+        }
+        return JSON.ok(["services": services.sorted { ($0["at"] as? Int ?? 0) > ($1["at"] as? Int ?? 0) }])
+    }
+
     // MARK: Which services are asked about
 
     static func host(of baseUrl: String) -> String? {

@@ -72,6 +72,7 @@
     syncWorkspaceControls();
     syncImportControls();
     syncDrawerControls(navigationBusy);
+    syncDockedSidebar();
     if (!$("modelSheet").hidden && !effortDrag) renderEffortState(false);
   }
 

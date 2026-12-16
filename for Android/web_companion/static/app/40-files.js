@@ -325,7 +325,8 @@
         elements.filePreviewPanel.appendChild(frame);
       } else {
         elements.filePreviewPanel.classList.add("message-body");
-        setMarkdown(elements.filePreviewPanel, editor.content || "");
+        setMarkdown(elements.filePreviewPanel, editor.content || "", true,
+          { folder: editor.path.split("/").slice(0, -1).join("/"), workspaceId: editor.workspaceId });
       }
     }
     elements.fileContentInput.hidden = true;

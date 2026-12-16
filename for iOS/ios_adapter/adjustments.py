@@ -27,6 +27,9 @@ from ios_adapter import ai_consent, container_move
 
 # Android's accessibility tools: iOS does not let an app read or operate other apps.
 ANDROID_SCREEN_TOOLS = ("android_observe", "android_action", "android_verify", "android_screenshot")
+# Tools with nothing to work on here: notes about operating other apps, and the programs
+# start_service would have started (it is listed with the iOS reason).
+_IDLE_TOOLS = ("app_note", "list_services", "service_logs", "stop_service")
 
 # Sentences of the Android system prompt and what iOS says instead (mobile_runtime_controller).
 _PROMPT_CHANGES = (
@@ -393,6 +396,10 @@ def _adjust_capabilities(module: ModuleType) -> None:
         """Android's tools, then run_python, the sandbox iOS has in place of commands, and
         read_image_text."""
         result = configure(registry, workspace)
+        tools = getattr(registry, "_tools", None)
+        if isinstance(tools, dict):
+            for name in _IDLE_TOOLS:
+                tools.pop(name, None)
         from .ios_tools import add_workspace_tools
         from .python_tool import add_python_tool
 
@@ -605,6 +612,38 @@ def move_container_paths(files_dir: Path) -> dict[str, Any] | None:
     return report
 
 
+def _adjust_skills(module: ModuleType) -> None:
+    """The 技能 page lists the skills that work on an iPhone. The official pack also has some for
+    Android only (they operate other apps): the agent was never offered them here, and the page
+    showed them switched off. The published list has names without platforms, so those are
+    recognised by the installed pack's."""
+    store = module.SkillStore
+    snapshot, with_installed = store.snapshot, store._with_installed
+
+    def elsewhere(packs: Any) -> set[str]:
+        return {
+            str(skill.get("name"))
+            for pack in packs or []
+            for skill in pack.get("skills") or []
+            if not module.runs_here(skill)
+        }
+
+    def _with_installed(self: Any, release: dict[str, Any]) -> dict[str, Any]:
+        value = with_installed(self, release)
+        names = elsewhere(pack for pack in self._index()["packs"] if pack["id"] == module.OFFICIAL_PACK_ID)
+        value["skills"] = [item for item in value.get("skills") or [] if item.get("name") not in names]
+        return value
+
+    def skills_snapshot(self: Any) -> dict[str, Any]:
+        value = snapshot(self)
+        for pack in value["packs"]:
+            pack["skills"] = [skill for skill in pack.get("skills") or [] if module.runs_here(skill)]
+        return value
+
+    store._with_installed = _with_installed
+    store.snapshot = skills_snapshot
+
+
 ADJUSTMENTS: dict[str, Callable[[ModuleType], None]] = {
     "agent_workspace.core.session": _adjust_session,
     "mobile_workspaces": _adjust_workspaces,
@@ -621,6 +660,7 @@ ADJUSTMENTS: dict[str, Callable[[ModuleType], None]] = {
     "android_adapter.speech": _adjust_speech,
     "android_adapter.speech_tools": _adjust_speech_tools,
     "mobile_semantic": _adjust_semantic,
+    "mobile_skills": _adjust_skills,
     # Nothing goes to a cloud AI service before the user agreed to it (ai_consent).
     **{name: ai_consent.adjust_provider_module for name in ai_consent.PROVIDER_MODULES},
 }

@@ -39,14 +39,28 @@
 
   // What operates the phone needs Android's accessibility service: the schedule and trigger
   // switches, and on 设备与工具 the accessibility, background-screen (Shizuku), live-screen, pause,
-  // blocked-apps, hosted-limits and take-over controls.
+  // blocked-apps, hosted-limits and take-over controls. Also there: the downloaded developer
+  // toolchain (an app cannot start programs), Android's battery settings and its GPU report. On
+  // 记忆, what earlier phone tasks learned about other apps; on 可复用流程, recorded taps and the
+  // steps and package names that go with them, which leaves the saved instructions. On 本地模型, the
+  // speech model: here the system recognizes speech.
   var hidden = document.createElement("style");
   hidden.textContent = [
     "label[for=\"schedulePhoneControl\"]", "label[for=\"schedulePhoneControl\"] + .setting-hint", "label[for=\"triggerPhone\"]",
     "#btnAccessibilitySettings", "#accessibilityRepair", "#backgroundScreenSection",
     "label[for=\"liveScreenToggle\"]", "label[for=\"liveScreenToggle\"] + .setting-hint", "label[for=\"systemPaused\"]",
-    "#blockedAppsSection", "#hostedLimitsSection", ".page-toolbar:has(#btnTakeover)", "#systemObservation"
-  ].join(", ") + " { display: none !important; }";
+    "#blockedAppsSection", "#hostedLimitsSection", ".page-toolbar:has(#btnTakeover)", "#systemObservation",
+    ".management-section:has(> #toolchainStatus)", ".management-section:has(> #btnBatterySettings)", "#gpuReportSection",
+    "#appNotesSection", "#speechSection", "#shortcutsSection > :not(#shareFingerprint)", "#shortcutsSection:has(> #shareFingerprint[hidden])",
+    "label[for=\"workflowMode\"]", "#workflowMode", "label[for=\"workflowPackage\"]", "#workflowPackage",
+    "label[for=\"workflowExpectedPackage\"]", "#workflowExpectedPackage", "label[for=\"workflowExpectedText\"]",
+    "#workflowExpectedText", "details:has(> #workflowImportForm)"
+  ].join(", ") + " { display: none !important; }"
+    // On a phone the settings sheet rises from the bottom and stops below the status bar, so its
+    // own room for the status bar was an empty band above the title; its pages scroll on behind
+    // the home indicator instead of stopping above it.
+    + " @media (max-width: 599px) { :root #settingsSheet { padding-top: 0; padding-bottom: 0; }"
+    + " :root #settingsScrollBody { padding-bottom: env(safe-area-inset-bottom); } }";
   (document.head || document.documentElement).appendChild(hidden);
   // The same page's summary rows for those (system control, screenshots), in each language.
   var androidOnlyTerms = ["系统操作", "系統操作", "System control", "システム操作", "시스템 조작",
@@ -139,6 +153,46 @@
       ["共有のドキュメントフォルダを使う", "「ファイル」App に置く"],
       ["공용 문서 폴더 사용", "‘파일’ 앱에 두기"]
     ],
+    // 长辈模式: the AI answers and looks things up; it does not operate the phone on iOS.
+    "p:has(+ #btnElderStart)": [
+      ["AI 直接回答、查询，也会直接替长辈操作手机。", "AI 直接回答和查询。"],
+      ["银行、支付类应用建议加到「设备与工具 → 不让 AI 操作的应用」里。", ""],
+      ["AI 直接回答、查詢，也會直接替長輩操作手機。", "AI 直接回答和查詢。"],
+      ["銀行、支付類應用建議加到「裝置與工具 → 不讓 AI 操作的應用」裡。", ""],
+      ["the AI answers, looks things up and also operates the phone for them directly.", "the AI answers and looks things up directly."],
+      [" Banking and payment apps are best added under Device & tools → Apps the agent may not use.", ""],
+      ["AI がそのまま答え、調べ、スマホの操作も直接代わりに行います。", "AI がそのまま答え、調べます。"],
+      ["銀行や決済アプリは「デバイスとツール → AI に操作させないアプリ」に追加しておくことをおすすめします。", ""],
+      ["AI가 바로 답하고, 찾아보고, 휴대폰 조작도 어르신 대신 직접 합니다.", "AI가 바로 답하고 찾아봅니다."],
+      [" 은행, 결제 앱은 ‘기기 및 도구 → AI가 조작하지 않을 앱’에 추가해 두는 것이 좋습니다.", ""]
+    ],
+    // 设备与工具: alarms are system alarms or notifications, not the Clock app's (ClockCalendar.swift).
+    "#clockCalendarSection > .setting-hint": [
+      ["AI 会在系统时钟里设好闹钟或计时，不需要授权。", "AI 会设好闹钟或计时。iOS 26 起是系统闹钟，第一次会请你允许；更早的系统到点发带声音的通知。它们不在「时钟」App 里，问 AI 可以查看和删除。"],
+      ["AI 會在系統時鐘裡設好鬧鐘或計時，不需要授權。", "AI 會設好鬧鐘或計時。iOS 26 起是系統鬧鐘，第一次會請你允許；更早的系統到點發帶聲音的通知。它們不在「時鐘」App 裡，問 AI 可以檢視和刪除。"],
+      ["the AI sets an alarm or timer in the Clock app; no permission needed.", "the AI sets an alarm or timer. From iOS 26 it is a system alarm, which asks for permission the first time; earlier versions get a notification with a sound. The Clock app does not list them: ask the AI to see or remove them."],
+      ["AI がシステムの時計アプリでアラームやタイマーを設定します。許可は不要です。", "AI がアラームやタイマーを設定します。iOS 26 以降はシステムのアラームで、初回に許可を求めます。それより前の iOS では、時間になると音付きの通知が届きます。「時計」App には表示されないので、確認や削除は AI に頼んでください。"],
+      ["AI가 시스템 시계 앱에 알람이나 타이머를 설정합니다. 권한은 필요 없습니다.", "AI가 알람이나 타이머를 설정합니다. iOS 26부터는 시스템 알람이며 처음에 허용을 요청합니다. 이전 버전에서는 시간이 되면 소리가 나는 알림이 옵니다. ‘시계’ 앱에는 표시되지 않으니 확인이나 삭제는 AI에게 요청하세요."]
+    ],
+    "#personalInfoSection > strong": [
+      ["联系人、位置与系统开关", "联系人与位置"],
+      ["聯絡人、位置與系統開關", "聯絡人與位置"],
+      ["Contacts, location and switches", "Contacts and location"],
+      ["連絡先、位置情報、システムのスイッチ", "連絡先と位置情報"],
+      ["연락처, 위치, 시스템 스위치", "연락처와 위치"]
+    ],
+    "#personalInfoSection > .setting-hint": [
+      ["音量、亮度、勿扰和媒体播放可以让 AI 调整（需要你确认）；Wi‑Fi 和蓝牙只能由你在弹出的面板里开关。",
+        "屏幕亮度可以让 AI 调整（需要你确认）；音量、专注模式、Wi‑Fi 和蓝牙不能由应用更改，可以让 AI 运行你在「快捷指令」里做好的快捷指令。"],
+      ["音量、亮度、勿擾和媒體播放可以讓 AI 調整（需要你確認）；Wi‑Fi 和藍芽只能由你在彈出的面板裡開關。",
+        "螢幕亮度可以讓 AI 調整（需要你確認）；音量、專注模式、Wi‑Fi 和藍牙不能由應用更改，可以讓 AI 執行你在「捷徑」裡做好的捷徑。"],
+      ["The AI can change volume, brightness, Do Not Disturb and media playback (after you confirm); Wi-Fi and Bluetooth can only be switched by you in the panel it opens.",
+        "The AI can change the screen brightness (after you confirm). Apps cannot change the volume, Focus, Wi-Fi or Bluetooth; the AI can run shortcuts you made for them in the Shortcuts app."],
+      ["音量、明るさ、おやすみモード、メディア再生は AI が調整できます（確認が必要）。Wi‑Fi と Bluetooth は、表示されるパネルであなた自身が切り替えます。",
+        "画面の明るさは AI が調整できます（確認が必要）。音量、集中モード、Wi‑Fi、Bluetooth はアプリから変更できませんが、「ショートカット」App で作ったショートカットを AI が実行できます。"],
+      ["음량, 밝기, 방해 금지, 미디어 재생은 AI가 조정할 수 있습니다(확인 필요). Wi‑Fi와 블루투스는 열리는 패널에서 직접 켜고 끕니다.",
+        "화면 밝기는 AI가 조정할 수 있습니다(확인 필요). 음량, 집중 모드, Wi‑Fi, Bluetooth는 앱이 바꿀 수 없으며, ‘단축어’ 앱에서 만들어 둔 단축어를 AI가 실행할 수 있습니다."]
+    ],
     workspacePublicFolderHint: [
       ["推荐 Documents/AgentWorkspace 下的独立项目文件夹，便于用手机文件管理器查找、编辑和分享。此建议仅填写新建表单。",
         "建议放在「我的 iPhone › Agent Workspace」下的独立文件夹，便于在「文件」App 中查找、编辑和分享。此建议仅填写新建表单。"],
@@ -152,6 +206,31 @@
         "‘나의 iPhone › Agent Workspace’ 아래에 별도의 폴더를 두면 ‘파일’ 앱에서 찾고, 편집하고, 공유하기 쉽습니다. 이 추천은 새로 만들기 양식만 채웁니다."]
     ]
   };
+  // 关于与更新: an App Store build updates in the App Store and does not mention GitHub
+  // (UpdateCheck.fromAppStore); a sideloaded one gets its IPA from the releases page.
+  (function () {
+    var fromStore = false;
+    try { fromStore = !!JSON.parse(bridge.getUpdateSettings()).appStore; } catch (error) { /* an earlier app */ }
+    wording["#settingsAbout #updateStatus ~ .setting-hint"] = [
+      ["从 GitHub 发布页下载，安装前会校验 SHA-256 和签名；安装需要你在系统安装界面确认。",
+        fromStore ? "有新版本时在 App Store 里更新。" : "新版本在 GitHub 发布页，用安装时的工具（如 Sideloadly、AltStore）装上。"],
+      ["從 GitHub 釋出頁下載，安裝前會校驗 SHA-256 和簽名；安裝需要你在系統安裝介面確認。",
+        fromStore ? "有新版本時在 App Store 裡更新。" : "新版本在 GitHub 釋出頁，用安裝時的工具（如 Sideloadly、AltStore）裝上。"],
+      ["Updates come from the GitHub releases page. The SHA-256 and signature are verified before installing, and you confirm the install in Android's installer.",
+        fromStore ? "New versions are installed from the App Store." : "New versions are on the GitHub releases page; install them with the tool you used before (such as Sideloadly or AltStore)."],
+      ["GitHub のリリースページからダウンロードし、インストール前に SHA-256 と署名を検証します。インストールにはシステムのインストール画面での確認が必要です。",
+        fromStore ? "新しいバージョンは App Store で更新します。" : "新しいバージョンは GitHub のリリースページにあります。前回と同じツール（Sideloadly、AltStore など）でインストールしてください。"],
+      ["GitHub 릴리스 페이지에서 다운로드하며, 설치 전에 SHA-256과 서명을 검증합니다. 설치하려면 시스템 설치 화면에서 확인해야 합니다.",
+        fromStore ? "새 버전은 App Store에서 업데이트합니다." : "새 버전은 GitHub 릴리스 페이지에 있으며, 설치할 때 쓴 도구(Sideloadly, AltStore 등)로 설치하세요."]
+    ];
+    if (fromStore) wording.updateStatus = [
+      ["正在检查 GitHub 上的新版本...", "正在查询 App Store 上的版本..."],
+      ["正在檢查 GitHub 上的新版本...", "正在查詢 App Store 上的版本..."],
+      ["Checking GitHub for a new version...", "Checking the App Store for a new version..."],
+      ["GitHub で新しいバージョンを確認中...", "App Store で新しいバージョンを確認中..."],
+      ["GitHub에서 새 버전을 확인하는 중...", "App Store에서 새 버전을 확인하는 중..."]
+    ];
+  })();
   // Placeholders the page sets (and translates) on form fields.
   var placeholders = {
     workspaceFolderInput: [["/storage/emulated/0/Documents/AgentWorkspace/", "…/Documents/"]]
@@ -171,8 +250,9 @@
     }
   }
   // Menu rows for what iOS does not let an app do: 应用体检 needs the list of installed apps and
-  // their permissions. Hidden with the attribute, which menu search also skips (CSS would not).
-  var androidOnlyRows = ["btnAppCheckPage"];
+  // their permissions, 后台服务 lists programs the AI started, 任务评测 runs tasks in Android's
+  // settings. Hidden with the attribute, which menu search also skips (CSS would not).
+  var androidOnlyRows = ["btnAppCheckPage", "btnServicesPage", "btnEvaluationsPage"];
   document.addEventListener("DOMContentLoaded", function () {
     androidOnlyRows.forEach(function (id) {
       var row = document.getElementById(id);
@@ -210,6 +290,7 @@
       new MutationObserver(function () { dropAndroidTerms(summary); }).observe(summary, { childList: true });
     }
     addIosNotes();
+    addPrivacy();
     addSelfCheck();
   });
 
@@ -251,6 +332,111 @@
       ja: "iOS では、アプリが前面にないときはこれらのイベントを受け取れません。「ショートカット」App の「オートメーション」で対応するオートメーション（充電器に接続、Wi‑Fi に接続、App を開く、バッテリー残量が下回る、Bluetooth に接続）を作り、アクションに「Run Agent rule」を選んで同じイベントを指定してください。Wi‑Fi、アプリ、イヤホンの名前はここで入力したものと同じにします。カレンダーのトリガーは設定不要です。",
       ko: "iOS에서는 앱이 화면에 없을 때 이 이벤트를 받지 못합니다. ‘단축어’ 앱의 ‘자동화’에서 해당 자동화(충전기 연결, Wi‑Fi 연결, 앱 열기, 배터리 잔량 미만, Bluetooth 연결)를 만들고 동작으로 ‘Run Agent rule’을 골라 같은 이벤트를 지정하세요. Wi‑Fi, 앱, 이어폰 이름은 여기에 입력한 것과 같아야 합니다. 캘린더 트리거는 설정이 필요 없습니다."
     });
+  }
+
+  // 关于与更新: the privacy policy, and the cloud AI services the user agreed to send conversations
+  // to (App/Native/AiConsent.swift), where each agreement can be taken back.
+  // Texts per language, as selfCheckText: zh, zh-Hant, en, ja, ko.
+  var privacyPolicy = "https://github.com/WhitePepperLambSoup/agent-workspace-ios/blob/main/";
+  var privacyText = {
+    title: ["隐私", "隱私", "Privacy", "プライバシー", "개인정보"],
+    hint: [
+      "开发者不收集你的数据。对话、文件和设置存在这台设备上；使用云端模型时，内容只发给你同意过的 AI 服务。",
+      "開發者不收集你的資料。對話、檔案和設定存在這台裝置上；使用雲端模型時，內容只傳給你同意過的 AI 服務。",
+      "The developer collects no data from you. Conversations, files and settings are kept on this device; with a cloud model, they are sent only to the AI services you agreed to.",
+      "開発者があなたのデータを収集することはありません。会話、ファイル、設定はこのデバイスに保存されます。クラウドのモデルを使うときは、同意した AI サービスにだけ送信されます。",
+      "개발자는 사용자의 데이터를 수집하지 않습니다. 대화, 파일, 설정은 이 기기에 저장되며, 클라우드 모델을 쓸 때는 동의한 AI 서비스로만 전송됩니다."
+    ],
+    policy: ["隐私政策", "隱私權政策", "Privacy policy", "プライバシーポリシー", "개인정보 처리방침"],
+    agreed: ["已同意接收对话内容的 AI 服务", "已同意接收對話內容的 AI 服務", "AI services you agreed to send conversations to",
+      "会話の送信に同意した AI サービス", "대화 전송에 동의한 AI 서비스"],
+    none: ["还没有", "還沒有", "None yet", "まだありません", "아직 없음"],
+    withdraw: ["撤回同意", "撤回同意", "Withdraw", "同意を取り消す", "동의 철회"],
+    withdrawn: ["已撤回对 {name} 的同意。下次要发给它之前会再问你。", "已撤回對 {name} 的同意。下次要傳給它之前會再問你。",
+      "Withdrawn for {name}. You will be asked again before anything is sent to it.",
+      "{name} への同意を取り消しました。次に送信する前に、もう一度確認します。", "{name}에 대한 동의를 철회했습니다. 다음에 보내기 전에 다시 묻습니다."]
+  };
+  function addPrivacy() {
+    var bridge = window.AndroidBridge;
+    var page = document.getElementById("settingsAbout");
+    if (!page || document.getElementById("iosPrivacySection") || typeof bridge.openExternal !== "function") return;
+    var section = document.createElement("div");
+    section.className = "management-section";
+    section.id = "iosPrivacySection";
+    var title = document.createElement("strong");
+    title.textContent = inLanguage(privacyText.title);
+    var hint = document.createElement("p");
+    hint.className = "setting-hint";
+    hint.textContent = inLanguage(privacyText.hint);
+    var policy = document.createElement("button");
+    policy.id = "btnPrivacyPolicy";
+    policy.className = "menu-row";
+    policy.type = "button";
+    // Icons of rows already in the menu (the page's own icon set is not in reach here).
+    var model = document.getElementById("btnShareDiagnostics");
+    var icons = model ? model.querySelectorAll("[data-icon]") : [];
+    var shield = document.querySelector("#btnPermissionPage [data-icon=\"shield\"]");
+    if (shield || icons.length) policy.appendChild((shield || icons[0]).cloneNode(true));
+    var label = document.createElement("span");
+    label.textContent = inLanguage(privacyText.policy);
+    policy.appendChild(label);
+    if (icons.length > 1) policy.appendChild(icons[icons.length - 1].cloneNode(true));
+    policy.addEventListener("click", function () {
+      var chinese = /^zh/.test((window.MobileI18n && window.MobileI18n.language) || "zh");
+      bridge.openExternal(privacyPolicy + (chinese ? "PRIVACY.md" : "PRIVACY.en.md"));
+    });
+    section.append(title, hint, policy);
+    page.appendChild(section);
+    if (typeof bridge.getAiConsents !== "function" || typeof bridge.withdrawAiConsent !== "function") return;
+
+    var heading = document.createElement("p");
+    heading.className = "setting-hint";
+    heading.textContent = inLanguage(privacyText.agreed);
+    var list = document.createElement("div");
+    list.id = "aiConsentList";
+    list.className = "management-list";
+    var status = document.createElement("p");
+    status.id = "aiConsentStatus";
+    status.className = "page-status";
+    status.setAttribute("role", "status");
+    section.append(heading, list, status);
+    function read(text) {
+      try { return JSON.parse(text).services || []; } catch (error) { return []; }
+    }
+    function render(services) {
+      list.textContent = "";
+      list.hidden = !services.length;
+      heading.textContent = inLanguage(privacyText.agreed) + (services.length ? "" : inLanguage(["：", "：", ": ", "：", ": "]) + inLanguage(privacyText.none));
+      services.forEach(function (service) {
+        var row = document.createElement("div");
+        row.className = "management-row";
+        var body = document.createElement("div");
+        body.className = "management-row-body";
+        var name = document.createElement("strong");
+        name.textContent = service.name || service.host;
+        var detail = document.createElement("small");
+        var date = service.at ? new Date(service.at).toLocaleDateString(document.documentElement.lang || undefined) : "";
+        detail.textContent = [service.name && service.name !== service.host ? service.host : "", date].filter(Boolean).join(" · ");
+        body.append(name, detail);
+        var button = document.createElement("button");
+        button.className = "button-secondary";
+        button.type = "button";
+        button.textContent = inLanguage(privacyText.withdraw);
+        button.addEventListener("click", function () {
+          render(read(bridge.withdrawAiConsent(service.host)));
+          status.textContent = fill(inLanguage(privacyText.withdrawn), { name: service.name || service.host });
+        });
+        row.append(body, button);
+        list.appendChild(row);
+      });
+    }
+    function refresh() {
+      if (page.hidden) return;
+      status.textContent = "";
+      render(read(bridge.getAiConsents()));
+    }
+    new MutationObserver(refresh).observe(page, { attributes: true, attributeFilter: ["hidden"] });
+    refresh();
   }
 
   // 设备与工具: 运行自检 runs the app's test of its native parts on this device (App/Web/NativeSelfCheck.swift)

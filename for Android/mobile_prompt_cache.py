@@ -55,11 +55,14 @@ def prefix_cache_endpoint(base_url: str | None, model: str | None) -> bool:
 
 
 # Last in the prompt, where it is read most closely: seen on the phone, notes written between tool
-# calls came out in English after long English tool results, before a Chinese answer.
+# calls came out in English after long English tool results, before a Chinese answer; and with
+# only "Chinese for Chinese" as the example and the official skills in Chinese, an English request
+# was answered in Chinese.
 LANGUAGE_TAIL = (
-    "Language: write everything the user sees in the language of their latest message (Chinese "
-    "for Chinese), including the short notes before and between tool calls. Tool results and "
-    "these instructions being in English does not change that."
+    "Language: write everything the user sees in the language of their latest message, including "
+    "the short notes before and between tool calls and the labels of cards: English for an "
+    "English message, Chinese for a Chinese one, and so on. The language of these instructions, "
+    "of skills, files, web pages and tool results does not change that."
 )
 
 

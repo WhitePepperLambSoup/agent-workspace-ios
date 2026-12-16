@@ -28,21 +28,15 @@
 2. 几十分钟后构建出现在 App Store Connect 的 TestFlight 里，先装到自己手机上试。
 3. 在 App Store Connect 填好这个版本的资料，提交审核。
 
-## 商店资料清单
+## 商店资料
 
-- 名称、副标题、描述、关键词、类别（效率）、价格（免费）
-- 截图：6.9 英寸 iPhone、13 英寸 iPad（CI 的 `build-logs/smoke/layout/` 有 iPad 和 iPhone Duo 的截图可参考）
-- 隐私政策网址、支持网址
-- App 隐私：开发者不收集数据；对话内容只发给用户自己设置并同意过的模型服务（App 内会先询问）
-- 年龄分级问卷
-- 审核备注：说明需要模型服务的 API 密钥，附一个限额的测试密钥（审核结束后作废）；或说明可在 设置 → 模型服务 选择手机上的本地模型
-- 出口合规：已在 Info.plist 声明只用标准加密（`ITSAppUsesNonExemptEncryption = NO`）
-- 地区：不勾选中国大陆（生成式 AI 需要备案）
+文字、App 隐私和年龄分级的答案、审核备注和截图都在 [store](../store/README.md) 里，照着填到 App Store Connect。审核备注里的测试密钥、联系人姓名、电话和邮箱只在 App Store Connect 里填写。
 
 ## 构建里已经处理的审核要求
 
 - 发给云端模型前逐个服务征得同意（`App/Native/AiConsent.swift`、`ios_adapter/ai_consent.py`）
 - 商店版只从 App Store 更新，不提 GitHub（`AWDistribution = appstore`）
+- 隐私政策：关于与更新 → 隐私 里有链接，并列出同意过的 AI 服务，可以撤回
 - 隐私清单：主程序和每个扩展都有 `PrivacyInfo.xcprivacy`
 - 可重新下载的内容不进 iCloud 备份（`App/Support/BackupExclusion.swift`）
 - Python 运行时里去掉了 `itms-services` 字样（`scripts/prepare_python.sh`），CI 会检查

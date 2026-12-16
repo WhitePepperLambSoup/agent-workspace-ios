@@ -7,5 +7,5 @@
 "NSFaceIDUsageDescription" = "Unlock the app with Face ID when the app lock is on.";
 "NSContactsUsageDescription" = "Let the AI look up a contact's phone number by name.";
 "NSLocationWhenInUseUsageDescription" = "Let the AI see where the phone is, for directions, places nearby and a call-for-help message.";
-"NSSpeechRecognitionUsageDescription" = "Turn what you say into text for the AI, and recordings in your workspace into text (on the phone; recordings are not uploaded).";
+"NSSpeechRecognitionUsageDescription" = "Turn what you say into text for the AI, and recordings in your workspace into text. Recordings are transcribed on the phone and not uploaded; voice input in a language the phone cannot recognize offline goes to Apple's speech recognition service.";
 "NSAlarmKitUsageDescription" = "Alarms and timers the AI sets for you ring like the system's own alarms, also in silent mode.";

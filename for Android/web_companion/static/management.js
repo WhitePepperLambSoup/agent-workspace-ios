@@ -606,7 +606,8 @@
       const mine = pack.source?.kind === "local";
       const origin = pack.official ? t("官方") : mine ? t("AI 按你的要求保存的技能，只在这台手机上") : t("非官方 · 未经测试");
       const item = row(mine ? pack.name : `${pack.name} ${skillVersion(pack.version)}`,
-        mine ? origin : `${origin} · ${skillSource(pack.source)}${update}`);
+        // The official pack's address is the Android app's repository: on iOS its version says enough.
+        mine ? origin : pack.official && thisPlatform === "ios" ? `${origin}${update}` : `${origin} · ${skillSource(pack.source)}${update}`);
       const toggle = document.createElement("input"); toggle.type = "checkbox"; toggle.checked = pack.enabled !== false; toggle.setAttribute("aria-label", t("启用 {0}", pack.name));
       toggle.addEventListener("change", async () => {
         toggle.disabled = true;

@@ -293,7 +293,9 @@ strong { font-weight: 600; }
 .code-wrap .diagram img { max-width: 100%; height: auto; }
 .table-scroll { max-width: 100%; margin: 12px 0; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .message-body table { min-width: 100%; border-collapse: collapse; border-style: hidden; font-size: 13px; }
-.message-body th, .message-body td { min-width: 72px; padding: 8px 10px; border: 1px solid var(--border); vertical-align: top; }
+/* A column is at least as wide as its longest word (links and code still break): the table scrolls
+   sideways instead of cutting "temperature" in two. */
+.message-body th, .message-body td { min-width: 72px; padding: 8px 10px; border: 1px solid var(--border); vertical-align: top; overflow-wrap: break-word; }
 .message-body th { background: var(--surface-2); font-weight: 600; text-align: left; }
 
 .card-action-bar { display: flex; gap: 0; margin: 4px 0 0 -10px; }

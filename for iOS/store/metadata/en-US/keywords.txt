@@ -1,0 +1,1 @@
+assistant,PDF,Python,transcribe,documents,offline,LLM,automation,research,chart,notes,minutes,code

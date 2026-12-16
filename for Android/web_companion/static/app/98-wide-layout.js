@@ -64,6 +64,15 @@
     sidebarWasDocked = docked;
   }
 
+  // The docked list is never opened, so a task starting or ending redraws it: the mark of a running
+  // task stayed on a finished one until another conversation was opened.
+  function syncDockedSidebar() {
+    if (document.documentElement.dataset.sidebar !== "docked") return;
+    const running = new Set([...backgroundTasks.values()].filter(task => !task.done).map(task => task.sessionId));
+    const rows = [...elements.drawerSessionList.querySelectorAll(".drawer-session")];
+    if (rows.some(row => (row.dataset.running === "true") !== running.has(row.dataset.sessionId))) renderDrawer();
+  }
+
   // openDrawer on a wide screen: the list button shows or puts away the docked list; the title
   // brings it back. Returns false on a narrow screen, where the drawer slides over as before.
   function toggleDockedSidebar(fromListButton) {

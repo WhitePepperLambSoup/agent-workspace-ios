@@ -484,6 +484,12 @@ def _version_key(tag: str) -> tuple[int, ...]:
     return tuple(int(number) for number in numbers[:4])
 
 
+def _newer(tag: object, than: object) -> bool:
+    """Whether an official skills tag is a later version: an app that comes with a pack not yet
+    published was offered the older published one as an update."""
+    return bool(tag) and _version_key(str(tag)) > _version_key(str(than or ""))
+
+
 def _official_skills_release() -> dict[str, Any] | None:
     """The newest published skills-v* release of the official repository that carries a pack.
 
@@ -621,8 +627,8 @@ class SkillStore:
         installed = next((pack for pack in self._index()["packs"] if pack["id"] == OFFICIAL_PACK_ID), None)
         version = (installed or {}).get("source", {}).get("tag")
         return {**release, "installed_version": version,
-                "update_available": bool(installed and release.get("available") and release.get("version")
-                                         and release["version"] != version)}
+                "update_available": bool(installed and release.get("available")
+                                         and _newer(release.get("version"), version))}
 
     def official(self, refresh: bool = False) -> dict[str, Any]:
         """What the official repository offers now (asked at most every few hours unless refresh)."""
@@ -1040,8 +1046,9 @@ class SkillStore:
             try:
                 latest = latest_version(pack["source"])
                 installed = pack["source"].get("tag") or pack["source"].get("revision") or ""
-                results[pack["id"]] = {"checked_at": _now(), "version": latest["version"],
-                                       "available": bool(latest["version"]) and latest["version"] != installed,
+                changed = (_newer(latest["version"], installed) if is_official(pack["source"])
+                           else bool(latest["version"]) and latest["version"] != installed)
+                results[pack["id"]] = {"checked_at": _now(), "version": latest["version"], "available": changed,
                                        "notes": latest.get("notes", "")}
             except SkillError as exc:
                 results[pack["id"]] = {"checked_at": _now(), "error": str(exc), "available": False}

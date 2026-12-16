@@ -116,6 +116,13 @@ extension WebBridge {
         register("getUpdateSettings") { _ in UpdateCheck.statusJson() }
         register("setAutoUpdateCheck") { args in UpdateCheck.autoCheck = args.bool(0); return nil }
         register("checkForUpdates") { _ in withMain { UpdateCheck.check(from: $0, userAsked: true) }; return nil }
+        // 隐私 on 关于与更新: the AI services the user agreed to, and taking an agreement back; the
+        // engine reads the file before every request, so it counts from the next one.
+        register("getAiConsents") { _ in AiConsent.listing() }
+        register("withdrawAiConsent") { args in
+            AiConsent.withdraw(try args.string(0))
+            return AiConsent.listing()
+        }
         register("shareIdentity") { _ in ShareSignature.identity() }
         register("signShareCode") { args in ShareSignature.sign(try args.string(0)) }
         register("verifyShareCode") { args in

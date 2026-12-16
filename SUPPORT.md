@@ -1,0 +1,79 @@
+[简体中文](#使用帮助) | [English](#english)
+
+# 使用帮助
+
+## 联系开发者
+
+在 [GitHub Issues](https://github.com/WhitePepperLambSoup/agent-workspace-ios/issues/new) 提交问题，中文或英文都可以。请写明设备型号、系统版本、应用版本（菜单 → 关于与更新）和出现问题前的操作。
+
+需要附日志时，在应用里打开 菜单 → 关于与更新 → 导出诊断日志。密钥和令牌会自动隐去，日志里可能有任务内容片段，提交前请检查：Issues 是公开的。
+
+AI 给出不当内容时，也可以在这里反馈，请附上使用的模型和你的问题。
+
+## 常见问题
+
+**发消息时提示没有模型**
+打开 菜单 → 服务商与 API 设置，选择服务商并粘贴 API 密钥；或者在 菜单 → 本地模型 里下载一个模型，在设备上运行。
+
+**API 密钥在哪里获取**
+在你选择的 AI 服务的网站上注册并创建。费用由该服务收取，与本应用无关。
+
+**离开应用后任务停了**
+iOS 26 起，任务会在后台继续，系统会显示进度。更早的系统不允许应用长时间在后台运行，回到应用后可以继续。
+
+**定时任务没有准点开始**
+iOS 不允许应用在后台准时启动。到时间会收到通知，打开应用就会运行；也可以在「快捷指令」App 里新建“特定时间”自动化，操作选「运行到期的 Agent 定时任务」。
+
+**小组件没有内容**
+先打开一次应用，再等待系统刷新小组件。
+
+**应用锁会隐藏哪些内容**
+打开应用时需要验证，Apple Watch 和系统搜索里不再显示对话内容。小组件、通知和锁屏上的任务进度仍会显示部分内容，不想显示时，请移除小组件，并在系统「设置」里关闭本应用的通知和实时活动。
+
+**怎样换到新设备**
+在旧设备上打开 菜单 → 备份与恢复，创建备份，再在新设备上恢复。备份不包含 API 密钥，需要重新填写。
+
+**某项功能不正常**
+打开 菜单 → 设备与工具，点「运行自检」，它会逐项检查文档、浏览器、通知、小组件和 Python 沙盒。
+
+[隐私政策](PRIVACY.md)
+
+---
+
+# English
+
+## Contact the developer
+
+Open an issue on [GitHub Issues](https://github.com/WhitePepperLambSoup/agent-workspace-ios/issues/new), in English or Chinese. Include the device model, the system version, the app version (Menu → About and updates) and what you did before the problem.
+
+To attach logs, open Menu → About and updates → Export diagnostic logs in the app. Keys and tokens are masked, but fragments of your tasks may remain, so check the file first: issues are public.
+
+You can also report inappropriate AI output here, with the model you used and your question.
+
+## Common questions
+
+**A message says there is no model**
+Open Menu → Provider & API settings, choose a service and paste an API key; or download a model under Menu → Local models and run it on the device.
+
+**Where do I get an API key?**
+Sign up on the website of the AI service you chose and create one there. That service charges for its use, separately from this app.
+
+**A task stops when I leave the app**
+From iOS 26, tasks continue in the background and the system shows their progress. Earlier versions do not let apps run in the background for long; the task can go on when you return.
+
+**A schedule does not start on time**
+iOS does not let apps start on time in the background. You get a notification at the due time, and opening the app runs the task. You can also add a Time of Day automation in the Shortcuts app with the action "Run due Agent schedules".
+
+**A widget is empty**
+Open the app once, then wait for the system to refresh the widget.
+
+**What does the app lock hide?**
+Opening the app needs Face ID, Touch ID or the passcode, and conversation content no longer appears on Apple Watch or in system search. Widgets, notifications and task progress on the Lock Screen still show some content. To hide that too, remove the widgets and turn off notifications and Live Activities for the app in the system Settings.
+
+**Moving to a new device**
+On the old device, create a backup under Menu → Backup and restore, then restore it on the new one. API keys are not part of a backup and have to be entered again.
+
+**A feature does not work**
+Open Menu → Device & tools and tap Run self-check. It tests documents, the browser, notifications, widgets and the Python sandbox one by one.
+
+[Privacy policy](PRIVACY.en.md)
