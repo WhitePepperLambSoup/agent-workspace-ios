@@ -382,6 +382,8 @@ enum NativeSelfCheck {
                 seconds[name] = (Date().timeIntervalSince(mark) * 10).rounded() / 10
                 mark = Date()
             }
+            LocalModels.initialize()
+            lap("start")
             let status = JSON.object(LocalModels.status()) ?? [:]
             lap("status")
             guard (status["available"] as? NSNumber)?.boolValue == true else {

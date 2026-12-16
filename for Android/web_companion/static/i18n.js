@@ -732,6 +732,8 @@
     "本机工作区：{0}": "This device's workspace: {0}",
     "本机引擎": "On-device engine",
     "本机引擎尚未就绪": "The on-device engine is not ready",
+    "本机引擎正在启动，通常需要几秒": "The on-device engine is starting; this usually takes a few seconds",
+    "正在启动": "Starting",
     "本机引擎尚未就绪，请检查本地引擎": "The on-device engine is not ready; check the local engine",
     "本机性能设置模型": "Model for device tuning",
     "本机推理，无 API 费用": "On-device, no API cost",

@@ -26,6 +26,8 @@ from mobile_schedules import MobileScheduleManager
 from mobile_workflows import MobileWorkflows
 
 _PROVIDER_CHANGE_TTL_SECONDS = 120
+# Below the app's 15 s for the request that asks (HTTP.swift).
+_LOCAL_ENGINE_START_SECONDS = 12
 
 
 class MobileManagement:
@@ -265,6 +267,15 @@ class MobileManagement:
         if native_engine_status().get("generating"):
             raise ValueError("wait for local generation to stop before changing models or tools")
 
+    async def _local_engine_available(self):
+        """Whether the on-device engine runs; waits out its first start (iOS builds its GPU code then)."""
+        deadline = time.monotonic() + _LOCAL_ENGINE_START_SECONDS
+        while True:
+            native = await asyncio.to_thread(native_engine_status)
+            if native.get("available") or not native.get("starting") or time.monotonic() >= deadline:
+                return bool(native.get("available"))
+            await asyncio.sleep(0.5)
+
     async def _prepare_provider_change(self, payload):
         if set(payload) - {"require_local_engine"}:
             raise ValueError("unsupported provider reservation field")
@@ -275,7 +286,7 @@ class MobileManagement:
         await reservation.__aenter__()
         try:
             self.require_idle()
-            if require_local and not native_engine_status().get("available"):
+            if require_local and not await self._local_engine_available():
                 raise ValueError("the embedded local model engine is unavailable")
             lease_id = secrets.token_urlsafe(32)
             self._provider_change_lease = {
@@ -1543,7 +1554,11 @@ class MobileManagement:
                 raise ValueError("preparing the on-device model is unavailable")
             return 202, mobile_local_prepare.start(self.api, self.controller)
         if path == "/mobile/local-models/probe":
-            return 200, await probe_local_model(self.controller, model_manager=self.models)
+            value = await probe_local_model(self.controller, model_manager=self.models)
+            if value["route"] != "local_endpoint" and value["native_engine"].get("starting"):
+                await self._local_engine_available()
+                value = await probe_local_model(self.controller, model_manager=self.models)
+            return 200, value
         if path == "/mobile/local-models/download":
             source, prefer = payload.get("source", "auto"), payload.get("prefer")
             if not isinstance(source, str) or not (prefer is None or isinstance(prefer, str)):

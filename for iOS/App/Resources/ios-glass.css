@@ -249,3 +249,8 @@
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+
+/* iOS sizes a date field by its longest value and turns its box-sizing to content-box, so it stuck
+   out of its card; without the native look it is as wide as the other fields. */
+:root.ios-glass input:is([type="date"], [type="time"], [type="datetime-local"]) { -webkit-appearance: none; appearance: none; }
+:root.ios-glass input::-webkit-date-and-time-value { min-height: 1.4em; text-align: start; }

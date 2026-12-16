@@ -11,6 +11,7 @@
   const replies = () => [...document.querySelectorAll("#timelineList .message-card.assistant")].filter((card) => card.innerText.trim());
   const chinese = LANGUAGE === "zh-Hans";
   let idle = 0;
+  let asking = false;
 
   function closeSheets() {
     $("btnSetupClose")?.click();
@@ -28,6 +29,7 @@
 
   // A new conversation is ready once its list is empty and the message box can be used.
   async function ask(prompt) {
+    asking = true;
     closeSheets();
     if (replies().length) {
       $("btnNewSession").click();
@@ -37,7 +39,7 @@
       await pause(500);
       send(prompt);
       await pause(1500);
-      if (shell().dataset.busy === "true" || document.querySelector("#timelineList .message-card.user")) return;
+      if (shell().dataset.busy === "true" || document.querySelector("#timelineList .message-card.user")) { asking = false; return; }
     }
   }
 
@@ -45,6 +47,7 @@
 
   // True once the task has ended; allows what the task asks for on the way.
   function finished() {
+    if (asking) return false; // the conversation before this one is still shown
     if (waiting()) { $("btnApproveAction").click(); idle = 0; return false; }
     if (shell().dataset.busy === "true" || !replies().length) { idle = 0; return false; }
     idle += 1;
@@ -87,11 +90,13 @@
   }
 
   const steps = [
-    { name: "2-approval", limit: 240, run: () => ask(PROMPTS.analysis), ready: waiting },
+    // Ten seconds more: in the studio behind the glass, the agent walks to the sandbox's door to wait.
+    { name: "2-approval", limit: 240, run: () => ask(PROMPTS.analysis), ready: () => waiting() && (idle += 1) > 10 },
     { name: "1-analysis", limit: 900, run: () => $("btnApproveAction").click(), ready: finished, then: () => scrollReply(".message-body img", 380) },
     { name: "3-minutes", limit: 600, run: () => ask(PROMPTS.minutes), ready: finished, then: () => scrollReply("", 12) },
     { name: "4-papers", limit: 900, run: () => ask(PROMPTS.papers), ready: finished, then: () => scrollReply("table", 60) },
-    { name: "5-models", limit: 60, run: () => openPage("btnLocalModelsPage"), ready: () => $("localModelList").children.length > 2 },
+    // The engine's first start takes most of a minute in the Simulator; the page says so until then.
+    { name: "5-models", limit: 180, run: () => openPage("btnLocalModelsPage"), ready: () => $("localModelList").children.length > 2 && !$("localModelControlStatus").textContent },
     { name: "6-schedules", limit: 60, run: addSchedules, ready: () => $("schedulesList").children.length > 1 },
   ];
 

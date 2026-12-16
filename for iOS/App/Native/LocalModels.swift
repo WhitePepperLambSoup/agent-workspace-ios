@@ -65,6 +65,8 @@ enum LocalModels {
         var alias: String?
         /// aw_llm_initialize answered without an error (Android: libraryLoaded).
         var engineReady = false
+        /// A start asked for by status() is on its way.
+        var starting = false
         var error: String?
         var settings = LocalModelPerformance.Settings()
         var settingsGiven = false
@@ -134,6 +136,21 @@ enum LocalModels {
     static func prepareIfSelected(after delay: TimeInterval = 5) {
         guard ProviderSettings.isEmbedded(ProviderSettings.load().baseUrl) else { return }
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay) { initialize() }
+    }
+
+    /// Starts the engine without waiting for it.
+    private static func startInBackground() {
+        lock.lock()
+        let begin = !state.starting && !state.engineReady
+        if begin { state.starting = true }
+        lock.unlock()
+        guard begin else { return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            initialize()
+            lock.lock()
+            state.starting = false
+            lock.unlock()
+        }
     }
 
     private static func ready() -> Paths? {
@@ -214,12 +231,20 @@ enum LocalModels {
         take(aw_llm_status()).flatMap { JSON.object($0) } ?? [:]
     }
 
+    /// Never waits for the engine: the engine's event loop asks this before every change of model, and
+    /// the first start takes seconds. Until it runs, "starting" says that it is on its way (after a
+    /// failed start the reason is given, and another start is tried).
     static func status() -> String {
-        guard ready() != nil else {
+        guard started, folders() != nil else {
+            lock.lock()
+            let failed = state.error
+            lock.unlock()
+            startInBackground()
             return JSON.string([
+                "starting": failed == nil,
                 "available": false, "engine": "llama.cpp", "engine_revision": engineRevision,
-                "model_root": NSNull(), "loaded_model": NSNull(), "generating": false, "supports_vision": false,
-                "context_size": 0, "last_generation": NSNull(), "last_error": unavailableMessage,
+                "model_root": NSNull(), "loaded_model": NSNull(), "generating": false, "supports_vision": true,
+                "context_size": 0, "last_generation": NSNull(), "last_error": failed ?? "The on-device engine is starting",
             ])
         }
         var value = engineStatus()
