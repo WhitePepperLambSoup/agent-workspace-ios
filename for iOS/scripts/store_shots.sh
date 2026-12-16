@@ -201,7 +201,7 @@ for PAIR in "zh-Hans zh_CN zh-Hans" "en-US en_US en"; do
     walk_language "$@" || { note "[$1] not complete"; FAILED=1; }
 done
 
-# App Store Connect takes no alpha channel.
+# JPEG without an alpha channel, as store/screenshots keeps them.
 python3 "$HERE/store/shots/flatten.py" "$OUT"
 limit 120 "$SIMCTL" shutdown "$UDID" 2>/dev/null || true
 exit "$FAILED"

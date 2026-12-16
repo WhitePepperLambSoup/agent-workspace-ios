@@ -1,4 +1,4 @@
-"""Checks the App Store texts in metadata/ against App Store Connect's limits.
+"""Checks the App Store texts in metadata/ and the pictures in screenshots/ against App Store Connect's limits.
 
     python3 "for iOS/store/check_metadata.py" [--submit]
 
@@ -17,6 +17,8 @@ LANGUAGES = ("zh-Hans", "en-US")
 CHARACTERS = {"name": 30, "subtitle": 30, "promotional_text": 170, "description": 4000}
 KEYWORD_BYTES = 100
 REVIEW_NOTES_BYTES = 4000
+SCREENSHOTS = BASE.parent / "screenshots"
+SCREENSHOT_SIZES = {"iphone": (1320, 2868), "ipad": (2064, 2752)}
 # Guideline 2.3.10 (other mobile platforms) and the keyword rules (no other apps or companies).
 OTHER_PLATFORMS = re.compile(r"android|安卓|google play|\bapk\b", re.IGNORECASE)
 COMPANIES = re.compile(r"openai|chatgpt|claude|anthropic|gemini|google|deepseek|qwen|ollama|apple|siri", re.IGNORECASE)
@@ -24,6 +26,37 @@ COMPANIES = re.compile(r"openai|chatgpt|claude|anthropic|gemini|google|deepseek|
 
 def read(path: Path) -> str:
     return path.read_text(encoding="utf-8").rstrip("\n")
+
+
+def jpeg_layout(data: bytes) -> tuple[int, int, int] | None:
+    """Width, height and channels from a JPEG's frame header; None when it is not a JPEG."""
+    if data[:2] != b"\xff\xd8":
+        return None
+    at = 2
+    while at + 9 < len(data) and data[at] == 0xFF:
+        kind, length = data[at + 1], int.from_bytes(data[at + 2 : at + 4], "big")
+        if 0xC0 <= kind <= 0xCF and kind not in (0xC4, 0xC8, 0xCC):
+            return int.from_bytes(data[at + 7 : at + 9], "big"), int.from_bytes(data[at + 5 : at + 7], "big"), data[at + 9]
+        at += 2 + length
+    return None
+
+
+def check_screenshots() -> list[str]:
+    problems = []
+    names: set[tuple[str, ...]] = set()
+    for language in LANGUAGES:
+        for device, size in SCREENSHOT_SIZES.items():
+            pictures = sorted((SCREENSHOTS / language / device).glob("*"))
+            print(f"{language} {device}: {len(pictures)}/10 screenshots")
+            if not 1 <= len(pictures) <= 10:
+                problems.append(f"{language} {device}: {len(pictures)} screenshots, 1 to 10 needed")
+            names.add(tuple(picture.name for picture in pictures))
+            for picture in pictures:
+                if jpeg_layout(picture.read_bytes()) != (*size, 3):
+                    problems.append(f"{language} {device} {picture.name}: not a {size[0]}x{size[1]} RGB JPEG")
+    if len(names) > 1:
+        problems.append("the languages or devices do not have the same screenshots")
+    return problems
 
 
 def main() -> int:
@@ -62,6 +95,7 @@ def main() -> int:
         problems.append(f"review notes: {size} bytes, limit {REVIEW_NOTES_BYTES}")
     if "--submit" in sys.argv[1:] and re.search(r"\[[A-Z ]+\]", notes):
         problems.append("the review notes still have placeholders")
+    problems += check_screenshots()
     for problem in problems:
         print("error:", problem)
     print("ok" if not problems else f"{len(problems)} problem(s)")

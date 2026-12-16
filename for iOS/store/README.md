@@ -56,4 +56,6 @@
 
 ## 截图
 
-`screenshots/` 按语言和设备放好，文件名的数字是上传顺序。iPhone 为 1320 × 2868，iPad 为 2064 × 2752，PNG，不含透明通道。
+`screenshots/` 按语言和设备放好，文件名的数字是上传顺序。iPhone 为 1320 × 2868，iPad 为 2064 × 2752，JPEG，不含透明通道。
+
+图里的任务都在应用里真实执行，模型的回答是录下来的真实回答（`shots/replies.json`）。界面改动后，在 Actions 里手动运行 **App Store screenshots**，下载两个产物，用里面的图替换这里的文件。
