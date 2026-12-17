@@ -88,12 +88,20 @@ round() {  # name, seconds to wait, "end" to end the process while it is stopped
     rm -f "$DIAG/startup.json" "$DIAG/background.log"
     xcrun simctl launch "$UDID" "$BUNDLE_ID" > /dev/null
     wait_ready || return 1
+    # What the user answers once for each service: that conversations may go to it.
+    engine POST /mobile/approvals/trust-provider "{\"endpoint\": \"http://$ADDRESS:$PORT/v1\"}" > "$OUT/$name-trust.json"
     session="$(engine POST /sessions '{"title": "Background"}' | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id",""))')"
     task="$(engine POST /mobile/tasks "{\"session_id\": \"$session\", \"prompt\": \"BACKGROUND CHECK: list the files\", \"request_id\": \"check-$name\"}" \
         | python3 -c 'import json,sys; d=json.load(sys.stdin); print((d.get("task") or d).get("task_id",""))')"
     [ -n "$task" ] || { note "[$name] the task was not taken"; return 1; }
     note "[$name] task $task"
-    sleep 5
+    sleep 8
+    state="$(engine GET "/mobile/tasks/$task" | python3 -c 'import json,sys; print(json.load(sys.stdin)["task"]["state"])')"
+    if [ "$state" != "running" ] || ! grep -q "from app" "$log"; then
+        note "[$name] the task is $state before the app is left"
+        cat "$log" 2>/dev/null
+        return 1
+    fi
     xcrun simctl launch "$UDID" com.apple.Preferences > /dev/null
     left=$(date +%s)
     note "[$name] the app was left"
