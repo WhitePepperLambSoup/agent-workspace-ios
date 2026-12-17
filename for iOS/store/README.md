@@ -13,7 +13,7 @@
 | 版本页 → 营销网址、版权 | `marketing_url.txt`、`copyright.txt` |
 | 版本页 → App 审核信息 → 备注 | `review_notes.txt` |
 
-`agent workspace` 这个词在商店里已有不少应用使用。如果新建 App 时提示名称已被占用，在后面加短语，例如 `Agent Workspace: Local & Cloud`（30 个字符以内），设备上显示的名称不受影响。
+英文名称用 `Agent Workspace: Local & Cloud`（30 个字符以内），因为 `Agent Workspace` 已被占用，设备上显示的名称不受影响。添加简体中文时，如果也提示名称已被占用，改用 `Agent Workspace：本地与云端`。
 
 审核备注里的 `[SERVICE]` 和 `[API KEY]` 只在 App Store Connect 里替换成限额的测试密钥，不写进仓库，审核结束后作废。联系人的姓名、电话和邮箱也只在那里填写，不会公开显示。
 
