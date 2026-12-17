@@ -5,13 +5,17 @@
 ## 一次性准备（账号主人自己做）
 
 1. 加入 Apple Developer Program，记下团队 ID（Membership 页面的 Team ID）。
-2. 在 App Store Connect 新建 App：
-   - 套装 ID（Bundle ID）：`io.github.whitepepperlambsoup.agentworkspace`
-   - 小组件：`io.github.whitepepperlambsoup.agentworkspace.widgets`
-   - 分享扩展：`io.github.whitepepperlambsoup.agentworkspace.share`
-   - 手表 App：`io.github.whitepepperlambsoup.agentworkspace.watchkitapp`
-   - App Group：`group.io.github.whitepepperlambsoup.agentworkspace`
-   新建 App 时套装 ID 只能从已登记的里选，所以先在 developer.apple.com → 证书、标识符和描述文件 → 标识符 里登记主程序的 ID（明确 App ID，不勾功能）。其余 ID 和 App Group 由自动签名第一次运行时登记。
+2. 在 developer.apple.com → 证书、标识符和描述文件 → 标识符 里先登记 App Group，再登记四个 App ID（都选"明确"）：
+
+   | 标识符 | 类型 | 功能 |
+   |---|---|---|
+   | `group.io.github.whitepepperlambsoup.agentworkspace` | App Group | |
+   | `io.github.whitepepperlambsoup.agentworkspace` | App ID（主程序） | App Groups，选上面的组 |
+   | `io.github.whitepepperlambsoup.agentworkspace.widgets` | App ID（小组件） | App Groups，选上面的组 |
+   | `io.github.whitepepperlambsoup.agentworkspace.share` | App ID（分享扩展） | App Groups，选上面的组 |
+   | `io.github.whitepepperlambsoup.agentworkspace.watchkitapp` | App ID（手表 App） | 不勾 |
+
+   然后在 App Store Connect 新建 App，套装 ID 选主程序的那个。
 3. App Store Connect → 用户和访问 → 集成 → App Store Connect API，新建一个**管理（Admin）**角色的密钥，下载 `.p8` 文件（只能下载一次），记下密钥 ID 和 Issuer ID。
 4. 在 GitHub 仓库 Settings → Secrets and variables → Actions 里添加：
 
@@ -22,9 +26,11 @@
    | `ASC_KEY_P8` | `.p8` 文件的全部文字 |
    | `APPLE_TEAM_ID` | 团队 ID |
 
+不需要登记设备，也不需要自己建证书：归档时不签名，导出时由 Apple 的云端分发证书签名。
+
 ## 每次发布
 
-1. Actions → App Store → Run workflow，填版本号（如 `1.0.0`），勾选上传。
+1. Actions → App Store → Run workflow，填版本号（如 `1.0.0`），模式选 `upload`。`ipa` 只生成签好名的安装包，`archive` 只检查能否归档，不需要密钥。
 2. 几十分钟后构建出现在 App Store Connect 的 TestFlight 里，先装到自己手机上试。
 3. 在 App Store Connect 填好这个版本的资料，提交审核。
 
