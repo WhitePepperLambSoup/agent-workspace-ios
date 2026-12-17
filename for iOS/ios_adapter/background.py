@@ -14,6 +14,8 @@ stops, for minutes or for hours, and goes on when the user comes back. A task mu
   time has to be asked for while the app is still in front.
 - iOS often ends a suspended app, to free memory. The tasks it was working on go on at the next
   start (adjust_workspaces), as the notice about the pause says, instead of waiting for 恢复任务.
+- Before the app is stopped, the request a task waits for goes to iOS itself, and iOS wakes the app
+  when the model has answered (relay.py).
 """
 
 from __future__ import annotations
@@ -31,6 +33,8 @@ from datetime import UTC, datetime, timedelta
 from types import ModuleType
 from typing import Any
 
+from ios_adapter import relay
+
 # The loop wakes at least this often, so a longer silence means the process did not run.
 BEAT_SECONDS = 2.0
 SUSPENDED_AFTER_SECONDS = 10.0
@@ -44,8 +48,7 @@ RECOVERY_DELAYS = "1,2,4,8,15"
 # that brings the app down each time waits for the user after this many interruptions.
 TAKE_UP_WITHIN = timedelta(days=1)
 MAX_INTERRUPTIONS = 5
-# How long a start waits for the app to come to the front, and the start itself for the tasks.
-IN_FRONT_SECONDS = 30.0
+# How long a start waits for the tasks to be taken up.
 TAKE_UP_SECONDS = 3.0
 
 # Set by ios_main for each start: the last run was ended while the user was away (RunRecord.swift),
@@ -88,7 +91,9 @@ class StreamWatch:
 
     def __init__(self) -> None:
         self._wakes = 0
-        self._reading: dict[Any, int] = {}
+        self._reading: dict[Any, tuple[int, bool]] = {}
+        # The app is about to be stopped: replies from the model are cut off now (relay.hand_over).
+        self.cutting = False
 
     def install(self) -> bool:
         """Wraps the reads of httpx's connections; False when its inside looks different."""
@@ -103,7 +108,10 @@ class StreamWatch:
 
         @functools.wraps(original)
         async def read(stream: Any, *args: Any, **kwargs: Any) -> bytes:
-            watch._reading[stream] = watch._wakes
+            of_model = relay.model_call.get()
+            if watch.cutting and of_model and not _on_this_device(stream):
+                await watch._close(stream, "the app is about to be stopped")
+            watch._reading[stream] = (watch._wakes, of_model)
             try:
                 return await original(stream, *args, **kwargs)
             finally:
@@ -119,14 +127,24 @@ class StreamWatch:
             loop.call_later(STALE_GRACE_SECONDS, self._check, loop, self._wakes)
 
     def _check(self, loop: asyncio.AbstractEventLoop, wake: int) -> None:
-        for stream, started in list(self._reading.items()):
+        for stream, (started, _) in list(self._reading.items()):
             if started < wake and not _on_this_device(stream):
-                loop.create_task(self._close(stream))
+                loop.create_task(self._close(stream, "it is from before the app was stopped"))
+
+    def cut(self) -> None:
+        """Closes the model's replies under way, and any that begins before go_on."""
+        self.cutting = True
+        for stream, (_, of_model) in list(self._reading.items()):
+            if of_model and not _on_this_device(stream):
+                asyncio.ensure_future(self._close(stream, "the app is about to be stopped"))
+
+    def go_on(self) -> None:
+        self.cutting = False
 
     @staticmethod
-    async def _close(stream: Any) -> None:
+    async def _close(stream: Any, why: str) -> None:
         # The read under way fails as a dropped connection does, and the reply goes on from there.
-        print("[background] a connection from before the app was stopped is closed", flush=True)
+        print(f"[background] a connection is closed: {why}", flush=True)
         with contextlib.suppress(Exception):
             await stream.aclose()
 
@@ -164,6 +182,7 @@ def install(loop: asyncio.AbstractEventLoop) -> None:
     loop.time = clock.time  # type: ignore[method-assign]
     loop._ios_app_clock = clock  # type: ignore[attr-defined]
     beat()
+    relay.install(loop, streams)
 
 
 def task_changed() -> None:
@@ -280,12 +299,9 @@ def _cut_off(controller: Any, module: ModuleType, recovered: list[Any]) -> list[
 async def _take_up(controller: Any, tasks: list[str], earlier: asyncio.Task[None] | None) -> None:
     if earlier is not None:
         await earlier
-    # Started behind (a Shortcuts automation, the watch), the app has seconds: not for this.
-    waited = 0.0
-    while not await asyncio.to_thread(_in_front):
-        waited += 0.5
-        if waited > IN_FRONT_SECONDS:
-            return
+    # Started behind for something else (a Shortcuts automation, the watch), the app has seconds,
+    # which are not for this. When iOS gives it time for its tasks, or the user comes, it goes on.
+    while not await asyncio.to_thread(_may_take_up):
         await asyncio.sleep(0.5)
     count = 0
     for task_id in tasks:
@@ -296,11 +312,12 @@ async def _take_up(controller: Any, tasks: list[str], earlier: asyncio.Task[None
     _note(f"{count} of {len(tasks)} task(s) cut off with the app go on")
 
 
-def _in_front() -> bool:
+def _may_take_up() -> bool:
+    """The app is in front, or iOS woke it for its tasks (BackgroundRun.mayTakeUp)."""
     with contextlib.suppress(Exception):
         from java import jclass  # type: ignore[import-not-found]
 
-        return bool(jclass("com.agentworkspace.ios.TaskWatch").inFront())
+        return bool(jclass("com.agentworkspace.ios.TaskWatch").mayTakeUp())
     return False
 
 

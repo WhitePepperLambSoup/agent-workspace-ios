@@ -48,7 +48,8 @@ enum NotificationReply {
         let reply = UNTextInputNotificationAction(identifier: action, title: UiText.of("回复", "Reply"), options: [],
                                                   textInputButtonTitle: UiText.of("发送", "Send"),
                                                   textInputPlaceholder: UiText.of("让 Agent 接着做…", "Tell the agent what to do next…"))
-        NotificationCategories.add([UNNotificationCategory(identifier: category, actions: [reply], intentIdentifiers: [], options: [])])
+        NotificationCategories.add([UNNotificationCategory(identifier: category, actions: [reply], intentIdentifiers: [], options: []),
+                                    BackgroundRun.pausedNoticeCategory])
     }
 
     /// Main queue. True when the response was a reply; `done` is called once it was handed on.

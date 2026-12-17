@@ -1,0 +1,83 @@
+name: Background check
+
+# Whether a task goes on after the user left the app, in the Simulator (scripts/background_check.sh).
+# Run it by hand after a change to how tasks go on in the background.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  background:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: for iOS
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install tools
+        run: brew install xcodegen
+
+      - name: Prepare Python runtime and packages
+        run: bash scripts/prepare_python.sh
+
+      - name: Restore the on-device model engine
+        uses: actions/cache@v4
+        with:
+          path: |
+            for iOS/Support/llama.xcframework
+            for iOS/Support/llama-headers
+            for iOS/Support/llama-vendor
+          key: llama-b11146-${{ hashFiles('for iOS/scripts/prepare_llama.sh') }}
+
+      - name: Prepare the on-device model engine
+        run: bash scripts/prepare_llama.sh
+
+      - name: Assemble engine and web UI
+        run: python3 scripts/assemble_resources.py
+
+      - name: Restore the Python sandbox downloads
+        uses: actions/cache@v4
+        with:
+          path: for iOS/Support/pyodide-*
+          key: pyodide-${{ hashFiles('for iOS/scripts/prepare_pyodide.sh') }}
+
+      - name: Prepare the Python sandbox (Pyodide)
+        run: bash scripts/prepare_pyodide.sh
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec project.yml
+
+      - name: Build for the simulator
+        run: |
+          mkdir -p build
+          status=0
+          xcodebuild build \
+            -project AgentWorkspace.xcodeproj \
+            -scheme AgentWorkspace \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/dd-sim \
+            > build/xcodebuild-sim.log 2>&1 || status=$?
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)|PhaseScriptExecution failed" build/xcodebuild-sim.log | head -200 || true
+          if [ "$status" -ne 0 ]; then tail -60 build/xcodebuild-sim.log; exit "$status"; fi
+
+      - name: Leave the app with a task running
+        run: bash scripts/background_check.sh build/dd-sim/Build/Products/Debug-iphonesimulator/AgentWorkspace.app build/background
+
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: background
+          path: |
+            for iOS/build/background/
+            for iOS/build/xcodebuild-sim.log
+          if-no-files-found: ignore

@@ -19,10 +19,18 @@ AI 给出不当内容时，也可以在这里反馈，请附上使用的模型�
 在你选择的 AI 服务的网站上注册并创建。费用由该服务收取，与本应用无关。
 
 **离开应用后任务停了**
-iOS 26 起，任务会在后台继续，系统会显示进度。手机资源紧张，或你在系统的进度显示里点了停止时，任务会暂停。更早的系统只允许应用在后台运行约 30 秒。两种情况下，回到应用后任务都会接着执行。如果 iOS 在后台结束了应用（通常是因为内存不足），下次打开应用时任务也会自动继续。任务显示“任务已中断”时，点「恢复任务」继续。运行时间长的任务，请先确认「设置 → 通用 → 后台 App 刷新」已打开。
+iOS 26 起，任务会在后台继续，系统会显示进度。手机资源紧张，或你在系统的进度显示里点了停止时，这种持续运行会结束。更早的系统只允许应用在后台运行约 30 秒。持续运行结束后，正在等的模型回复由系统接收，每收到一次，任务执行一步，速度会慢很多。打开应用后，任务立即继续，应用被 iOS 在后台结束过也一样。
+
+要让任务在后台运行得更久：
+
+- 确认「设置 → 通用 → 后台 App 刷新」已打开，并关闭低电量模式。
+- 不要在应用切换器里把 Agent Workspace 划掉。划掉后 iOS 会停止它的全部后台运行。
+- 需要运行 Python 或操作网页的步骤只能在应用打开时完成，任务执行到这类步骤时会等你回来。
+
+任务显示“任务已中断”时，点「恢复任务」继续。
 
 **定时任务没有准点开始**
-iOS 不允许应用在后台准时启动。到时间会收到通知，打开应用就会运行；也可以在「快捷指令」App 里新建“特定时间”自动化，操作选「运行到期的 Agent 定时任务」。
+iOS 不允许应用在后台准时启动。到时间会收到通知，打开应用就会运行；iOS 在这之后给应用后台时间时，任务也会自己开始，具体时间由系统决定。需要准时开始的，可以在「快捷指令」App 里新建“特定时间”自动化，操作选「运行到期的 Agent 定时任务」。
 
 **小组件没有内容**
 先打开一次应用，再等待系统刷新小组件。
@@ -59,10 +67,18 @@ Open Menu → Provider & API settings, choose a service and paste an API key; or
 Sign up on the website of the AI service you chose and create one there. That service charges for its use, separately from this app.
 
 **A task stops when I leave the app**
-From iOS 26, tasks continue in the background and the system shows their progress. A task pauses when the phone is short of resources, or when you stop it in the system's progress display. Earlier versions let apps run in the background for about 30 seconds. In both cases the task goes on when you return to the app. If iOS ended the app in the background, usually for lack of memory, the task also goes on by itself the next time you open the app. When a task is shown as interrupted, tap Resume task to go on. For long tasks, check that Settings > General > Background App Refresh is on.
+From iOS 26, tasks continue in the background and the system shows their progress. This ends when the phone is short of resources, or when you stop it in the system's progress display. Earlier versions let apps run in the background for about 30 seconds. After that, the system receives the model's reply the task is waiting for, and the task takes one step with each reply, much more slowly. When you open the app the task goes on at once, also if iOS had ended the app in the background.
+
+To let tasks run longer in the background:
+
+- Check that Settings > General > Background App Refresh is on, and turn Low Power Mode off.
+- Do not swipe Agent Workspace away in the app switcher. iOS then stops everything it does in the background.
+- Steps that run Python or operate a web page need the app to be open. A task that reaches one waits until you are back.
+
+When a task is shown as interrupted, tap Resume task to go on.
 
 **A schedule does not start on time**
-iOS does not let apps start on time in the background. You get a notification at the due time, and opening the app runs the task. You can also add a Time of Day automation in the Shortcuts app with the action "Run due Agent schedules".
+iOS does not let apps start on time in the background. You get a notification at the due time, and opening the app runs the task. If iOS gives the app time in the background after that, the task starts by itself; iOS decides when. For an exact time, add a Time of Day automation in the Shortcuts app with the action "Run due Agent schedules".
 
 **A widget is empty**
 Open the app once, then wait for the system to refresh the widget.

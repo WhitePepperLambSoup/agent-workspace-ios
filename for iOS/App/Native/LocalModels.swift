@@ -135,7 +135,10 @@ enum LocalModels {
     /// first message does not wait for the Metal kernels. Other providers never pay for it.
     static func prepareIfSelected(after delay: TimeInterval = 5) {
         guard ProviderSettings.isEmbedded(ProviderSettings.load().baseUrl) else { return }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay) { initialize() }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay) {
+            // Started behind for something else, the app has seconds and better uses for them.
+            if !away { initialize() }
+        }
     }
 
     /// Starts the engine without waiting for it.
@@ -287,6 +290,83 @@ enum LocalModels {
 
     private static func gpuLayers(_ mode: String, _ gpuState: String) -> Int {
         mode != "cpu" && gpuState == "available" ? allLayers : 0
+    }
+
+    // MARK: The app is left
+
+    /// iOS refuses GPU work of an app that is not in front: what the model computed there failed, and
+    /// with it the task. So the model runs on the CPU while the app is away, and an answer the GPU was
+    /// writing when the app was left is made again there.
+    private struct GpuRun {
+        let id: String
+        let over = DispatchSemaphore(value: 0)
+        var stopped = false
+        var cancelled = false
+    }
+
+    private static let runLock = NSLock()
+    private static var isAway = false
+    private static var gpuRun: GpuRun?
+
+    private static func withRun<T>(_ body: () -> T) -> T {
+        runLock.lock()
+        defer { runLock.unlock() }
+        return body()
+    }
+
+    private static var away: Bool { withRun { isAway } }
+
+    /// Main queue, as the app is left: waits until the GPU is done, a fraction of a second.
+    static func appLeft() {
+        let run = withRun { () -> GpuRun? in
+            isAway = true
+            gpuRun?.stopped = true
+            return gpuRun
+        }
+        guard let run else { return }
+        run.id.withCString { aw_llm_cancel($0) }
+        if run.over.wait(timeout: .now() + 3) == .timedOut {
+            BackgroundLog.add("the on-device model was still on the GPU as the app was left")
+        }
+    }
+
+    static func appBack() {
+        let was = withRun { () -> Bool in
+            defer { isAway = false }
+            return isAway
+        }
+        if was, !started { prepareIfSelected(after: 2) }
+    }
+
+    /// The app was left with no task running: the model's memory, up to gigabytes, is what iOS would
+    /// end the app for. Loading it again takes a second or two.
+    static func releaseMemory() {
+        DispatchQueue.global(qos: .utility).async {
+            if started, (engineStatus()["generating"] as? NSNumber)?.boolValue != true {
+                unload()
+                aw_llm_embed_unload()
+            }
+            malloc_zone_pressure_relief(nil, 0)
+        }
+    }
+
+    /// A generation on the GPU begins; false when the app has just been left.
+    private static func beginGpuRun(_ id: String) -> Bool {
+        withRun {
+            guard !isAway else { return false }
+            gpuRun = GpuRun(id: id)
+            return true
+        }
+    }
+
+    /// It is over; true when it ended because the app was left, and not because the user stopped it.
+    private static func endGpuRun() -> Bool {
+        withRun {
+            guard let run = gpuRun else { return false }
+            gpuRun = nil
+            run.over.signal()
+            return run.stopped && !run.cancelled
+        }
     }
 
     /// What the settings page shows.
@@ -564,12 +644,16 @@ enum LocalModels {
     static func generate(_ requestJson: String) -> String {
         cancelPromptCacheRelease()
         defer { schedulePromptCacheRelease() }
-        return generateInternal(requestJson, benchmark: false)
+        return generateInternal(requestJson, benchmark: false) ?? {
+            BackgroundLog.add("the on-device model goes on without the GPU: the app was left")
+            return generateInternal(requestJson, benchmark: false) ?? failure("engine_unavailable", "The app was left")
+        }()
     }
 
     /// The device test's generation: its own threads and accelerator, no kept context.
     static func generateBenchmark(_ requestJson: String) -> String {
         generateInternal(requestJson, benchmark: true)
+            ?? failure("engine_unavailable", UiText.of("测试期间离开了应用", "The app was left during the test"))
     }
 
     private static func cancelPromptCacheRelease() {
@@ -627,7 +711,8 @@ enum LocalModels {
         return answer ?? failure("insufficient_memory", "Not enough free memory for local Qwen generation")
     }
 
-    private static func generateInternal(_ requestJson: String, benchmark: Bool) -> String {
+    /// nil when the app was left while this ran on the GPU: to be done again, on the CPU.
+    private static func generateInternal(_ requestJson: String, benchmark: Bool) -> String? {
         guard let paths = ready() else { return failure("engine_unavailable", unavailableMessage) }
         do {
             guard requestJson.utf8.count <= 32 * 1024 * 1024 else {
@@ -668,7 +753,7 @@ enum LocalModels {
             guard let chosen = chosenValue as? String, acceleratorModes.contains(chosen) else {
                 throw LocalModelRequestError("invalid_request", "Invalid local model accelerator")
             }
-            var layers = chosen == "cpu" ? 0 : gpuLayers(chosen, gpuState())
+            var layers = chosen == "cpu" || away ? 0 : gpuLayers(chosen, gpuState())
             request["gpu_layers"] = layers
             guard let prompt = request["prompt"] as? String, !prompt.isEmpty,
                   prompt.utf8.count <= LocalModelContext.maxPromptBytes else {
@@ -761,8 +846,11 @@ enum LocalModels {
             guard nativeRequest.utf8.count <= LocalModelContext.maxRequestBytes else {
                 throw LocalModelRequestError("invalid_request", "Native inference request is too large")
             }
-            if benchmark { return callGenerate(nativeRequest, images) }
-            return followThermalLimit(threads) { LocalModels.callGenerate(nativeRequest, images) }
+            guard layers == 0 || beginGpuRun(requestId) else { return nil }
+            let answer = benchmark ? callGenerate(nativeRequest, images)
+                : followThermalLimit(threads) { LocalModels.callGenerate(nativeRequest, images) }
+            if layers > 0, endGpuRun(), !finished(answer) { return nil }
+            return answer
         } catch let refusal as LocalModelRequestError {
             return failure(refusal.code, refusal.message)
         } catch {
@@ -770,14 +858,22 @@ enum LocalModels {
         }
     }
 
+    /// The answer was complete before the app was left.
+    private static func finished(_ answer: String) -> Bool {
+        let value = JSON.object(answer) ?? [:]
+        return value["error"] == nil && (value["cancelled"] as? NSNumber)?.boolValue != true
+    }
+
     /// Request-scoped cancellation also remembers a cancellation that comes before the generation.
     static func cancelRequest(_ requestId: String) {
         guard started, validRequestId(requestId) else { return }
+        withRun { if gpuRun?.id == requestId { gpuRun?.cancelled = true } }
         requestId.withCString { aw_llm_cancel($0) }
     }
 
     static func cancel() {
         guard started else { return }
+        withRun { gpuRun?.cancelled = true }
         "".withCString { aw_llm_cancel($0) }
     }
 

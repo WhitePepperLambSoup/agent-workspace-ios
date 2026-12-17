@@ -12,6 +12,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         ExitReports.shared.start()
         // Tasks of a run iOS ended while the app was away go on in this one.
         EngineController.shared.takesUpTasks = RunRecord.shared.begin()
+        // What runs when iOS gives the app time in the background has to be known by now.
+        BackgroundRun.registerWakes()
         let registry = NativeRegistry.shared
         EmbeddedSecrets.register(registry)
         EngineController.register(registry)
@@ -37,6 +39,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         LocalModels.register(registry)
         ShortcutRunner.register(registry)
         PythonSandbox.register(registry)
+        ModelRelay.register(registry)
         AiConsent.register(registry)
         TaskMonitor.register(registry)
         NotificationReply.registerCategory()
@@ -46,6 +49,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         // The watch app can wake the app in the background to ask something (WatchLink).
         WatchLink.shared.start()
         QuickEntry.publish()
+        // Requests iOS went on with after an earlier run was ended.
+        ModelRelay.shared.start()
         // With the on-device model chosen, its engine starts now in the background (Metal compiles
         // its kernels as it starts), not when the first message is sent.
         LocalModels.prepareIfSelected()
@@ -67,6 +72,12 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             ShareInbox.shared.takeHandoffs()
         }
         return true
+    }
+
+    /// iOS finished a request to the model while the app was stopped (ModelRelay).
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        ModelRelay.shared.woken(identifier, done: completionHandler)
     }
 
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,

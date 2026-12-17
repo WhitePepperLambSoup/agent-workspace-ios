@@ -45,8 +45,8 @@ final class TaskMonitor: NSObject {
                 shared.lookNow()
                 return true
             },
-            "inFront": { _ in
-                DispatchQueue.main.sync { BackgroundRun.shared.appInFront }
+            "mayTakeUp": { _ in
+                DispatchQueue.main.sync { BackgroundRun.shared.mayTakeUp }
             },
         ])
     }
@@ -118,9 +118,11 @@ final class TaskMonitor: NSObject {
             TaskActivities.shared.sync(snapshots)
             for change in changes { self.publish(change) }
             let first = active.first
-            BackgroundRun.shared.update(active: first != nil, steps: active.map(\.steps).reduce(0, +),
-                                        tool: first?.tool ?? "", preview: first?.preview ?? "",
-                                        session: first?.sessionId ?? "")
+            let waiting = snapshots.first { $0.state == "waiting_approval" }
+            let shown = first ?? waiting
+            BackgroundRun.shared.update(active: first != nil, waiting: waiting != nil, steps: active.map(\.steps).reduce(0, +),
+                                        tool: shown?.tool ?? "", preview: shown?.preview ?? "",
+                                        session: shown?.sessionId ?? "", task: shown?.taskId ?? "")
             // The task may run Python: its sandbox gets ready now rather than at the first run.
             if first != nil { PythonSandbox.shared.taskActive() }
         }
@@ -246,6 +248,7 @@ extension TaskMonitor: UNUserNotificationCenterDelegate {
             return
         }
         if NotificationReply.handle(response, done: completionHandler) { return }
+        if BackgroundRun.stopFromNotice(response, done: completionHandler) { return }
         if let session = response.notification.request.content.userInfo["session_id"] as? String {
             NotificationCenter.default.post(name: .openSessionRequested, object: nil, userInfo: ["session_id": session])
         }

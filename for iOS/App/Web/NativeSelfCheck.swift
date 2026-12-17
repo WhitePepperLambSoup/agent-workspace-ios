@@ -18,7 +18,7 @@ enum NativeSelfCheck {
         "pairing code from a picture", "files for a computer", "computers nearby", "share inbox", "device link notice",
         "schedule notices", "widgets", "system alarms", "trigger from an automation", "local models", "python sandbox",
         "python packages from the network", "python network", "apple model", "apple watch", "health", "store readiness",
-        "background run",
+        "background run", "requests without the app",
     ]
 
     /// On someone's phone a check leaves their data alone; the start check's simulator has none.
@@ -519,6 +519,8 @@ enum NativeSelfCheck {
             guard started else { throw Failure("\(report["problem"] ?? "not started")") }
             return report
         }
+        // Whether iOS carries out a request to the model on its own (ModelRelay).
+        record("requests without the app") { try ModelRelay.shared.check() }
         var finished = header
         finished["finished_at"] = ISO8601DateFormatter().string(from: Date())
         save(results, done: true, header: finished)

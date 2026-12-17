@@ -324,11 +324,11 @@
     var unlock = document.querySelector('#triggerKind option[value="unlock"]');
     if (unlock) unlock.remove();
     addNote(document.getElementById("btnSaveSchedule"), "beforebegin", {
-      zh: "iOS 不让应用在后台准时启动：到时间会收到通知，打开 Agent Workspace 就会运行（晚 24 小时内都会补上）。想不打开应用也准时开始，在「快捷指令」App 的「自动化」里新建「特定时间」自动化，操作选「运行到期的 Agent 定时任务」。",
-      "zh-Hant": "iOS 不讓應用在背景準時啟動：到時間會收到通知，打開 Agent Workspace 就會執行（晚 24 小時內都會補上）。想不打開應用也準時開始，在「捷徑」App 的「自動化」裡新增「特定時間」自動化，動作選「运行到期的 Agent 定时任务」。",
-      en: "iOS does not let apps start on time in the background: at the due time you get a notification, and opening Agent Workspace runs the task (up to 24 hours late). To start on time without opening the app, add a Time of Day automation in the Shortcuts app with the action “Run due Agent schedules”.",
-      ja: "iOS ではアプリがバックグラウンドで時間どおりに起動できません。時間になると通知が届き、Agent Workspace を開くと実行されます（24 時間以内の遅れは取り戻します）。開かずに時間どおり始めるには、「ショートカット」App の「オートメーション」で「時刻」のオートメーションを作り、アクションに「Run due Agent schedules」を選んでください。",
-      ko: "iOS에서는 앱이 백그라운드에서 정시에 시작할 수 없습니다. 시간이 되면 알림이 오고, Agent Workspace를 열면 실행됩니다(24시간 이내 지연은 따라잡습니다). 앱을 열지 않고 정시에 시작하려면 ‘단축어’ 앱의 ‘자동화’에서 ‘특정 시간’ 자동화를 만들고 동작으로 ‘Run due Agent schedules’를 고르세요."
+      zh: "iOS 不让应用在后台准时启动：到时间会收到通知，打开 Agent Workspace 就会运行（晚 24 小时内都会补上）；iOS 给应用后台时间时也会自己开始，具体时间由系统决定。想不打开应用也准时开始，在「快捷指令」App 的「自动化」里新建「特定时间」自动化，操作选「运行到期的 Agent 定时任务」。",
+      "zh-Hant": "iOS 不讓應用在背景準時啟動：到時間會收到通知，打開 Agent Workspace 就會執行（晚 24 小時內都會補上）；iOS 給應用背景時間時也會自己開始，具體時間由系統決定。想不打開應用也準時開始，在「捷徑」App 的「自動化」裡新增「特定時間」自動化，動作選「运行到期的 Agent 定时任务」。",
+      en: "iOS does not let apps start on time in the background: at the due time you get a notification, and opening Agent Workspace runs the task (up to 24 hours late). It also starts when iOS gives the app time in the background; iOS decides when. To start on time without opening the app, add a Time of Day automation in the Shortcuts app with the action “Run due Agent schedules”.",
+      ja: "iOS ではアプリがバックグラウンドで時間どおりに起動できません。時間になると通知が届き、Agent Workspace を開くと実行されます（24 時間以内の遅れは取り戻します）。iOS がアプリにバックグラウンド時間を与えたときにも始まりますが、時刻は iOS が決めます。開かずに時間どおり始めるには、「ショートカット」App の「オートメーション」で「時刻」のオートメーションを作り、アクションに「Run due Agent schedules」を選んでください。",
+      ko: "iOS에서는 앱이 백그라운드에서 정시에 시작할 수 없습니다. 시간이 되면 알림이 오고, Agent Workspace를 열면 실행됩니다(24시간 이내 지연은 따라잡습니다). iOS가 앱에 백그라운드 시간을 줄 때에도 시작되며, 시점은 iOS가 정합니다. 앱을 열지 않고 정시에 시작하려면 ‘단축어’ 앱의 ‘자동화’에서 ‘특정 시간’ 자동화를 만들고 동작으로 ‘Run due Agent schedules’를 고르세요."
     });
     addNote(document.querySelector("#triggersSection > .setting-hint"), "afterend", {
       zh: "iOS 上，应用不在前台时收不到这些事件。在「快捷指令」App 的「自动化」里新建对应的自动化（如「充电器：已连接」「无线局域网：加入」「App：已打开」「电池电量：低于」「蓝牙：已连接」），操作选「触发 Agent 自动规则」并选同一事件；Wi‑Fi、应用和耳机的名称要和这里填的一致。日程触发不用设置。",
@@ -557,7 +557,8 @@
     health: ["读取健康数据", "讀取健康資料", "Reading Health data", "ヘルスケアデータの読み取り", "건강 데이터 읽기"],
     "apple watch": ["Apple Watch 应用", "Apple Watch App", "Apple Watch app", "Apple Watch アプリ", "Apple Watch 앱"],
     "store readiness": ["上架检查（备份、隐私清单）", "上架檢查（備份、隱私清單）", "Store readiness (backups, privacy manifests)", "ストア公開の確認（バックアップ、プライバシーマニフェスト）", "스토어 출시 점검(백업, 개인정보 매니페스트)"],
-    "background run": ["离开应用后继续任务", "離開應用後繼續任務", "Tasks going on after you leave the app", "アプリを離れた後のタスクの継続", "앱을 벗어난 뒤 작업 계속"]
+    "background run": ["离开应用后继续任务", "離開應用後繼續任務", "Tasks going on after you leave the app", "アプリを離れた後のタスクの継続", "앱을 벗어난 뒤 작업 계속"],
+    "requests without the app": ["应用停止后由系统接收模型回复", "應用停止後由系統接收模型回覆", "Model replies received by the system while the app is stopped", "アプリ停止中のモデル応答の受信（システム）", "앱이 멈춘 동안 시스템이 모델 답변 받기"]
   };
   function inLanguage(texts) {
     var index = selfCheckLanguages.indexOf((window.MobileI18n && window.MobileI18n.language) || "zh");

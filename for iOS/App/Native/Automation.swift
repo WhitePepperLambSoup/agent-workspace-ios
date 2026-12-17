@@ -26,6 +26,13 @@ enum ScheduleNotices {
     /// (iOS keeps at most 64 pending notifications for an app, alarms and timers included).
     static let perSchedule = 3
     static let total = 40
+    private static let dueKey = "next_schedule_due"
+
+    /// When the next scheduled task is due; BackgroundRun asks iOS for time then.
+    static var nextDue: Date? {
+        let saved = UserDefaults.standard.double(forKey: dueKey)
+        return saved > 0 ? Date(timeIntervalSince1970: saved) : nil
+    }
 
     struct Notice: Equatable {
         let identifier: String
@@ -85,6 +92,7 @@ enum ScheduleNotices {
         }
         let notices = plan(items)
         WidgetData.nextSchedule(notices.first)
+        UserDefaults.standard.set(notices.first?.due.timeIntervalSince1970 ?? 0, forKey: dueKey)
         let byId = Dictionary(items.compactMap { item in item.string("schedule_id").map { ($0, item) } }, uniquingKeysWith: { first, _ in first })
         queue.async {
             ScheduleNotices.clearHandled(byId)
@@ -282,6 +290,7 @@ enum AutomationRun {
     @MainActor
     static func engineReady(timeout: TimeInterval = 25) async throws {
         let engine = EngineController.shared
+        BackgroundRun.shared.woken(nil)
         if engine.state == .stopped || engine.state == .failed { engine.start() }
         let deadline = Date().addingTimeInterval(timeout)
         while engine.state != .ready {

@@ -119,10 +119,18 @@
 	</dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
-	<!-- iOS 26: a running task goes on after the user leaves the app (TaskMonitor). -->
+	<!-- A running task goes on after the user leaves the app (BackgroundRun): iOS 26's continued task
+	     (.task.*), and time iOS gives the app on its own to finish one or to start a scheduled task. -->
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).task.*</string>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).refresh</string>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).processing</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>processing</string>
 	</array>
 	<!-- The attachment button's "Take Photo" / "Take Video" (the page's file input), the desktop's
 	     pairing code, and photos sent to a paired computer. -->

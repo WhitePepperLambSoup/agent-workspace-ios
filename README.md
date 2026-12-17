@@ -41,7 +41,7 @@
 | 备份与恢复（可加口令，与安卓版的备份互通） | 已完成，加密格式在云端检查通过，待真机验证 |
 | 完整模型设置窗口、导出诊断日志、设备自检、检查更新、分享码签名（与安卓版互认） | 已完成，待真机验证 |
 | 快捷指令和 Siri、长按应用图标的菜单（新对话、语音提问、拍照提问、录音速记） | 已完成，待真机验证 |
-| 后台继续任务（iOS 26 起离开应用后任务继续，系统显示进度；系统提前暂停或结束应用时，回到应用后任务接着执行） | 已完成，待真机验证 |
+| 后台继续任务（iOS 26 起离开应用后任务继续，系统显示进度；系统暂停或结束应用后，模型的回复由系统接收，任务每收到一次回复执行一步；回到应用后任务接着执行） | 已完成，待真机验证 |
 | 定时任务（到时间发通知，打开应用即运行；用快捷指令的「特定时间」自动化可以不打开应用准时开始）、自动触发（应用在前台时直接响应充电、Wi‑Fi、电量、耳机；其他时候由快捷指令的自动化触发；日程触发照常） | 已完成，待真机验证 |
 | 小组件（问 Agent、快捷任务；「任务」和「AI 卡片」需要含小组件数据的安装包）、控制中心按钮、锁屏和灵动岛上的任务进度（可以直接停止）；需要 iOS 18 | 已完成，待真机验证 |
 | 读 PDF（含扫描件的文字识别，在手机上）、生成 PDF（Markdown、LaTeX 公式）、对话导出长图 | 已完成，待真机验证 |
@@ -66,7 +66,7 @@
 | 调音量、勿扰模式、Wi‑Fi、蓝牙 | 应用不能改这些开关 | AI 可以运行你在「快捷指令」里做好的快捷指令（每次先请你批准），例如用「设定音量」「设定专注模式」「设定无线局域网」做几个快捷指令，告诉 AI 名字即可；也可以去控制中心 |
 | 截屏提问、圈选提问 | 应用不能截取其他应用的画面 | 快捷指令里有「交给 Agent」：把「截屏」和它放进一个快捷指令，设为辅助功能里的「轻点背面」或操作按钮，截屏后直接问；iOS 26 起也可以在视觉智能（相机控制或截屏）的结果里选「问 Agent Workspace」 |
 | 通知里直接回复 | — | 长按「任务已完成」的通知可以直接回复，对话在后台接着进行 |
-| 定时任务准点在后台运行 | 应用不能常驻后台 | 到点发通知，打开应用即运行；或用快捷指令的「特定时间」自动化运行「运行到期的 Agent 定时任务」 |
+| 定时任务准点在后台运行 | 应用不能常驻后台 | 到点发通知，打开应用即运行；iOS 在到点后给应用后台时间时也会运行，时间由系统决定；要准点，用快捷指令的「特定时间」自动化运行「运行到期的 Agent 定时任务」 |
 | 充电、Wi‑Fi、打开应用等自动触发 | 应用收不到这些系统事件 | 应用在前台时直接响应；其他时候用快捷指令的自动化运行「触发 Agent 自动规则」 |
 | 在终端里运行 Python 脚本、`pip install` | 应用不能启动其他进程 | AI 用「运行 Python」在沙盒里运行代码（[Pyodide](https://pyodide.org/)，Python 3.14 的 WebAssembly 版本，在隔离的网页进程里运行）。代码默认不能联网；需要时 AI 会列出要访问的网站（最多 10 个），你批准这次运行后，代码只能访问这些网站和它们的子域名，本机和局域网地址一律拒绝。numpy、matplotlib（图表里的中文能正常显示）随应用安装，离线也能用；pandas、scipy 等 Pyodide 自带的包和 PyPI 上的纯 Python 包在第一次用到时下载，之后留在手机上。沙盒在任务开始时提前启动，空闲 5 分钟后释放；每次只拷入改动过的工作区文件 |
 
@@ -139,7 +139,7 @@ Once installed, Menu → Device & tools → Run self-check tests whether documen
 | Backup and restore (optionally locked with a passphrase, interchangeable with Android backups) | Done, the encryption format passes the CI check, not yet checked on a device |
 | Full model settings, exporting diagnostics, a self-check of the device, checking for updates, signed share codes (accepted by the Android app) | Done, not yet checked on a device |
 | Shortcuts and Siri, the app icon's long-press menu (new chat, ask by voice, ask about a photo, voice note) | Done, not yet checked on a device |
-| Tasks that go on after you leave the app (iOS 26 and later, with the system showing progress) | Done, not yet checked on a device |
+| Tasks that go on after you leave the app (iOS 26 and later, with the system showing progress; once the system has paused or ended the app, the system receives the model's replies and the task takes a step with each one; it goes on at once when you open the app) | Done, not yet checked on a device |
 | Schedules (a notification at the due time, the task runs when you open the app; a Time of Day automation in Shortcuts starts it on time without opening the app), automatic triggers (charging, Wi‑Fi, battery and headphones while the app is in front; Shortcuts automations at other times; calendar triggers as before) | Done, not yet checked on a device |
 | Widgets (Ask Agent, quick tasks; Tasks and AI card need the IPA with widget data), Control Center buttons, the running task on the Lock Screen and in the Dynamic Island (with a stop button); iOS 18 | Done, not yet checked on a device |
 | Reading PDFs (scans recognized on the device), writing PDFs (Markdown, LaTeX math), conversations as long pictures | Done, not yet checked on a device |
@@ -164,7 +164,7 @@ Once installed, Menu → Device & tools → Run self-check tests whether documen
 | Volume, Do Not Disturb, Wi‑Fi, Bluetooth | Apps cannot change these switches | The AI can run shortcuts you made in the Shortcuts app (asking you each time), for example a few built with Set Volume, Set Focus or Set Wi-Fi: tell the AI their names. Control Center works too |
 | Asking about the screen, circle to ask | Apps cannot capture other apps' screens | Shortcuts has Send to Agent: put it after Take Screenshot in a shortcut and set that as Back Tap in Accessibility or as the Action button. From iOS 26, visual intelligence (the Camera Control, or a screenshot) also offers Ask Agent Workspace |
 | Replying from a notification | — | Long-press a Task completed notification to reply; the conversation goes on in the background |
-| Schedules that run on time in the background | Apps cannot stay running in the background | A notification at the due time, and the task runs when you open the app; or a Time of Day automation in Shortcuts running Run due Agent schedules |
+| Schedules that run on time in the background | Apps cannot stay running in the background | A notification at the due time, and the task runs when you open the app, or earlier if iOS gives the app time in the background; for an exact time, a Time of Day automation in Shortcuts running Run due Agent schedules |
 | Automatic triggers (charging, Wi‑Fi, opening an app and others) | Apps do not get these system events | Handled directly while the app is in front; at other times a Shortcuts automation runs Run Agent rule |
 | Running Python scripts and `pip install` in the terminal | Apps cannot start other processes | The AI runs code in a sandbox with Run Python ([Pyodide](https://pyodide.org/), Python 3.14 built for WebAssembly, running in an isolated web process). The code has no network access unless the AI names the sites it needs (up to 10): once you approve the run, it can reach only those sites and their subdomains, never local or private addresses. numpy and matplotlib (Chinese text in charts included) come with the app and work offline; pandas, scipy and the other packages Pyodide builds, and pure-Python packages from PyPI, download the first time they are used and stay on the phone. The sandbox starts ahead of time when a task begins and is let go after 5 idle minutes; only workspace files that changed are copied in |
 
