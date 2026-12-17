@@ -427,13 +427,13 @@ enum HealthReader {
     static func check() throws -> [String: Any] {
         guard available else { return ["available": false] }
         let (status, problem) = requestStatus()
-        var report: [String: Any] = ["available": true, "on": allowed, "asked": status == .unnecessary]
+        var report: [String: Any] = ["available": true, "on": scope.rawValue, "asked": status == .unnecessary]
         if let problem { report["problem"] = problem.localizedDescription }
         for (name, metric) in metrics where !metric.type.is(compatibleWith: metric.unit) {
             throw UserFacingError("\(name) has the wrong unit")
         }
         #if !targetEnvironment(simulator)
-        guard allowed, status == .unnecessary else { return report }
+        guard scope != .off, status == .unnecessary else { return report }
         #endif
         let to = Date()
         let from = calendar.startOfDay(for: to.addingTimeInterval(-6 * 86_400))

@@ -674,6 +674,14 @@ def _adjust_skills(module: ModuleType) -> None:
     store.snapshot = skills_snapshot
 
 
+def _adjust_privacy_route(module: ModuleType) -> None:
+    """Without a downloaded model, Apple's answers a message that stays on the phone or is sent with
+    no network."""
+    from ios_adapter import apple_model
+
+    apple_model.adjust_privacy_route(module)
+
+
 ADJUSTMENTS: dict[str, Callable[[ModuleType], None]] = {
     "agent_workspace.core.session": _adjust_session,
     "mobile_workspaces": _adjust_workspaces,
@@ -691,6 +699,7 @@ ADJUSTMENTS: dict[str, Callable[[ModuleType], None]] = {
     "android_adapter.speech_tools": _adjust_speech_tools,
     "mobile_semantic": _adjust_semantic,
     "mobile_skills": _adjust_skills,
+    "mobile_privacy_route": _adjust_privacy_route,
     "agent_workspace.office.pdf": _adjust_office_pdf,
     "android_adapter.browser": _adjust_browser,
     # Going on after iOS stopped the app for a while.

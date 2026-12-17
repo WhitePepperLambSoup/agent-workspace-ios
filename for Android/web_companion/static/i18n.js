@@ -1504,6 +1504,7 @@
     "现在没有网络": "No network right now",
     "可以等联网后自动发送（App 在后台也会发），或者现在让手机上的 {0} 回答。": "It can be sent as soon as the phone is online (also with the app in the background), or {0} on this phone can answer now.",
     "联网后会自动发送，App 在后台也会发。": "It is sent as soon as the phone is online, also with the app in the background.",
+    "Apple 端侧模型": "Apple's on-device model",
     "联网后自动发送": "Send when online",
     "没有网络：联网后自动开始": "No network: starts when online",
     "任务失败：没有网络。联网后会自动重试": "Task failed: no network. It is tried again once online",

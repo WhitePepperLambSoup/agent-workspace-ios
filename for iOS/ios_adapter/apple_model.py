@@ -82,6 +82,28 @@ def _error(message: str, *, context_exceeded: bool = False, retryable: bool = Fa
     return error
 
 
+def on_this_phone() -> dict[str, Any] | None:
+    """For one message answered on the phone (mobile_privacy_route): the model, when the phone can
+    run it now."""
+    try:
+        status = json.loads(str(_bridge().status()))
+    except Exception:
+        return None
+    if not isinstance(status, dict) or status.get("available") is not True:
+        return None
+    return {"model_id": APPLE_MODEL, "title": "Apple 端侧模型", "quick": True}
+
+
+def adjust_privacy_route(module: Any) -> None:
+    """A model the user downloaded answers first: it has more tools and a longer context."""
+    original = module.local_model
+
+    def local_model(manager: Any = None) -> dict[str, Any] | None:
+        return original(manager) or on_this_phone()
+
+    module.local_model = local_model
+
+
 def is_apple(base_url: str) -> bool:
     return base_url.rstrip("/") == APPLE_BASE_URL
 
@@ -308,7 +330,8 @@ def install_factory() -> None:
         return
 
     def create(config: Any, **kwargs: Any) -> Any:
-        if is_apple(str(getattr(config, "base_url", "") or "")):
+        # By its name too: one message answered on the phone comes with the embedded model's address.
+        if is_apple(str(getattr(config, "base_url", "") or "")) or config.model == APPLE_MODEL:
             config.validate()
             if config.model != APPLE_MODEL:
                 raise _error(f"The on-device Apple model is called {APPLE_MODEL}")

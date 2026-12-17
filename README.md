@@ -37,7 +37,7 @@
 | 任务通知（等待批准、失败、完成；可直接回复）、日历、闹钟和计时（iOS 26 起为系统闹钟） | 已完成，待真机验证 |
 | 朗读、语音输入、录音转文字（在手机上识别）、应用锁 | 已完成，待真机验证 |
 | 联系人、位置、编辑短信、电量与亮度 | 已完成，待真机验证 |
-| 「健康」数据（只读）：体能训练、步数、距离、活动圆环、心率、睡眠，包括 Apple Watch 记录的；默认关闭，在 设备与工具 → 健康数据 里打开。自己签名安装的版本没有这项权限 | 已完成，待真机验证 |
+| 「健康」数据（只读）：体能训练、步数、距离、活动圆环、心率、睡眠，包括 Apple Watch 记录的；默认关闭，可以只允许手机上的模型读取，在 设备与工具 → 健康数据 里打开。自己签名安装的版本没有这项权限 | 已完成，待真机验证 |
 | 备份与恢复（可加口令，与安卓版的备份互通） | 已完成，加密格式在云端检查通过，待真机验证 |
 | 完整模型设置窗口、导出诊断日志、设备自检、检查更新、分享码签名（与安卓版互认） | 已完成，待真机验证 |
 | 快捷指令和 Siri、长按应用图标的菜单（新对话、语音提问、拍照提问、录音速记） | 已完成，待真机验证 |
@@ -53,7 +53,7 @@
 | iPhone Duo：按系统报告的折痕分栏，内屏展开时对话列表在左半边、对话在右半边 | 已完成，模拟器里看过合上时的外屏；展开后的分栏待真机验证（需要 iOS 27.1） |
 | 扫描纸质文件成 PDF、提醒事项（查看；添加需要批准；完成）、识别图片里的文字和二维码（在手机上）、离线翻译（iOS 26 起）、对话标题出现在聚焦搜索里（应用锁打开时不出现） | 已完成，待真机验证 |
 | 分享扩展：在其他应用的分享菜单里选 Agent Workspace，文件、照片和视频进附件收件箱，文字和链接进输入框；需要含小组件数据的安装包 | 已完成，待真机验证 |
-| Apple 端侧模型（iOS 26 起、打开了 Apple 智能的设备）：在模型配置里选「Apple 端侧模型」，模型在手机上运行，对话不发给云端模型服务；能用提醒事项、搜索、读写文件等少量工具，上下文较短，适合简单任务 | 已完成，待真机验证 |
+| Apple 端侧模型（iOS 26 起、打开了 Apple 智能的设备）：在模型配置里选「Apple 端侧模型」，模型在手机上运行，对话不发给云端模型服务；能用提醒事项、搜索、读写文件、健康数据等少量工具，上下文较短，适合简单任务。使用云端模型时，没有网络或含个人号码的消息也可以单独交给它回答 | 已完成，待真机验证 |
 | 专注模式过滤（在某个专注模式里让任务通知安静送达）、视觉智能（iOS 26 起，把相机或截屏的画面放进新对话） | 已完成，待真机验证 |
 | Apple Watch 应用（watchOS 10 起）：看 iPhone 上的对话和最近的消息、任务进展，用听写开始新对话或在原来的对话里接着说，批准或拒绝一次请求；任务在 iPhone 上运行，应用锁打开时手表上不显示对话内容 | 已完成，待真机验证 |
 | 上架准备：第一次发给某个云端模型服务前先征得同意，App Store 版只从 App Store 更新，隐私清单，模型和缓存不进 iCloud 备份；App Store 工作流（自动签名，上传 TestFlight，见 docs/app-store.md） | 已完成，待用开发者账号验证 |
@@ -151,7 +151,7 @@ Once installed, Menu → Device & tools → Run self-check tests whether documen
 | iPhone Duo: split at the fold the system reports, with the conversation list on the left half of the open inner screen and the conversation on the right | Done, the folded outer screen seen in the Simulator; the split on the open inner screen not yet checked on a device (needs iOS 27.1) |
 | Scanning paper into a PDF, Reminders (listing; adding asks first; completing), reading text, QR codes and barcodes in pictures (on the device), offline translation (iOS 26 and later), conversation titles in Spotlight (none while the app lock is on) | Done, not yet checked on a device |
 | Share extension: pick Agent Workspace in another app's share sheet; files, photos and videos go to the attachment inbox, text and links into the message box; needs the IPA with widget data | Done, not yet checked on a device |
-| Apple's on-device model (iOS 26 and later, on devices with Apple Intelligence on): choose Apple on-device in the model profiles; the model runs on the device and conversations do not go to a cloud model service; it has a few tools (Reminders, search, reading and writing files) and a short context, for simple tasks | Done, not yet checked on a device |
+| Apple's on-device model (iOS 26 and later, on devices with Apple Intelligence on): choose Apple on-device in the model profiles; the model runs on the device and conversations do not go to a cloud model service; it has a few tools (Reminders, search, reading and writing files, Health data) and a short context, for simple tasks. With a cloud model in use, a single message sent without a network or holding personal numbers can also go to it | Done, not yet checked on a device |
 | Focus filter (task notices arrive quietly in a chosen Focus), visual intelligence (iOS 26 and later: what the camera or a screenshot shows goes into a new conversation) | Done, not yet checked on a device |
 | Apple Watch app (watchOS 10 and later): the iPhone's conversations with their latest messages, its tasks, a new conversation or a reply in an existing one by dictation, allowing or declining one request; tasks run on the iPhone, and no conversation text reaches the watch while the app lock is on | Done, not yet checked on a device |
 | Store readiness: consent before a conversation first goes to a cloud model service, App Store builds update from the App Store only, privacy manifests, models and caches kept out of iCloud backups; an App Store workflow (automatic signing, upload to TestFlight; docs/app-store.md) | Done, not yet checked with a developer account |

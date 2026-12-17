@@ -71,6 +71,7 @@ wait_ready() {
     while [ $(( $(date +%s) - start )) -lt 420 ]; do
         state="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("engine",""), d.get("page",""))' "$DIAG/startup.json" 2>/dev/null || true)"
         [ "$state" = "ready ready" ] && return 0
+        case "$state" in failed*) break ;; esac
         sleep 2
     done
     note "not ready: $state"

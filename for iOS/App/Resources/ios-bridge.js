@@ -193,6 +193,19 @@
       ["음량, 밝기, 방해 금지, 미디어 재생은 AI가 조정할 수 있습니다(확인 필요). Wi‑Fi와 블루투스는 열리는 패널에서 직접 켜고 끕니다.",
         "화면 밝기는 AI가 조정할 수 있습니다(확인 필요). 음량, 집중 모드, Wi‑Fi, Bluetooth는 앱이 바꿀 수 없으며, ‘단축어’ 앱에서 만들어 둔 단축어를 AI가 실행할 수 있습니다."]
     ],
+    // Sent with no network: away from the app, iOS decides when it runs again (BackgroundRun).
+    sessionSheetStatus: [
+      ["（App 在后台也会发）", "（离开应用后，发送时间由 iOS 决定）"],
+      ["，App 在后台也会发。", "。离开应用后，发送时间由 iOS 决定。"],
+      ["（App 在背景也會傳）", "（離開應用後，傳送時間由 iOS 決定）"],
+      ["，App 在背景也會傳。", "。離開應用後，傳送時間由 iOS 決定。"],
+      [" (also with the app in the background)", " (once you leave the app, iOS decides when)"],
+      [", also with the app in the background.", ". Once you leave the app, iOS decides when."],
+      ["（アプリがバックグラウンドでも送信します）", "（アプリを離れている間の送信時刻は iOS が決めます）"],
+      ["アプリがバックグラウンドでも送信します。", "アプリを離れている間の送信時刻は iOS が決めます。"],
+      ["(앱이 백그라운드에 있어도 보냅니다)", "(앱을 벗어난 동안 보내는 시점은 iOS가 정합니다)"],
+      ["앱이 백그라운드에 있어도 보냅니다.", "앱을 벗어난 동안 보내는 시점은 iOS가 정합니다."]
+    ],
     workspacePublicFolderHint: [
       ["推荐 Documents/AgentWorkspace 下的独立项目文件夹，便于用手机文件管理器查找、编辑和分享。此建议仅填写新建表单。",
         "建议放在「我的 iPhone › Agent Workspace」下的独立文件夹，便于在「文件」App 中查找、编辑和分享。此建议仅填写新建表单。"],

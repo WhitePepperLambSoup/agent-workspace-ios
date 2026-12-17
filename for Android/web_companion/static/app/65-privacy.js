@@ -82,15 +82,15 @@
 
   // Measured on a Snapdragon 888: the first on-device answer took 20 minutes (the system prompt and
   // tool descriptions, ~24k tokens), the next one 21 s with that prefix saved (local_model_jni.cpp).
-  function localFirstNote() {
-    return "\n\n" + t("本机模型第一次回答要先处理一遍工具说明，可能要十几分钟；之后每次几十秒。");
+  function localFirstNote(local) {
+    return local.quick ? "" : "\n\n" + t("本机模型第一次回答要先处理一遍工具说明，可能要十几分钟；之后每次几十秒。");
   }
 
   /** "local", "mask", "send" or "cancel" for a message holding personal numbers. [cloudOnly]: no on-device model can answer this one. */
   function askPrivacy(found, local, cloudOnly = false) {
     const numbers = found.map((item) => `${item.kind} ${item.masked}`).join(t("、"));
     return askSheet(t("这条消息里有个人信息"), local
-      ? t("要发给云端模型的内容里有：{0}。可以让手机上的 {1} 回答，内容不出手机；或者遮盖后发给云端，AI 只看到前后几位。", numbers, (local.title || local.local_model).split(" · ")[0]) + localFirstNote()
+      ? t("要发给云端模型的内容里有：{0}。可以让手机上的 {1} 回答，内容不出手机；或者遮盖后发给云端，AI 只看到前后几位。", numbers, t((local.title || local.local_model).split(" · ")[0])) + localFirstNote(local)
       : cloudOnly ? t("要发给云端模型的内容里有：{0}。遮盖后 AI 只看到前后几位。", numbers)
       : t("要发给云端模型的内容里有：{0}。遮盖后 AI 只看到前后几位。下载一个本机模型后，这类消息可以在手机上回答。", numbers), [
       ...(local ? [["cpu", t("用本机模型回答"), "local"]] : []),
@@ -103,7 +103,7 @@
   /** "wait", "local" or "cancel" for a message sent with no network. */
   function askOffline(local) {
     return askSheet(t("现在没有网络"), local
-      ? t("可以等联网后自动发送（App 在后台也会发），或者现在让手机上的 {0} 回答。", (local.title || local.local_model).split(" · ")[0]) + localFirstNote()
+      ? t("可以等联网后自动发送（App 在后台也会发），或者现在让手机上的 {0} 回答。", t((local.title || local.local_model).split(" · ")[0])) + localFirstNote(local)
       : t("联网后会自动发送，App 在后台也会发。"), [
       ["send", t("联网后自动发送"), "wait"],
       ...(local ? [["cpu", t("用本机模型回答"), "local"]] : []),

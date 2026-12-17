@@ -70,4 +70,6 @@ def status(manager: Any = None) -> dict[str, Any]:
     return {
         "local_model": model["model_id"] if model else None,
         "title": model.get("title") if model else None,
+        # Answers at once, unlike a downloaded model's first answer (iOS: Apple's on-device model).
+        "quick": bool(model and model.get("quick")),
     }

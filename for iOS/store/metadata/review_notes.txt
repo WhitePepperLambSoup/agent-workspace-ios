@@ -27,7 +27,10 @@ PERMISSIONS
 Camera, microphone, speech recognition, calendars, reminders, contacts, location, alarms, Face ID and notifications are each requested when the feature is first used. The app works without them.
 
 HEALTHKIT (5.1.3)
-Read only, off by default. Menu > Device & tools > Health data turns it on, or the first question that needs it ("How many steps did I take this week?"). An alert first says which records are read and which AI service receives them to answer the question; then iOS asks about each kind. Health data is used only to answer the user, never for advertising or data mining; the app has no iCloud storage or server of its own.
+Read only, off by default. Menu > Device & tools > Health data turns it on, or the first question that needs it ("How many steps did I take this week?"). An alert first says which records are read and lets the user choose: on-device models only, so that nothing leaves the iPhone, or also the named AI service; then iOS asks about each kind. Health data is used only to answer the user's questions about exercise, sleep and health, never for advertising or data mining; the app has no iCloud storage or server of its own.
+
+BACKGROUND (2.5.4)
+Only to finish what the user started: a BGContinuedProcessingTask for a running task, a background URLSession for the model reply it waits for, and the fetch and processing modes to go on with an unfinished task or start a scheduled one that is due.
 
 AI CONTENT (1.2)
 Content is generated for the user only; there is no feed, sharing service or chat between users. Problems with AI output can be reported from Menu > About and updates > Export diagnostic logs > Report on GitHub, or on the support page.
