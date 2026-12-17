@@ -222,10 +222,16 @@ enum NativeSelfCheck {
             guard next["title"] as? String == "Second page" else { throw Failure("a link to a new window: \(JSON.string(next))") }
             // A page may not lead to the app's own port (the delegate's answer, not only navigate's).
             if let port = EngineController.shared.baseURL.flatMap({ URL(string: $0)?.port }) {
-                _ = try browser(["action": "evaluate", "script": "location.href = 'http://127.0.0.1:\(port)/'; 1"])
-                Thread.sleep(forTimeInterval: 0.5)
-                let kept = try browser(["action": "settle", "max_ms": 8000])
-                guard kept["title"] as? String == "Second page", kept["blocked_navigation"] != nil else { throw Failure("the app's own port: \(JSON.string(kept))") }
+                // The note comes once, with whichever answer is the first after the refusal.
+                var kept = try browser(["action": "evaluate", "script": "location.href = 'http://127.0.0.1:\(port)/'; 1"])
+                var told = kept["blocked_navigation"] != nil
+                for _ in 0..<10 {
+                    Thread.sleep(forTimeInterval: 0.5)
+                    kept = try browser(["action": "settle", "max_ms": 8000])
+                    told = told || kept["blocked_navigation"] != nil
+                    if told { break }
+                }
+                guard kept["title"] as? String == "Second page", told else { throw Failure("the app's own port: \(JSON.string(kept))") }
             }
             // What the tools run inside pages, on this device's WebKit (android_adapter/browser.py: self_test).
             let (status, tested) = try HTTP.engine("POST", "/mobile/browser/test-page", body: [:], timeout: 60)

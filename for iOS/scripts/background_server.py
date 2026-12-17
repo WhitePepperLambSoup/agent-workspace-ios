@@ -1,7 +1,7 @@
 """A stand-in for a model service, for scripts/background_check.sh: it answers a task in slow steps
 and writes down who asked and when.
 
-    python3 background_server.py <port> <log file>
+    python3 background_server.py <port> <log file> [seconds to think]
 
 A conversation is answered by how many answers it has had already:
 1. words, one a second for a minute (the app is left meanwhile);
@@ -33,6 +33,7 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     log: Path
     count = 0
+    think = THINK
 
     def log_message(self, format: str, *args: object) -> None:
         pass
@@ -54,13 +55,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         request = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
         messages = request.get("messages") or []
-        last = max((at for at, item in enumerate(messages) if "BACKGROUND CHECK" in str(item.get("content"))), default=-1)
-        turn = 1 + sum(1 for item in messages[last + 1 :] if item.get("role") == "assistant")
+        turn = 1 + sum(1 for item in messages if item.get("role") == "assistant")
+        # The words the engine resumes a task with after the app was ended.
+        resumed = any("Resume the interrupted" in str(item.get("content")) for item in messages)
         # The engine's own headers go along with either; this one only iOS adds.
         who = "iOS" if self.headers.get("Accept-Language") else "app"
         Handler.count += 1
         number = Handler.count
-        self.note(f"request {number} from {who}: turn {turn}")
+        self.note(f"request {number} from {who}: turn {turn}{', after a restart' if resumed else ''}")
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Connection", "close")
@@ -75,7 +77,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(event({}, "stop"))
             else:
                 # Servers send a comment now and then while the model thinks.
-                for _ in range(THINK):
+                for _ in range(self.think):
                     self.wfile.write(b": keep-alive\n\n")
                     self.wfile.flush()
                     time.sleep(1)
@@ -94,6 +96,8 @@ class Handler(BaseHTTPRequestHandler):
 
 def main() -> None:
     Handler.log = Path(sys.argv[2])
+    if len(sys.argv) > 3:
+        Handler.think = int(sys.argv[3])
     ThreadingHTTPServer(("0.0.0.0", int(sys.argv[1])), Handler).serve_forever()
 
 

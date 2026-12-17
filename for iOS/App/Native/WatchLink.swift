@@ -81,7 +81,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
             tasks.append(WatchTask(id: snapshot.taskId, sessionId: snapshot.sessionId, state: snapshot.state,
                                    prompt: locked ? "" : String(snapshot.preview.prefix(300)), answer: nil,
                                    error: nil, approval: nil, createdAt: snapshot.createdAt,
-                                   steps: snapshot.steps, tool: snapshot.tool))
+                                   steps: snapshot.steps, tool: snapshot.tool.isEmpty ? "" : TaskActivities.doing(snapshot.tool).0))
         }
         tasks.sort { ($0.createdAt ?? .distantPast) > ($1.createdAt ?? .distantPast) }
         tasks = Array(tasks.prefix(Self.shownTasks))
@@ -229,7 +229,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
                 lines.append(UiText.of("内容：", "Content: ") + categories.joined(separator: ", "))
             }
         } else if kind == "tool", let tool = details["tool"] as? String {
-            title = UiText.of("工具：\(tool)", "Tool: \(tool)")
+            title = "\(TaskActivities.doing(tool).0) · \(tool)"
             let arguments = details["arguments"] as? [String: Any] ?? [:]
             for name in arguments.keys.sorted() where !name.hasPrefix("_") {
                 let value = arguments[name]

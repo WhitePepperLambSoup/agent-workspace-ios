@@ -45,6 +45,8 @@ final class ModelRelay: NSObject {
     private var made: URLSession?
     /// When iOS had listed the transfers it still has from an earlier run.
     private var listed: Date?
+    /// iOS woke the app for a transfer that is over, and its news is not all in yet.
+    private var wokenAt: Date?
     /// Main queue only: iOS waits for this once the app has been woken for a transfer.
     private var wakeDone: (() -> Void)?
 
@@ -131,6 +133,7 @@ final class ModelRelay: NSObject {
         dispatchPrecondition(condition: .onQueue(.main))
         guard identifier == Self.sessionName else { return done() }
         wakeDone = done
+        locked { wokenAt = Date() }
         BackgroundRun.shared.woken("the model's answer is there")
         DispatchQueue.global(qos: .userInitiated).async { _ = self.session() }
         // Whatever happens, iOS gets its answer before its patience ends.
@@ -141,6 +144,7 @@ final class ModelRelay: NSObject {
         dispatchPrecondition(condition: .onQueue(.main))
         let done = wakeDone
         wakeDone = nil
+        locked { wokenAt = nil }
         done?()
     }
 
@@ -190,6 +194,8 @@ final class ModelRelay: NSObject {
             }
             count = max(count, 1)
         }
+        // The answer is there, and the engine hears of it in a moment: not to be taken back now.
+        if item.state == "sent", locked({ wokenAt != nil }) { count = max(count, 1) }
         return ["state": item.state, "status": item.status, "headers": item.headers, "error": item.error,
                 "refused": item.refused, "received": NSNumber(value: count)]
     }

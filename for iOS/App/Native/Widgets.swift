@@ -199,6 +199,8 @@ final class TaskActivities {
         guard !name.isEmpty else { return (UiText.of("思考中", "Thinking"), "sparkles") }
         let kinds: [(prefixes: [String], chinese: String, english: String, symbol: String)] = [
             (["run_subagents"], "帮手在分头做", "Helpers at work", "person.3.fill"),
+            (["read_health"], "读取健康数据", "Reading Health data", "heart.text.square"),
+            (["translate_"], "翻译", "Translating", "character.bubble"),
             (["run_python"], "运行 Python", "Running Python", "chevron.left.forwardslash.chevron.right"),
             (["web_", "http_request", "browser", "download_file", "fetch_"], "查网页", "Browsing the web", "globe"),
             (["knowledge_", "paper_", "read_paper", "reference_", "check_references", "memory_", "scholar"],

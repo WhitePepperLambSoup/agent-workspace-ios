@@ -98,7 +98,7 @@ struct WatchTask: Codable, Equatable, Identifiable {
     /// What it waits for.
     var approval: WatchApproval?
     var createdAt: Date?
-    /// Tools started so far, and the one running now ("" between steps).
+    /// Tools started so far, and what the one running now does, in words ("" between steps).
     var steps: Int
     var tool: String
 
@@ -108,7 +108,7 @@ struct WatchTask: Codable, Equatable, Identifiable {
 struct WatchApproval: Codable, Equatable {
     /// The approval's request id.
     var id: String
-    /// "Tool: …" or "Send to …".
+    /// What the tool does and its name, or "Send to …".
     var title: String
     /// Its arguments, or what would be sent.
     var detail: String

@@ -3,7 +3,8 @@
 # the Settings app comes to the front, and the task has to finish without the app being opened again.
 # The Simulator has no continued tasks (BGContinuedProcessingTask), so this is the way after them:
 # background time, then requests to the model that iOS carries on (App/Native/ModelRelay.swift).
-# A second round ends the app's process while it is stopped, as iOS does to free memory.
+# A second round ends the app's process while iOS holds its request, as iOS does to free memory. The
+# answer then has to be used: while the app is away if iOS starts it, else once it is opened again.
 # Usage: background_check.sh <path/to/AgentWorkspace.app> <output dir>
 set -uo pipefail
 
@@ -51,7 +52,7 @@ cat > "$FILES/provider-settings.json" <<JSON
 {"protocol": "openai-compatible", "base_url": "http://$ADDRESS:$PORT/v1", "model": "test-model", "reasoning_effort": "auto", "autonomy": "workspace", "allow_lan_http": "true"}
 JSON
 
-xcrun simctl spawn "$UDID" log stream --level debug --style compact \
+xcrun simctl spawn "$UDID" log stream --level info --style compact \
     --predicate 'process == "AgentWorkspace" OR (process == "nsurlsessiond" AND eventMessage CONTAINS "model-relay")' > "$OUT/app.log" 2>&1 &
 LOG_PID=$!
 SERVER_PID=""
@@ -78,11 +79,11 @@ wait_ready() {
     return 1
 }
 
-round() {  # name, seconds to wait, "end" to end the process while it is stopped
-    local name="$1" limit="$2" end="${3:-}" log="$OUT/$1-requests.log" session task left pid state
+round() {  # name, seconds to wait, seconds the model thinks, "end" to end the process while it is stopped
+    local name="$1" limit="$2" think="$3" end="${4:-}" log="$OUT/$1-requests.log" session task left pid state since
     note "[$name] starting"
     kill "$SERVER_PID" 2>/dev/null || true
-    python3 "$HERE/background_server.py" "$PORT" "$log" > /dev/null 2>"$OUT/$name-server-errors.txt" &
+    python3 "$HERE/background_server.py" "$PORT" "$log" "$think" > /dev/null 2>"$OUT/$name-server-errors.txt" &
     SERVER_PID=$!
     xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
     rm -f "$DIAG/startup.json" "$DIAG/background.log"
@@ -95,9 +96,12 @@ round() {  # name, seconds to wait, "end" to end the process while it is stopped
         | python3 -c 'import json,sys; d=json.load(sys.stdin); print((d.get("task") or d).get("task_id",""))')"
     [ -n "$task" ] || { note "[$name] the task was not taken"; return 1; }
     note "[$name] task $task"
-    sleep 8
+    # The first request of a fresh simulator takes a while.
+    since=$(date +%s)
+    while ! grep -q "from app" "$log" 2>/dev/null && [ $(( $(date +%s) - since )) -lt 120 ]; do sleep 1; done
+    sleep 5
     state="$(engine GET "/mobile/tasks/$task" | python3 -c 'import json,sys; print(json.load(sys.stdin)["task"]["state"])')"
-    if [ "$state" != "running" ] || ! grep -q "from app" "$log"; then
+    if [ "$state" != "running" ] || ! grep -q "from app" "$log" 2>/dev/null; then
         note "[$name] the task is $state before the app is left"
         cat "$log" 2>/dev/null
         return 1
@@ -107,9 +111,9 @@ round() {  # name, seconds to wait, "end" to end the process while it is stopped
     note "[$name] the app was left"
     local ended="" done_at=""
     while [ $(( $(date +%s) - left )) -lt "$limit" ]; do
-        sleep 2
+        sleep 1
         if [ "$end" = "end" ] && [ -z "$ended" ] && grep -q "from iOS" "$log"; then
-            sleep 8
+            sleep 5
             pid="$(pgrep -x AgentWorkspace | head -1)"
             [ -n "$pid" ] && kill -9 "$pid" && note "[$name] the process $pid was ended"
             ended=1
@@ -145,18 +149,36 @@ PY
     note "[$name] before the app is opened again: ${state:-nothing recorded}"
     xcrun simctl launch "$UDID" "$BUNDLE_ID" > /dev/null
     sleep 12
+    local opened="$state"
+    if [ "$end" = "end" ]; then
+        since=$(date +%s)
+        while [ $(( $(date +%s) - since )) -lt $(( think * 4 + 90 )) ]; do
+            opened="$(LIMIT=20 engine GET "/mobile/tasks/$task" | python3 -c 'import json,sys; print(json.load(sys.stdin)["task"]["state"])' 2>/dev/null)"
+            case "$opened" in succeeded|failed|cancelled) break ;; esac
+            sleep 3
+        done
+        note "[$name] after the app was opened again: ${opened:-no answer}"
+    fi
     LIMIT=20 engine GET "/mobile/tasks/$task" > "$OUT/$name-task.json"
     cp "$DIAG/background.log" "$OUT/$name-background.log" 2>/dev/null || true
     xcrun simctl io "$UDID" screenshot "$OUT/$name-back.png" > /dev/null 2>&1 || true
     echo "--- $name: requests"; cat "$log"
     echo "--- $name: background.log"; cat "$OUT/$name-background.log" 2>/dev/null
     echo "--- $name: the task"; head -c 1500 "$OUT/$name-task.json"; echo
+    if [ "$end" = "end" ]; then
+        # What iOS fetched for the ended app is the second turn: nobody asks for it again.
+        if [ "$(grep -c 'turn 2' "$log")" -gt 1 ] || grep -q 'turn 1, after a restart' "$log"; then
+            note "[$name] the model was asked again for an answer that was there"
+            return 1
+        fi
+        case "$state$opened" in *succeeded*|*completed*) return 0 ;; *) return 1 ;; esac
+    fi
     case "$state" in *succeeded*|*completed*) return 0 ;; *) return 1 ;; esac
 }
 
 FAILED=0
-round stopped 600 || { note "[stopped] not finished while the app was away"; FAILED=1; }
-round ended 900 end || { note "[ended] not finished while the app was away"; FAILED=1; }
+round stopped 600 12 || { note "[stopped] not finished while the app was away"; FAILED=1; }
+round ended 420 45 end || { note "[ended] the task did not finish with the answer iOS had"; FAILED=1; }
 mkdir -p "$OUT/diagnostics"
 cp -R "$DIAG/." "$OUT/diagnostics/" 2>/dev/null || true
 xcrun simctl shutdown "$UDID" 2>/dev/null || true

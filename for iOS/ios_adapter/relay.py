@@ -53,6 +53,17 @@ _NOT_RETURNED = frozenset(
     {"connection", "content-length", "transfer-encoding", "content-encoding"}
 )
 
+# What the engine tells the model between the parts of a reply that was cut off or ended early. Not
+# kept in the database (application/runner.py).
+_REPAIRS = (
+    "The model stream was interrupted by a temporary provider failure.",
+    "The previous tool call was ",
+    "The previous response hit the output limit",
+    "The previous model response contained no final answer.",
+)
+# How it goes on with a task that was cut off (mobile_runtime_controller.py).
+_RESUMES = "Resume the interrupted Android task from its durable history."
+
 # The request that the connection being read belongs to is one to the model.
 model_call: contextvars.ContextVar[bool] = contextvars.ContextVar("ios_model_call", default=False)
 
@@ -256,40 +267,55 @@ def continues(before: bytes, now: bytes) -> bool:
         return False
     if not isinstance(old, dict) or not isinstance(new, dict) or old.get("model") != new.get("model"):
         return False
-    old_turns, new_turns = _turns(old), _turns(new)
-    if not old_turns or not len(old_turns) <= len(new_turns) <= len(old_turns) + 1:
+    old_said, new_said = _said(old), _said(new)
+    if not old_said or new_said[: len(old_said)] != old_said:
         return False
-    if old_turns[:-1] != new_turns[: len(old_turns) - 1]:
-        return False
-    last, same = old_turns[-1], new_turns[len(old_turns) - 1]
-    if last[0] != same[0] or last[1] != same[1][: len(last[1])]:
-        return False
-    # What is new may only be the user's side: an answer in it means that this one was used.
-    return all(turn[0] == "user" for turn in new_turns[len(old_turns) :])
+    # A new question of the user is not answered by this one's answer, and an answer in what is new
+    # means that this one was used.
+    return all(
+        kind == "user" and str(what).startswith(_RESUMES) for kind, what in new_said[len(old_said) :]
+    )
 
 
-def _turns(document: dict[str, Any]) -> list[tuple[str, list[Any]]]:
-    """The conversation in a request as (role, parts), without the instructions in front of it and
-    the marks for the provider's cache, which move."""
-    turns: list[tuple[str, list[Any]]] = []
-    for key in ("messages", "input", "contents"):
-        items = document.get(key)
-        if not isinstance(items, list):
+def _said(document: dict[str, Any]) -> list[tuple[str, Any]]:
+    """What was said in a request, in order: the user's words, the model's, calls and results.
+
+    The same conversation looks different once it was read from the database again. A reply cut off
+    midway and its end are one message then, without the engine's words between them (_REPAIRS). The
+    instructions in front, the model's thoughts and the marks for the provider's cache change too."""
+    said: list[tuple[str, Any]] = []
+
+    def say(kind: str, what: Any) -> None:
+        if kind == "assistant" and said and said[-1][0] == "assistant":
+            what = said.pop()[1] + what
+        said.append((kind, what))
+
+    items = next(
+        (document[key] for key in ("messages", "input", "contents") if isinstance(document.get(key), list)),
+        [],
+    )
+    for item in items:
+        if not isinstance(item, dict):
+            return []
+        role = str(item.get("role") or "")
+        if role in {"system", "developer"} or item.get("type") == "reasoning":
             continue
-        for item in items:
-            if not isinstance(item, dict):
-                return []
-            role = str(item.get("role") or item.get("type") or "")
-            if role in {"system", "developer"}:
+        speaker = "assistant" if role in {"assistant", "model"} else "user"
+        if not role or role == "tool":  # a call or a result by itself
+            say("other", _unmarked(item))
+            continue
+        content = item.get("content", item.get("parts"))
+        for part in [content] if isinstance(content, str) else content or []:
+            text = part if isinstance(part, str) else part.get("text")
+            if isinstance(part, dict) and (part.get("thought") or "thinking" in str(part.get("type"))):
                 continue
-            content = item.get("content", item.get("parts"))
-            if isinstance(content, str):
-                content = [{"type": "text", "text": content}]
-            rest = {name: value for name, value in item.items() if name not in {"content", "parts"}}
-            parts = list(content) if isinstance(content, list) else []
-            turns.append((role, [_unmarked(part) for part in [rest, *parts]]))
-        break
-    return turns
+            if not isinstance(text, str):
+                say("other", _unmarked(part))
+            elif text and not (speaker == "user" and text.startswith(_REPAIRS)):
+                say(speaker, text)
+        for call in item.get("tool_calls") or []:
+            say("other", _unmarked(call))
+    return said
 
 
 def _unmarked(value: Any) -> Any:

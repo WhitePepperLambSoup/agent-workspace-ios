@@ -189,10 +189,10 @@ extension WatchModel {
         let page = arguments[index + 1]
         let now = Date()
         var task = WatchTask(id: "t1", sessionId: "s1", state: "running", prompt: "把这周的跑步记录整理成表格", answer: nil, error: nil,
-                             approval: nil, createdAt: now.addingTimeInterval(-40), steps: 2, tool: "read_health")
+                             approval: nil, createdAt: now.addingTimeInterval(-40), steps: 2, tool: L.of("读取健康数据", "Reading Health data"))
         if page == "approval" {
             task.state = "waiting_approval"
-            task.approval = WatchApproval(id: "a1", title: "工具：write_file", detail: "path: 跑步/本周.md\ncontent: | 日期 | 距离 |", warning: nil)
+            task.approval = WatchApproval(id: "a1", title: L.of("写文件 · write_file", "Writing files · write_file"), detail: "path: 跑步/本周.md\ncontent: | 日期 | 距离 |", warning: nil)
         }
         let locked = page == "locked"
         if locked { task.prompt = "" }
