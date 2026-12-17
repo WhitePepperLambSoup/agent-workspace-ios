@@ -5,6 +5,8 @@
 # background time, then requests to the model that iOS carries on (App/Native/ModelRelay.swift).
 # A second round ends the app's process while iOS holds its request, as iOS does to free memory. The
 # answer then has to be used: while the app is away if iOS starts it, else once it is opened again.
+# A third round has a model that thinks in silence, which iOS gives up on: the task has to go on when
+# the app is opened again.
 # Usage: background_check.sh <path/to/AgentWorkspace.app> <output dir>
 set -uo pipefail
 
@@ -79,11 +81,11 @@ wait_ready() {
     return 1
 }
 
-round() {  # name, seconds to wait, seconds the model thinks, "end" to end the process while it is stopped
+round() {  # name, seconds to wait, seconds the model thinks, "end" (the process, while it is stopped) or "quiet"
     local name="$1" limit="$2" think="$3" end="${4:-}" log="$OUT/$1-requests.log" session task left pid state since
     note "[$name] starting"
     kill "$SERVER_PID" 2>/dev/null || true
-    python3 "$HERE/background_server.py" "$PORT" "$log" "$think" > /dev/null 2>"$OUT/$name-server-errors.txt" &
+    python3 "$HERE/background_server.py" "$PORT" "$log" "$think" "$end" > /dev/null 2>"$OUT/$name-server-errors.txt" &
     SERVER_PID=$!
     xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
     rm -f "$DIAG/startup.json" "$DIAG/background.log"
@@ -150,7 +152,7 @@ PY
     xcrun simctl launch "$UDID" "$BUNDLE_ID" > /dev/null
     sleep 12
     local opened="$state"
-    if [ "$end" = "end" ]; then
+    if [ -n "$end" ]; then
         since=$(date +%s)
         while [ $(( $(date +%s) - since )) -lt $(( think * 4 + 90 )) ]; do
             opened="$(LIMIT=20 engine GET "/mobile/tasks/$task" | python3 -c 'import json,sys; print(json.load(sys.stdin)["task"]["state"])' 2>/dev/null)"
@@ -165,6 +167,9 @@ PY
     echo "--- $name: requests"; cat "$log"
     echo "--- $name: background.log"; cat "$OUT/$name-background.log" 2>/dev/null
     echo "--- $name: the task"; head -c 1500 "$OUT/$name-task.json"; echo
+    if [ "$end" = "quiet" ]; then
+        case "$opened" in *succeeded*) return 0 ;; *) return 1 ;; esac
+    fi
     if [ "$end" = "end" ]; then
         # What iOS fetched for the ended app is the second turn: nobody asks for it again.
         if [ "$(grep -c 'turn 2' "$log")" -gt 1 ] || grep -q 'turn 1, after a restart' "$log"; then
@@ -179,6 +184,7 @@ PY
 FAILED=0
 round stopped 600 12 || { note "[stopped] not finished while the app was away"; FAILED=1; }
 round ended 420 45 end || { note "[ended] the task did not finish with the answer iOS had"; FAILED=1; }
+round quiet 120 30 quiet || { note "[quiet] the task did not go on when the app was opened again"; FAILED=1; }
 mkdir -p "$OUT/diagnostics"
 cp -R "$DIAG/." "$OUT/diagnostics/" 2>/dev/null || true
 xcrun simctl shutdown "$UDID" 2>/dev/null || true

@@ -1,13 +1,15 @@
 """A stand-in for a model service, for scripts/background_check.sh: it answers a task in slow steps
 and writes down who asked and when.
 
-    python3 background_server.py <port> <log file> [seconds to think]
+    python3 background_server.py <port> <log file> [seconds to think] [quiet]
 
 A conversation is answered by how many answers it has had already:
 1. words, one a second for a minute (the app is left meanwhile);
 2. after `THINK` seconds, a call of list_files;
 3. after `THINK` seconds, another one;
 4. after `THINK` seconds, the final answer.
+It thinks aloud, as fast as services do (30 pieces of 280 bytes a second), or with `quiet` says only
+": keep-alive" once a second, which iOS gives up on (App/Native/ModelRelay.swift).
 An answer that was cut off midway and is asked for again counts as had: it goes on with the next.
 The log says "app" for a request the app's engine made and "iOS" for one the system made for it.
 """
@@ -25,8 +27,10 @@ WORDS = 60
 
 
 def event(delta: dict, finish: str | None = None) -> bytes:
-    choice = {"index": 0, "delta": delta, "finish_reason": finish}
-    return b"data: " + json.dumps({"choices": [choice]}).encode() + b"\n\n"
+    choice = {"index": 0, "delta": delta, "logprobs": None, "finish_reason": finish}
+    body = {"id": "chatcmpl-" + "0" * 32, "object": "chat.completion.chunk", "created": 1800000000,
+            "model": "test-model", "system_fingerprint": "fp_0000000000", "choices": [choice]}
+    return b"data: " + json.dumps(body).encode() + b"\n\n"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -34,6 +38,7 @@ class Handler(BaseHTTPRequestHandler):
     log: Path
     count = 0
     think = THINK
+    quiet = False
 
     def log_message(self, format: str, *args: object) -> None:
         pass
@@ -76,11 +81,14 @@ class Handler(BaseHTTPRequestHandler):
                     time.sleep(1)
                 self.wfile.write(event({}, "stop"))
             else:
-                # Servers send a comment now and then while the model thinks.
-                for _ in range(self.think):
-                    self.wfile.write(b": keep-alive\n\n")
+                end = time.time() + self.think
+                while time.time() < end:
+                    if self.quiet:
+                        self.wfile.write(b": keep-alive\n\n")
+                    else:
+                        self.wfile.write(b"".join(event({"reasoning_content": "hmm "}) for _ in range(6)))
                     self.wfile.flush()
-                    time.sleep(1)
+                    time.sleep(1 if self.quiet else 0.2)
                 if turn < 4:
                     call = {"index": 0, "id": f"call-{number}", "type": "function",
                             "function": {"name": "list_files", "arguments": "{}"}}
@@ -98,6 +106,7 @@ def main() -> None:
     Handler.log = Path(sys.argv[2])
     if len(sys.argv) > 3:
         Handler.think = int(sys.argv[3])
+    Handler.quiet = "quiet" in sys.argv[4:]
     ThreadingHTTPServer(("0.0.0.0", int(sys.argv[1])), Handler).serve_forever()
 
 

@@ -8,8 +8,12 @@ import UIKit
 /// app for about 30 s. A task that waits for the model gets one step further that way without the user.
 /// It is for when the app has no time of its own left (BackgroundRun.outOfTime):
 /// - the answer comes as one file, not word by word;
-/// - iOS decides when a transfer asked for from the background starts, and waits longer each time it
-///   had to wake the app, until the user opens it again;
+/// - a transfer asked for in the time iOS woke the app for is put off, by a minute at first and twice
+///   as long after each further wake. One asked for in time of the app's own (beginBackgroundTask),
+///   after iOS was told that its news was taken in, starts at once: hence the order in `woken`;
+/// - while the app is stopped, iOS gives a transfer up that brings less than 1 KB a second (2 KB after
+///   a minute, 4 KB after five), or nothing for about a minute, and tries it again later by itself. A
+///   reply being written brings more; a model that thinks in silence for long does not come through;
 /// - a transfer ends when the user closes the app in the app switcher.
 ///
 /// Each request has three files in Caches/model-relay: `<id>.request` (its body, written by the
@@ -35,7 +39,8 @@ final class ModelRelay: NSObject {
     private static let keep: TimeInterval = 86400
     /// A server may stay silent while its model thinks; after this long iOS asks again.
     private static let silence: TimeInterval = 600
-    private static let longest: TimeInterval = 3600
+    /// With the tries iOS makes by itself, each of which the user may pay for.
+    private static let longest: TimeInterval = 900
 
     private let lock = NSLock()
     private var items: [String: Item] = [:]
@@ -161,6 +166,8 @@ final class ModelRelay: NSObject {
         for (name, value) in JSON.object(headers) ?? [:] {
             if let value = value as? String { request.setValue(value, forHTTPHeaderField: name) }
         }
+        // Compressed, a reply would look slower than iOS puts up with.
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         request.httpBody = body
         // A download, not an upload: iOS gives the app no answer to an upload made in the background.
         let task = session().downloadTask(with: request)
@@ -184,7 +191,8 @@ final class ModelRelay: NSObject {
     private func state(_ id: String) -> [String: Any] {
         _ = session()
         guard let item = locked({ items[id] }) else { return ["state": "failed", "error": "not known any more"] }
-        var count: Int64 = locked { max(received[id] ?? 0, tasks[id]?.countOfBytesReceived ?? 0) }
+        let count: Int64 = locked { max(received[id] ?? 0, tasks[id]?.countOfBytesReceived ?? 0) }
+        var hearing = false
         if item.state == "sent", locked({ tasks[id] == nil }) {
             // From an earlier run and over already: iOS is about to say how it ended. Not cancelled
             // meanwhile, as one that has not begun would be.
@@ -192,12 +200,12 @@ final class ModelRelay: NSObject {
             if let since, Date().timeIntervalSince(since) > 10 {
                 return ["state": "failed", "error": "iOS has no such transfer any more"]
             }
-            count = max(count, 1)
+            hearing = true
         }
         // The answer is there, and the engine hears of it in a moment: not to be taken back now.
-        if item.state == "sent", locked({ wokenAt != nil }) { count = max(count, 1) }
+        if item.state == "sent", locked({ wokenAt != nil }) { hearing = true }
         return ["state": item.state, "status": item.status, "headers": item.headers, "error": item.error,
-                "refused": item.refused, "received": NSNumber(value: count)]
+                "refused": item.refused, "received": NSNumber(value: count), "hearing": hearing]
     }
 
     /// What an earlier run left: the engine looks whether a request continues one of these.

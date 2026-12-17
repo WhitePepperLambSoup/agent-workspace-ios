@@ -39,6 +39,8 @@ POLL_SECONDS = 0.5
 # In front again while iOS receives the answer: it is nearly there, and asking again would start
 # from nothing. Longer than this and the reply is better seen as it is written.
 FINISH_SECONDS = 45.0
+# And only while it goes on arriving: iOS may have given the transfer up, to try it again later.
+STILL_SECONDS = 10.0
 # Woken because the answer is there, the app knows that it has time before it hears of the answer.
 HEAR_SECONDS = 4.0
 CHUNK_BYTES = 64 * 1024
@@ -176,6 +178,7 @@ async def _wait(identifier: str, request: httpx.Request) -> httpx.Response | Non
     _waiting.add(identifier)
     in_time: float | None = None
     loop = asyncio.get_running_loop()
+    size, grew = 0, 0.0
     try:
         while True:
             state = await asyncio.to_thread(_native, "state", identifier)
@@ -196,9 +199,15 @@ async def _wait(identifier: str, request: httpx.Request) -> httpx.Response | Non
             if through:
                 in_time = None
             else:
-                in_time = loop.time() if in_time is None else in_time
-                begun = int(state.get("received") or 0) > 0
-                if loop.time() - in_time > (FINISH_SECONDS if begun else HEAR_SECONDS):
+                now = loop.time()
+                if in_time is None:
+                    in_time = grew = now
+                received = int(state.get("received") or 0)
+                if received != size:
+                    size, grew = received, now
+                # "hearing": it is over, and iOS is about to say so.
+                waits = bool(state.get("hearing")) or (received > 0 and now - grew < STILL_SECONDS)
+                if now - in_time > (FINISH_SECONDS if waits else HEAR_SECONDS):
                     await asyncio.to_thread(_native, "cancel", identifier)
                     return None
             await asyncio.sleep(POLL_SECONDS)
