@@ -26,6 +26,7 @@ iOS 26 起，任务会在后台继续，系统会显示进度。手机资源紧�
 - 确认「设置 → 通用 → 后台 App 刷新」已打开，并关闭低电量模式。
 - 不要在应用切换器里把 Agent Workspace 划掉。划掉后 iOS 会停止它的全部后台运行。
 - 需要运行 Python 或操作网页的步骤只能在应用打开时完成，任务执行到这类步骤时会等你回来。
+- 由系统接收回复时，模型约 1 分钟没有输出（只思考、不显示思考过程的模型常这样），系统会放弃接收这次回复，任务在你打开应用后重新请求。
 
 任务显示“任务已中断”时，点「恢复任务」继续。
 
@@ -74,6 +75,7 @@ To let tasks run longer in the background:
 - Check that Settings > General > Background App Refresh is on, and turn Low Power Mode off.
 - Do not swipe Agent Workspace away in the app switcher. iOS then stops everything it does in the background.
 - Steps that run Python or operate a web page need the app to be open. A task that reaches one waits until you are back.
+- While the system receives a reply, a model that sends nothing for about a minute (common with models that think without showing it) makes the system give up on that reply; the task asks again when you open the app.
 
 When a task is shown as interrupted, tap Resume task to go on.
 
