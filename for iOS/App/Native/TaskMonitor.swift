@@ -43,6 +43,9 @@ final class TaskMonitor: NSObject {
                 shared.lookNow()
                 return true
             },
+            "inFront": { _ in
+                DispatchQueue.main.sync { BackgroundRun.shared.appInFront }
+            },
         ])
     }
 

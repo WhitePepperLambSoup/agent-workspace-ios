@@ -19,6 +19,9 @@ final class EngineController {
     private var restartReason = ""
     private var generation = 0
     private var startedAt = Date()
+    /// The next start has the engine go on with the tasks the last one left unfinished: the user
+    /// stopped neither (RunRecord, becameActive). Set and cleared on the main queue.
+    var takesUpTasks = false
 
     /// Posted on the main queue whenever the state changes; every window's page listens (an iPad
     /// can show several, all on this one engine).
@@ -122,6 +125,7 @@ final class EngineController {
                             self.token = token
                             let seconds = Date().timeIntervalSince(self.startedAt)
                             StartupRecord.update(engine: "ready", extra: ["engine_seconds": Int(seconds)])
+                            self.takesUpTasks = false
                             self.setState(.ready)
                         }
                         return
@@ -182,6 +186,7 @@ final class EngineController {
             BackgroundLog.add("the engine's port could not be taken again; the engine starts anew")
             DispatchQueue.main.async {
                 guard let self, self.generation == current, self.state == .ready else { return }
+                self.takesUpTasks = true
                 self.restart(reason: "its port refused connections after the app came back")
             }
         }
@@ -232,6 +237,7 @@ final class EngineController {
                 [
                     "files_dir": AppPaths.filesDir.path,
                     "provider": ProviderSettings.load().engineJson(),
+                    "take_up_tasks": shared.takesUpTasks,
                 ] as [String: Any]
             },
         ])

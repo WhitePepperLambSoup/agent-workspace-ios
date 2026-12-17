@@ -73,6 +73,7 @@ def main() -> None:
         raise RuntimeError("the app gave no start-up settings")
     files_dir = str(start["files_dir"])
     provider = start.get("provider") or {}
+    background.take_up_tasks = bool(start.get("take_up_tasks"))
     # Code paths that differ from Android (no shell, no accessibility service) check this.
     os.environ["AGENT_WORKSPACE_MOBILE_OS"] = "ios"
     # Where the app keeps the user's answers about cloud AI services (ios_adapter/ai_consent).

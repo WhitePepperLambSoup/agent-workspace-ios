@@ -535,7 +535,9 @@ def _adjust_session(module: ModuleType) -> None:
 
 
 def _adjust_workspaces(module: ModuleType) -> None:
-    """The workspace list, read in the current container (the default first when two meet)."""
+    """The workspace list, read in the current container (the default first when two meet), and
+    tasks going on after iOS ended the app."""
+    background.adjust_workspaces(module)
 
     def make(original: Any) -> Any:
         def _decode(self: Any, document: object) -> None:

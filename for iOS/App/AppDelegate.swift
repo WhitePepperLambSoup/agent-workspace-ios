@@ -10,6 +10,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         DispatchQueue.global(qos: .utility).async { BackupExclusion.apply() }
         // Crash and exit reports from earlier runs arrive once this subscribes.
         ExitReports.shared.start()
+        // Tasks of a run iOS ended while the app was away go on in this one.
+        EngineController.shared.takesUpTasks = RunRecord.shared.begin()
         let registry = NativeRegistry.shared
         EmbeddedSecrets.register(registry)
         EngineController.register(registry)

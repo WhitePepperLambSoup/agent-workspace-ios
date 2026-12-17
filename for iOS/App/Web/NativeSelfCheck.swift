@@ -477,9 +477,14 @@ enum NativeSelfCheck {
             return result
         }
         record("store readiness") { try storeReadiness() }
-        // Whether the system lets a task go on after the user leaves the app (BackgroundRun).
+        // Whether the system lets a task go on after the user leaves the app (BackgroundRun), and
+        // whether the next launch could tell how this run ended (RunRecord).
         record("background run") {
-            let (started, report) = BackgroundRun.check()
+            guard let run = RunRecord.saved(), run.process == getpid(), run.memory > 0 else {
+                throw Failure("no note about this run for the next launch")
+            }
+            let (started, answer) = BackgroundRun.check()
+            let report = answer.merging(["memory_mb": run.memory]) { $1 }
             #if targetEnvironment(simulator)
             if !started { return report.merging(["skipped": "the Simulator does not run continued tasks"]) { $1 } }
             #endif

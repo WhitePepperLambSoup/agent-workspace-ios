@@ -13,8 +13,9 @@ import UserNotifications
 ///   system saw nothing more happen and ended it.
 ///
 /// When the time runs out with a task unfinished, a notice says so. The task is not lost: it goes on
-/// when the app is opened (ios_adapter/background.py). What happened is kept in
-/// diagnostics/background.log, part of the diagnostics report. Main queue only.
+/// when the app is opened (ios_adapter/background.py), also when iOS ended the app meanwhile
+/// (RunRecord). What happened is kept in diagnostics/background.log, part of the diagnostics report.
+/// Main queue only.
 final class BackgroundRun: NSObject {
     static let shared = BackgroundRun()
 
@@ -74,6 +75,8 @@ final class BackgroundRun: NSObject {
     /// A task runs, or waits its turn.
     var hasTask: Bool { active }
 
+    var appInFront: Bool { inFront }
+
     // MARK: What the task monitor saw
 
     /// After every answer of the engine: whether a task runs (or waits its turn) and what it does.
@@ -99,6 +102,7 @@ final class BackgroundRun: NSObject {
         self.session = session
         if !active {
             active = true
+            RunRecord.shared.note(task: true)
             refusals = 0
             askAgainAt = .distantPast
             startTimer()
@@ -114,6 +118,7 @@ final class BackgroundRun: NSObject {
 
     private func end(success: Bool) {
         active = false
+        RunRecord.shared.note(task: false)
         wrapUp?.cancel()
         wrapUp = nil
         timer?.cancel()
@@ -186,6 +191,7 @@ final class BackgroundRun: NSObject {
         }
         lastTick = now
         guard active else { return }
+        RunRecord.shared.note(task: true)
         if now.timeIntervalSince(engineHeard) > Self.silence {
             BackgroundLog.add("the engine has not answered for \(Int(Self.silence)) s")
             return end(success: false)

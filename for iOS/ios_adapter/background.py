@@ -12,6 +12,8 @@ stops, for minutes or for hours, and goes on when the user comes back. A task mu
   the whole engine starting anew, which marked every running task 已中断.
 - The app hears of a task the moment it starts (task_changed), not at its next look: background
   time has to be asked for while the app is still in front.
+- iOS often ends a suspended app, to free memory. The tasks it was working on go on at the next
+  start (adjust_workspaces), as the notice about the pause says, instead of waiting for 恢复任务.
 """
 
 from __future__ import annotations
@@ -20,10 +22,12 @@ import asyncio
 import contextlib
 import functools
 import os
+import sys
 import threading
 import time
 import weakref
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from types import ModuleType
 from typing import Any
 
@@ -36,6 +40,17 @@ STALE_AFTER_SECONDS = 20.0
 STALE_GRACE_SECONDS = 15.0
 # Tries for a reply cut off midway: on waking, the phone may need a while to be online again.
 RECOVERY_DELAYS = "1,2,4,8,15"
+# A task cut off with the app goes on by itself on the day it was given, and not without end: one
+# that brings the app down each time waits for the user after this many interruptions.
+TAKE_UP_WITHIN = timedelta(days=1)
+MAX_INTERRUPTIONS = 5
+# How long a start waits for the app to come to the front, and the start itself for the tasks.
+IN_FRONT_SECONDS = 30.0
+TAKE_UP_SECONDS = 3.0
+
+# Set by ios_main for each start: the last run was ended while the user was away (RunRecord.swift),
+# or the engine starts anew because the app could not reach it (EngineController.becameActive).
+take_up_tasks = False
 
 _gateway: weakref.ref[Any] | None = None
 
@@ -209,6 +224,93 @@ def adjust_embedded(module: ModuleType) -> None:
 
     configure_environment._ios_background = True  # type: ignore[attr-defined]
     module.configure_environment = configure_environment
+
+
+def adjust_workspaces(module: ModuleType) -> None:
+    """Tasks the app was ended with go on at the next start."""
+    controller = module.MobileWorkspaceController
+    original = controller.start
+    if getattr(original, "_ios_background", False):
+        return
+
+    @functools.wraps(original)
+    async def start(self: Any) -> Any:
+        global take_up_tasks
+        recovered = await original(self)
+        wanted, take_up_tasks = take_up_tasks, False
+        tasks = _cut_off(self, module, recovered) if wanted else []
+        if tasks:
+            # aclose cancels this one task, and with it the one for messages sent offline.
+            self._requeue = asyncio.create_task(_take_up(self, tasks, self._requeue))
+            # The page that loads next finds them running, not 任务已中断 with a button that fails.
+            await asyncio.wait({self._requeue}, timeout=TAKE_UP_SECONDS)
+        return recovered
+
+    start._ios_background = True  # type: ignore[attr-defined]
+    controller.start = start
+
+
+def _cut_off(controller: Any, module: ModuleType, recovered: list[Any]) -> list[str]:
+    """Ids of the tasks that were under way when the app or the engine ended, oldest first."""
+    ended = {task.task_id for task in recovered}
+    now = datetime.now(UTC)
+
+    def age(text: str) -> timedelta:
+        try:
+            return now - datetime.fromisoformat(text)
+        except (TypeError, ValueError):
+            return timedelta.max
+
+    found = []
+    for task in controller._tasks():
+        if str(task.state) != "interrupted" or not task.resume_available:
+            continue
+        # Stopped in an orderly way moments ago: the engine was started anew.
+        if task.task_id not in ended and age(task.updated_at) > timedelta(minutes=1):
+            continue
+        if age(task.created_at) > TAKE_UP_WITHIN or controller._sent_offline(task):
+            continue
+        store = module.MobileTaskStore(controller.store, session_id=task.session_id)
+        kinds = [event.event_type for event in store.events(task.task_id, stream=False)]
+        if kinds.count("mobile.task.interrupted") <= MAX_INTERRUPTIONS:
+            found.append((str(task.created_at), task.task_id))
+    return [task_id for _, task_id in sorted(found)]
+
+
+async def _take_up(controller: Any, tasks: list[str], earlier: asyncio.Task[None] | None) -> None:
+    if earlier is not None:
+        await earlier
+    # Started behind (a Shortcuts automation, the watch), the app has seconds: not for this.
+    waited = 0.0
+    while not await asyncio.to_thread(_in_front):
+        waited += 0.5
+        if waited > IN_FRONT_SECONDS:
+            return
+        await asyncio.sleep(0.5)
+    count = 0
+    for task_id in tasks:
+        # One that cannot go now (a workflow replay, stopped meanwhile) stays for the user.
+        with contextlib.suppress(Exception):
+            await controller.resume(task_id)
+            count += 1
+    _note(f"{count} of {len(tasks)} task(s) cut off with the app go on")
+
+
+def _in_front() -> bool:
+    with contextlib.suppress(Exception):
+        from java import jclass  # type: ignore[import-not-found]
+
+        return bool(jclass("com.agentworkspace.ios.TaskWatch").inFront())
+    return False
+
+
+def _note(message: str) -> None:
+    """A line in engine-startup.log, after the one that counts the interrupted tasks."""
+    phase = getattr(sys.modules.get("entrypoint"), "_startup_phase", None)
+    if callable(phase):
+        phase(message)
+    else:
+        print(f"[background] {message}", flush=True)
 
 
 def listen_again() -> bool:
