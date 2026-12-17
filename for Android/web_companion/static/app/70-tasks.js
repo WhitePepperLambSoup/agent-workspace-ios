@@ -207,7 +207,16 @@
       task.budgetExhausted = true;
       markBudgetExhausted(task.card);
     } else if (event.event_type === "runtime.message.created" && payload.role === "user") {
-      if (!task.prompt && typeof payload.content === "string") task.prompt = payload.content;
+      if (!task.prompt && typeof payload.content === "string") {
+        task.prompt = payload.content;
+        // Sent from elsewhere (the watch, a notification's reply): its message goes above the reply.
+        if (envelope.source_event_id && !eventCards.has(envelope.source_event_id)) {
+          const asked = appendMessageCard("user", t("您"), payload.content);
+          asked.dataset.eventId = envelope.source_event_id;
+          eventCards.set(envelope.source_event_id, asked);
+          if (task.card?.isConnected) elements.timelineList.insertBefore(asked, task.card);
+        }
+      }
     } else if (event.event_type === "runtime.model.requested") {
       const used = Number(payload.context_bytes), limit = Number(payload.context_threshold_bytes);
       task.contextPercent = used > 0 && limit > 0 ? Math.min(100, Math.round(used / limit * 100)) : null;
@@ -792,6 +801,7 @@
       if (!task.id) throw new Error(t("服务未返回有效任务 ID"));
       if (rewind) { replacedCards.forEach((card) => card.remove()); if (pendingRewind === rewind) cancelRewind(); }
       backgroundTasks.set(sessionId, task);
+      shownTasks.set(sessionId, task.id);
       submissions[task.id] = {
         sessionId, prompt: submittedPrompt, inputText: plainText, attachments: imports,
         model: task.model, reasoning_effort: task.effort, requestId, createdAt: Date.now(),

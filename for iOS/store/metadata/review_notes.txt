@@ -26,10 +26,13 @@ The agent engine is Python code bundled and signed with the app. It serves the i
 PERMISSIONS
 Camera, microphone, speech recognition, calendars, reminders, contacts, location, alarms, Face ID and notifications are each requested when the feature is first used. The app works without them.
 
+HEALTHKIT (5.1.3)
+Read only, off by default. Menu > Device & tools > Health data turns it on, or the first question that needs it ("How many steps did I take this week?"). An alert first says which records are read and which AI service receives them to answer the question; then iOS asks about each kind. Health data is used only to answer the user, never for advertising or data mining; the app has no iCloud storage or server of its own.
+
 AI CONTENT (1.2)
 Content is generated for the user only; there is no feed, sharing service or chat between users. Problems with AI output can be reported from Menu > About and updates > Export diagnostic logs > Report on GitHub, or on the support page.
 
 OTHER
 - In the in-app browser, opening a page, tapping and typing need the user's approval with the default permission.
-- The Apple Watch app shows the iPhone's tasks and needs the iPhone app.
+- The Apple Watch app shows the iPhone's conversations and tasks and needs the iPhone app.
 - Availability: mainland China is not selected.

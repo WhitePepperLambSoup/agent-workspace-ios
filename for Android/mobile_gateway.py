@@ -745,6 +745,17 @@ class _Handler(BaseHTTPRequestHandler):
                 return
             self._reply(200, {"events": self._api.list_events(parts[1])})
             return
+        if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "messages":
+            try:
+                limit = _query_int(query, "limit", 12, minimum=1)
+            except ValueError as exc:
+                self._reply(400, {"error": str(exc)})
+                return
+            if not self._api.session_exists(parts[1]):
+                self._reply(404, {"error": "unknown session"})
+                return
+            self._reply(200, {"messages": self._api.list_messages(parts[1], min(limit, 50))})
+            return
         if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "comments":
             if not self._api.session_exists(parts[1]):
                 self._reply(404, {"error": "unknown session"})
@@ -2700,6 +2711,16 @@ class MobileGateway:
             )
             if not event.type.startswith("mobile.artifacts.")
         ]
+
+    def list_messages(self, session_id: str, limit: int) -> list[dict[str, Any]]:
+        from mobile_conversation_export import recent_messages
+
+        return recent_messages(
+            self.runtime.store.list_events(
+                session_id, omit_types=("model.output.delta", TASK_STREAM_EVENT)
+            ),
+            limit,
+        )
 
     def list_comments(self, session_id: str) -> list[dict[str, Any]]:
         from agent_workspace.core.comments import list_comments

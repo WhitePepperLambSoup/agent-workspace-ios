@@ -10,7 +10,7 @@
    | 标识符 | 类型 | 功能 |
    |---|---|---|
    | `group.io.github.whitepepperlambsoup.agentworkspace` | App Group | |
-   | `io.github.whitepepperlambsoup.agentworkspace` | App ID（主程序） | App Groups，选上面的组 |
+   | `io.github.whitepepperlambsoup.agentworkspace` | App ID（主程序） | App Groups，选上面的组；HealthKit |
    | `io.github.whitepepperlambsoup.agentworkspace.widgets` | App ID（小组件） | App Groups，选上面的组 |
    | `io.github.whitepepperlambsoup.agentworkspace.share` | App ID（分享扩展） | App Groups，选上面的组 |
    | `io.github.whitepepperlambsoup.agentworkspace.watchkitapp` | App ID（手表 App） | 不勾 |
@@ -41,6 +41,7 @@
 ## 构建里已经处理的审核要求
 
 - 发给云端模型前逐个服务征得同意（`App/Native/AiConsent.swift`、`ios_adapter/ai_consent.py`）
+- 读取健康数据默认关闭，打开时说明读取什么、发给谁；只读取（`App/Native/HealthReader.swift`）
 - 商店版只从 App Store 更新，不提 GitHub（`AWDistribution = appstore`）
 - 隐私政策：关于与更新 → 隐私 里有链接，并列出同意过的 AI 服务，可以撤回
 - 隐私清单：主程序和每个扩展都有 `PrivacyInfo.xcprivacy`

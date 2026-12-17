@@ -4,7 +4,7 @@
 
 This policy covers Agent Workspace ("the app") on iPhone, iPad and Apple Watch.
 
-Effective date: December 16, 2026
+Effective date: December 18, 2026
 
 ## Summary
 
@@ -31,7 +31,7 @@ Content leaves the device only in the cases below. Each recipient handles what i
 
 | When | Sent to | What is sent |
 | --- | --- | --- |
-| You use a cloud AI model | The AI service you set up and agreed to, such as DeepSeek, OpenAI, Anthropic, Google Gemini or another service whose address you entered | Your messages and attachments; files, knowledge base excerpts, web pages and tool results the AI reads for the task; calendar, reminders, contacts, location and similar details you let the AI look at; earlier messages of the same conversation; what the AI has remembered (can be turned off under Memory); your API key, to sign in to that service |
+| You use a cloud AI model | The AI service you set up and agreed to, such as DeepSeek, OpenAI, Anthropic, Google Gemini or another service whose address you entered | Your messages and attachments; files, knowledge base excerpts, web pages and tool results the AI reads for the task; calendar, reminders, contacts, location, Health data and similar details you let the AI look at; earlier messages of the same conversation; what the AI has remembered (can be turned off under Memory); your API key, to sign in to that service |
 | The AI searches the web | DuckDuckGo or Bing; for papers, Crossref, OpenAlex, Semantic Scholar, arXiv and PubMed | The search terms |
 | You or the AI open a web page or download a file | That website | What visiting a page requires, and anything entered on the page |
 | Python code that needs the network runs | The sites you approved before the run | The requests the code makes |
@@ -61,9 +61,20 @@ Before you agree, read the service's privacy policy, including how long it keeps
 
 ## System permissions
 
-Camera, microphone, speech recognition, calendars, reminders, contacts, location, alarms, Face ID, notifications and local network are requested only when you first use a feature that needs them. If you decline, everything else still works. You can change them at any time in the system Settings.
+Camera, microphone, speech recognition, calendars, reminders, contacts, location, Health, alarms, Face ID, notifications and local network are requested only when you first use a feature that needs them. If you decline, everything else still works. You can change them at any time in the system Settings.
 
 Location is read only while you use the app and the AI needs it, never tracked in the background. Face ID is checked by the system; the app receives no face data.
+
+## Health data
+
+This is off by default. Once you agree, the AI can, when you ask about them, read these records from the Health app: workouts, steps and distances, active energy, exercise minutes, flights climbed, activity rings, heart rate, resting heart rate, heart rate variability, VO2 max and sleep, including what your Apple Watch recorded. You choose which kinds on the system's permission page.
+
+- The app only reads. It never writes or changes anything in Health.
+- What is read is used only to answer you. With a cloud AI service it is sent to the service you chose, as part of the conversation; with a model on the device it is not sent anywhere.
+- Health data is not used for advertising, marketing or data mining and is not sold. Apart from the AI service you chose and services you added yourself, such as an MCP server, it is given to no one.
+- What was read stays in the conversation; deleting the conversation deletes it.
+
+**Turning it off**: Menu → Device & tools → Health data. You can also change it in the system Settings under Privacy & Security → Health.
 
 ## How long content is kept, and deleting it
 

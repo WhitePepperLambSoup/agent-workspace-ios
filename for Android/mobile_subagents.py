@@ -63,6 +63,8 @@ _NOT_FOR_HELPERS = frozenset(
         "current_location",
         "find_contacts",
         "list_calendar_events",
+        "list_reminders",
+        "read_health",
         "recent_notifications",
         "active_notifications",
         "system_status",

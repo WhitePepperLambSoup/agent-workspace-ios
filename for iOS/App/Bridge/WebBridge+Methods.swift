@@ -112,6 +112,8 @@ extension WebBridge {
         register("exportDiagnostics") { _ in withMain { Diagnostics.export(from: $0) }; return JSON.ok() }
         // 打开浏览器 and 运行自检 on 设备与工具 (ios-bridge.js adds the buttons).
         register("openAgentBrowser") { _ in AgentBrowser.shared.openForUser(); return JSON.ok() }
+        // The conversation open in the page: the watch lists it first and new ones go to its workspace.
+        register("noteConversation") { args in WatchLink.openConversation = try args.string(0); return nil }
         register("startSelfCheck") { _ in NativeSelfCheck.start() }
         register("getSelfCheckStatus") { _ in NativeSelfCheck.status() }
         register("getUpdateSettings") { _ in UpdateCheck.statusJson() }

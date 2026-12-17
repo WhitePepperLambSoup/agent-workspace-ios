@@ -3,9 +3,10 @@ import UIKit
 import WatchConnectivity
 
 /// The Apple Watch app's link (Watch/, Shared/WatchProtocol.swift). The phone keeps the watch's
-/// task list current while TaskMonitor watches the engine, with the start of each reply and what
-/// a waiting task asks to do, and does what the watch asks: a new conversation, a reply, or one
-/// approval for this time only. These go to the engine as a notification reply does.
+/// tasks and conversations current while TaskMonitor watches the engine, with the start of each
+/// reply and what a waiting task asks to do, and does what the watch asks: the latest messages of a
+/// conversation, a new conversation, a reply, or one approval for this time only. The page hears of
+/// a task begun here from TaskMonitor, as with a notification reply.
 ///
 /// While the app lock is on, no conversation text goes to the watch and approvals wait for the
 /// phone.
@@ -16,6 +17,8 @@ final class WatchLink: NSObject, WCSessionDelegate {
     private static let shownTasks = 12
     private static let answeredTasks = 4
     private static let answerLength = 1200
+    private static let shownConversations = 10
+    private static let shownMessages = 12
     /// WatchConnectivity refuses larger application contexts (about 64 KB).
     private static let maxState = 48_000
 
@@ -25,6 +28,15 @@ final class WatchLink: NSObject, WCSessionDelegate {
     private var lastSent: WatchState?
     private var answers: [String: String] = [:]
     private var approvals: [String: WatchApproval] = [:]
+    private var conversations: [WatchConversation] = []
+    private var conversationsFor = "" // the tasks and the open conversation the list was read for
+    private var conversationsReadAt = Date.distantPast
+
+    /// The conversation open on the phone's page ("" before the first one).
+    static var openConversation: String {
+        get { UserDefaults.standard.string(forKey: "open_conversation") ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: "open_conversation") }
+    }
 
     private var session: WCSession? { WCSession.isSupported() ? WCSession.default : nil }
 
@@ -59,8 +71,9 @@ final class WatchLink: NSObject, WCSessionDelegate {
         }
     }
 
+    /// `now`: the conversations as they are at this moment, rather than as last read.
     // queue only
-    private func build(_ raw: [[String: Any]]) -> WatchState {
+    private func build(_ raw: [[String: Any]], now: Bool = false) -> WatchState {
         let locked = AppLock.shared.enabled
         var tasks: [WatchTask] = []
         for value in raw.prefix(64) {
@@ -96,8 +109,82 @@ final class WatchLink: NSObject, WCSessionDelegate {
         answers = answers.filter { ids.contains($0.key) }
         let waiting = Set(tasks.compactMap { $0.approval?.id })
         approvals = approvals.filter { waiting.contains($0.key) }
-        latest = WatchState(tasks: tasks, locked: locked, engineRunning: true, updatedAt: Date())
+        latest = WatchState(tasks: tasks, conversations: locked ? [] : listConversations(tasks, now: now),
+                            locked: locked, engineRunning: true, updatedAt: Date())
         return latest
+    }
+
+    /// The conversation open on the phone, then the latest ones, archived ones left out. The engine's
+    /// whole list is read when a task began or ended, another conversation was opened, the watch asks,
+    /// or every two minutes: not at every look at the tasks.
+    // queue only
+    private func listConversations(_ tasks: [WatchTask], now: Bool) -> [WatchConversation] {
+        let open = Self.openConversation
+        let reason = ([open] + tasks.map { "\($0.id) \($0.state)" }).joined(separator: "\n")
+        guard now || reason != conversationsFor || Date().timeIntervalSince(conversationsReadAt) > 120,
+              let sessions = self.sessions() else { return conversations }
+        conversationsFor = reason
+        conversationsReadAt = Date()
+        let listed = sessions.compactMap { value -> WatchConversation? in
+            guard let id = value["id"] as? String, !id.isEmpty, value["archived"] as? Bool != true else { return nil }
+            let title = (value["title"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return WatchConversation(id: id, title: title.isEmpty ? UiText.of("未命名会话", "Untitled") : String(title.prefix(80)),
+                                     updatedAt: (value["updated_at"] as? String).flatMap(TaskSnapshot.date), open: id == open)
+        }
+        conversations = Array(listed.sorted {
+            $0.open != $1.open ? $0.open : ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast)
+        }.prefix(Self.shownConversations))
+        return conversations
+    }
+
+    private func sessions() -> [[String: Any]]? {
+        guard let reply = try? HTTP.engine("GET", "/sessions", timeout: 5), reply.0 == 200 else { return nil }
+        return reply.1["sessions"] as? [[String: Any]]
+    }
+
+    /// The workspace of the conversation open on the phone, else of the latest one: where a
+    /// conversation begun on the watch belongs. Without one the engine uses its default workspace.
+    private func workspaceInUse() -> String? {
+        let sessions = (self.sessions() ?? []).filter { $0["archived"] as? Bool != true }
+        let open = sessions.first { $0["id"] as? String == Self.openConversation }
+        let latest = sessions.max { ($0["updated_at"] as? String ?? "") < ($1["updated_at"] as? String ?? "") }
+        return (open ?? latest)?["workspace_id"] as? String
+    }
+
+    /// What was said last in a conversation, as the watch shows it.
+    private func messages(of session: String) throws -> [WatchMessage] {
+        let id = session.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? ""
+        let reply = try HTTP.engine("GET", "/sessions/\(id)/messages?limit=\(Self.shownMessages)", timeout: 10)
+        guard reply.0 == 200, let listed = reply.1["messages"] as? [[String: Any]] else {
+            throw UserFacingError(reply.0 == 404 ? UiText.of("这个对话已经删除了。", "This conversation was deleted.")
+                                                 : reply.1.string("error") ?? "HTTP \(reply.0)")
+        }
+        return listed.compactMap { value in
+            guard let id = value["id"] as? String, let text = value["text"] as? String else { return nil }
+            return WatchMessage(id: id, mine: value["role"] as? String == "user", text: text, cut: value["cut"] as? Bool == true)
+        }
+    }
+
+    /// For the self-check: the list and one conversation's messages as the watch would get them.
+    func check() throws -> [String: Any] {
+        try queue.sync {
+            let reply = try HTTP.engine("GET", "/mobile/tasks?active=1", timeout: 10)
+            guard reply.0 == 200, let tasks = reply.1["tasks"] as? [[String: Any]] else {
+                throw UserFacingError("the tasks were not listed (\(reply.0))")
+            }
+            let state = build(tasks, now: true)
+            guard let data = state.encoded(), let read = WatchState.decode(data), read.sameContent(as: state) else {
+                throw UserFacingError("the watch would not read the list")
+            }
+            var report: [String: Any] = ["tasks": state.tasks.count, "conversations": state.conversations?.count ?? 0,
+                                         "bytes": data.count, "locked": state.locked, "open_known": !Self.openConversation.isEmpty]
+            if !state.locked {
+                guard let first = state.conversations?.first else { throw UserFacingError("no conversation is listed") }
+                report["messages"] = try messages(of: first.id).count
+                report["workspace"] = workspaceInUse() != nil
+            }
+            return report
+        }
     }
 
     /// The start of a finished task's reply, from the end of its events.
@@ -221,15 +308,32 @@ final class WatchLink: NSObject, WCSessionDelegate {
             switch action {
             case .refresh:
                 break
+            case .messages:
+                guard !AppLock.shared.enabled else {
+                    throw UserFacingError(UiText.of("应用锁已打开，请在 iPhone 上查看对话。", "The app lock is on; read the conversation on the iPhone."))
+                }
+                let session = (message[WatchProtocol.sessionKey] as? String) ?? ""
+                try await AutomationRun.engineReady()
+                let answer = await onQueue { Result { try self.messages(of: session) } }
+                var listed = try answer.get()
+                var data = try JSONEncoder().encode(listed)
+                while data.count > Self.maxState, listed.count > 1 {
+                    listed.removeFirst()
+                    data = try JSONEncoder().encode(listed)
+                }
+                return ["ok": true, WatchProtocol.sessionKey: session, WatchProtocol.messagesKey: data]
             case .ask:
                 guard !text.isEmpty else { throw UserFacingError(UiText.of("没有要问的话", "Nothing to ask")) }
                 try await AutomationRun.engineReady()
                 let firstLine = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
-                let created = JSON.object(try await AutomationRun.post("/sessions", ["title": String(firstLine.prefix(40))])) ?? [:]
+                var new: [String: Any] = ["title": String(firstLine.prefix(40))]
+                if let workspace = await onQueue({ self.workspaceInUse() }) { new["workspace_id"] = workspace }
+                let created = JSON.object(try await AutomationRun.post("/sessions", new)) ?? [:]
                 guard let session = created["id"] as? String, !session.isEmpty else {
                     throw UserFacingError(UiText.of("没能新建对话", "The conversation was not created"))
                 }
                 try await start(text, in: session)
+                return ["ok": true, WatchProtocol.sessionKey: session, WatchProtocol.stateKey: await current() ?? Data()]
             case .reply:
                 let session = (message[WatchProtocol.sessionKey] as? String) ?? ""
                 guard !text.isEmpty, !session.isEmpty else { throw UserFacingError(UiText.of("没有要说的话", "Nothing to send")) }
@@ -282,7 +386,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
             var state = self.latest
             if running, let reply = try? HTTP.engine("GET", "/mobile/tasks?active=1", timeout: 5), reply.0 == 200,
                let tasks = reply.1["tasks"] as? [[String: Any]] {
-                state = self.build(tasks)
+                state = self.build(tasks, now: true)
                 self.send(state)
             } else {
                 state.engineRunning = false
@@ -291,6 +395,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
         }
     }
 
+    /// Work that waits for the engine, off the main queue.
     private func onQueue<T>(_ body: @escaping () -> T) async -> T {
         await withCheckedContinuation { continuation in
             queue.async { continuation.resume(returning: body()) }

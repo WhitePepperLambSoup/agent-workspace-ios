@@ -175,11 +175,11 @@
       ["AI가 시스템 시계 앱에 알람이나 타이머를 설정합니다. 권한은 필요 없습니다.", "AI가 알람이나 타이머를 설정합니다. iOS 26부터는 시스템 알람이며 처음에 허용을 요청합니다. 이전 버전에서는 시간이 되면 소리가 나는 알림이 옵니다. ‘시계’ 앱에는 표시되지 않으니 확인이나 삭제는 AI에게 요청하세요."]
     ],
     "#personalInfoSection > strong": [
-      ["联系人、位置与系统开关", "联系人与位置"],
-      ["聯絡人、位置與系統開關", "聯絡人與位置"],
-      ["Contacts, location and switches", "Contacts and location"],
-      ["連絡先、位置情報、システムのスイッチ", "連絡先と位置情報"],
-      ["연락처, 위치, 시스템 스위치", "연락처와 위치"]
+      ["联系人、位置与系统开关", "联系人、位置与健康数据"],
+      ["聯絡人、位置與系統開關", "聯絡人、位置與健康資料"],
+      ["Contacts, location and switches", "Contacts, location and Health data"],
+      ["連絡先、位置情報、システムのスイッチ", "連絡先、位置情報、ヘルスケアデータ"],
+      ["연락처, 위치, 시스템 스위치", "연락처, 위치, 건강 데이터"]
     ],
     "#personalInfoSection > .setting-hint": [
       ["音量、亮度、勿扰和媒体播放可以让 AI 调整（需要你确认）；Wi‑Fi 和蓝牙只能由你在弹出的面板里开关。",
@@ -291,6 +291,7 @@
     }
     addIosNotes();
     addOpenBrowser();
+    addHealthRow();
     addPrivacy();
     addSelfCheck();
   });
@@ -461,6 +462,43 @@
     });
   }
 
+  // 设备与工具 → 联系人、位置与健康数据: whether the AI may read workouts, activity, heart rate and
+  // sleep (App/Native/HealthReader.swift). Hidden where the device has no Health data.
+  function addHealthRow() {
+    var location = document.getElementById("btnLocationAccess");
+    var bridge = window.AndroidBridge;
+    if (!location || typeof bridge.getPersonalAccess !== "function" || document.getElementById("btnHealthAccess")) return;
+    var access = function () { try { return JSON.parse(bridge.getPersonalAccess() || "{}"); } catch (error) { return {}; } };
+    if (access().health_available !== true) return;
+    var row = location.cloneNode(true);
+    row.id = "btnHealthAccess";
+    var label = row.querySelector("span:not([data-icon])");
+    var state = row.querySelector("small");
+    state.id = "healthAccessState";
+    label.firstChild.nodeValue = localText({ zh: "健康数据", "zh-Hant": "健康資料", en: "Health data", ja: "ヘルスケアデータ", ko: "건강 데이터" });
+    var symbol = row.querySelector("[data-icon] svg");
+    if (symbol) symbol.innerHTML = '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/>';
+    var show = function () {
+      state.textContent = access().health === true
+        ? localText({ zh: "已允许：AI 可以读取运动、步数、心率和睡眠。点这里关闭", "zh-Hant": "已允許：AI 可以讀取運動、步數、心率和睡眠。點這裡關閉",
+          en: "Allowed: the AI can read workouts, steps, heart rate and sleep. Tap to turn off",
+          ja: "許可済み：AI はワークアウト、歩数、心拍数、睡眠を読み取れます。タップでオフにします", ko: "허용됨: AI가 운동, 걸음 수, 심박수, 수면을 읽을 수 있습니다. 눌러서 끄기" })
+        : localText({ zh: "未允许：点这里授权", "zh-Hant": "未允許：點這裡授權", en: "Not allowed: tap to allow", ja: "未許可：タップして許可", ko: "허용되지 않음: 눌러서 허용" });
+    };
+    row.addEventListener("click", function () { bridge.requestPersonalAccess("health"); });
+    window.addEventListener("agent-personal-access-changed", show);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) show(); });
+    location.parentNode.insertBefore(row, location.nextSibling);
+    addNote(row, "afterend", {
+      zh: "健康数据来自 iPhone 的「健康」App，包括 Apple Watch 记录的运动。只读取，不修改。允许哪几类数据，可以在系统「设置」›「隐私与安全性」›「健康」›「Agent Workspace」里改。",
+      "zh-Hant": "健康資料來自 iPhone 的「健康」App，包括 Apple Watch 記錄的運動。只讀取，不修改。允許哪幾類資料，可以在系統「設定」›「隱私權與安全性」›「健康」›「Agent Workspace」裡更改。",
+      en: "Health data comes from the iPhone's Health app, including workouts recorded by Apple Watch. It is only read, never changed. Choose which kinds are allowed in Settings › Privacy & Security › Health › Agent Workspace.",
+      ja: "ヘルスケアデータは iPhone の「ヘルスケア」App のもので、Apple Watch が記録したワークアウトも含まれます。読み取るだけで、変更はしません。許可する種類は「設定」›「プライバシーとセキュリティ」›「ヘルスケア」›「Agent Workspace」で変えられます。",
+      ko: "건강 데이터는 iPhone의 ‘건강’ 앱에서 가져오며 Apple Watch가 기록한 운동도 포함됩니다. 읽기만 하고 바꾸지 않습니다. 허용할 종류는 ‘설정’ › ‘개인정보 보호 및 보안’ › ‘건강’ › ‘Agent Workspace’에서 바꿀 수 있습니다."
+    });
+    show();
+  }
+
 
   // 设备与工具: 运行自检 runs the app's test of its native parts on this device (App/Web/NativeSelfCheck.swift)
   // and lists the results, which the diagnostics file (导出诊断日志 on 关于与更新) also carries.
@@ -513,6 +551,7 @@
     "python packages from the network": ["联网下载 Python 包", "連網下載 Python 套件", "Python packages from the network", "ネットから Python パッケージを取得", "네트워크에서 Python 패키지 받기"],
     "python network": ["Python 联网", "Python 連網", "Python network access", "Python のネット接続", "Python 네트워크 접속"],
     "apple model": ["Apple 端侧模型", "Apple 裝置端模型", "Apple on-device model", "Apple のデバイス上モデル", "Apple 기기 내 모델"],
+    health: ["读取健康数据", "讀取健康資料", "Reading Health data", "ヘルスケアデータの読み取り", "건강 데이터 읽기"],
     "apple watch": ["Apple Watch 应用", "Apple Watch App", "Apple Watch app", "Apple Watch アプリ", "Apple Watch 앱"],
     "store readiness": ["上架检查（备份、隐私清单）", "上架檢查（備份、隱私清單）", "Store readiness (backups, privacy manifests)", "ストア公開の確認（バックアップ、プライバシーマニフェスト）", "스토어 출시 점검(백업, 개인정보 매니페스트)"],
     "background run": ["离开应用后继续任务", "離開應用後繼續任務", "Tasks going on after you leave the app", "アプリを離れた後のタスクの継続", "앱을 벗어난 뒤 작업 계속"]

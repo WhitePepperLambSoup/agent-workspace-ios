@@ -30,7 +30,8 @@ enum PersonalInfo {
     }
 
     static func access() -> [String: Any] {
-        ["contacts": contactsAllowed(), "location": locationAllowed()]
+        ["contacts": contactsAllowed(), "location": locationAllowed(),
+         "health_available": HealthReader.available, "health": HealthReader.allowed]
     }
 
     /// Asks once; after a refusal iOS asks no more, so the app's page in Settings opens instead.
@@ -50,6 +51,8 @@ enum PersonalInfo {
                     openSettings(completion)
                 }
             }
+        case "health":
+            HealthReader.toggle(completion)
         default:
             DispatchQueue.main.async(execute: completion)
         }

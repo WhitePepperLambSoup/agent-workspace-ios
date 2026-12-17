@@ -18,7 +18,7 @@ jobs:
     # Xcode 27.1 or later: an app built with an older SDK is shown letterboxed (an iPhone-sized
     # window) on the iPhone Duo's inner screen; 27.1 also has the iPhone Duo simulator.
     runs-on: xcode-27
-    timeout-minutes: 100
+    timeout-minutes: 125
     defaults:
       run:
         working-directory: for iOS
@@ -127,6 +127,11 @@ jobs:
         # device takes about 20 minutes here (boot 3-4, install 4-5, engine start up to 8, walk).
         timeout-minutes: 50
         run: bash scripts/layout_shots.sh build/dd-sim/Build/Products/Debug-iphonesimulator/AgentWorkspace.app build/smoke/layout
+
+      - name: Pictures of the Apple Watch app
+        continue-on-error: true
+        timeout-minutes: 20
+        run: bash scripts/watch_shots.sh build/dd-sim/Build/Products/Debug-iphonesimulator/AgentWorkspace.app/Watch/AgentWatch.app build/smoke/watch
 
       - name: Build for devices (unsigned)
         run: |

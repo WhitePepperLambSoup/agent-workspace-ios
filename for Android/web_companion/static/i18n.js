@@ -1068,6 +1068,7 @@
     "完成提醒事项": "Complete reminder",
     "添加提醒事项": "Add reminder",
     "查看提醒事项": "View reminders",
+    "读取健康数据": "Read Health data",
     "取消闹钟": "Cancel alarm",
     "查看闹钟": "View alarms",
     "运行快捷指令": "Run shortcut",

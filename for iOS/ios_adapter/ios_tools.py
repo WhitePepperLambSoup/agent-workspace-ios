@@ -9,6 +9,7 @@
 - list_reminders, add_reminder and complete_reminder use the Reminders app's lists
   (App/Native/PhoneReminders.swift).
 - translate_text is Apple's offline translation on iOS 26 (App/Native/PhoneTranslation.swift).
+- read_health reads workouts, activity, heart rate and sleep (health.py).
 
 They join the personal tools (adjustments._adjust_personal_tools). read_image_text, which reads a
 workspace picture's text, QR codes and barcodes on the phone (App/Native/PhoneVision.swift), is a
@@ -412,4 +413,7 @@ def ios_tools() -> dict[str, Any]:
         tools["translate_text"] = TranslateTextTool
     except Exception:
         pass
+    from .health import health_tools
+
+    tools.update(health_tools())
     return tools

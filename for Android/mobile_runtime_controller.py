@@ -278,7 +278,7 @@ def _phone_tool(name: str) -> bool:
 _ELDER_TOOLS = (_PHONE_TOOLS | frozenset(
     {
         "web_search", "web_fetch", "list_calendar_events", "add_calendar_event", "recent_notifications",
-        "memory_search", "memory_write", "knowledge_search", "app_note",
+        "memory_search", "memory_write", "knowledge_search", "app_note", "read_health",
     }
 )) - frozenset({"read_file", "write_file", "list_files", "use_skill", "save_skill"})  # fmt: skip
 

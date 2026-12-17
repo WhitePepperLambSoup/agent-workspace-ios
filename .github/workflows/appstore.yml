@@ -182,6 +182,8 @@ jobs:
             entitlements="$(codesign -d --entitlements - --xml "$code" 2> /dev/null)"
             echo "$entitlements" | grep -q application-groups || { echo "error: no App Group in $code" >&2; exit 1; }
           done
+          codesign -d --entitlements - --xml "$app" 2> /dev/null | grep -q com.apple.developer.healthkit \
+            || { echo "error: no HealthKit in the app; turn it on for the App ID (docs/app-store.md)" >&2; exit 1; }
           echo "ok"
 
       - name: Upload to App Store Connect

@@ -255,9 +255,17 @@ DATA = r"""
     return [...new Set(parts.filter(Boolean))].join(' | ');
   };
   const offersOf = (item) => list(item.offers).flatMap((offer) => (offer && offer.offers ? list(offer.offers) : [offer])).filter((offer) => offer && typeof offer === 'object');
-  const products = blocks.filter((item) => /Product/.test(kind(item))).slice(0, 12).map((item) => {
+  // A shop may state the same product once per picture or size: each is told once, with all its lines.
+  const known = new Map();
+  for (const item of blocks.filter((one) => /Product/.test(kind(one))).slice(0, 60)) {
     const lines = [...offersOf(item).map((offer) => offerLine(offer, item)), ...list(item.hasVariant).filter((one) => one && typeof one === 'object').flatMap((one) => { const own = offersOf(one); return own.length ? own.map((offer) => offerLine(offer, one)) : [offerLine(one, one)]; })];
     const product = { name: text(item.name), brand: text(item.brand), sku: text(item.sku || item.productGroupID || item.mpn), color: text(item.color), description: words(item.description).slice(0, 300), offers: [] };
+    const key = [product.name, product.sku, product.color].join('|');
+    if (!known.has(key)) known.set(key, { product, lines: new Set() });
+    for (const line of lines) known.get(key).lines.add(line);
+  }
+  const products = [...known.values()].slice(0, 12).map(({ product, lines: all }) => {
+    const lines = [...all];
     for (const line of lines) { if (room < line.length + 4) break; room -= line.length + 4; product.offers.push(line); }
     if (lines.length > product.offers.length) product.more_offers = lines.length - product.offers.length;
     return Object.fromEntries(Object.entries(product).filter(([, value]) => value && value.length !== 0));

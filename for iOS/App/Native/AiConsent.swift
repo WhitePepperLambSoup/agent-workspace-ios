@@ -149,7 +149,7 @@ enum AiConsent {
                 为了生成回复，Agent Workspace 会把下面这些内容发给 \(service)：
                 • 你输入的消息和附件
                 • AI 为完成任务读取的工作区文件、网页和工具结果
-                • 你批准后 AI 查看的日历、联系人、位置等个人信息
+                • 你批准后 AI 查看的日历、联系人、位置、健康数据等个人信息
                 • 同一对话里之前的消息
 
                 \(name) 按它自己的隐私政策处理这些内容。不同意的话不会发送任何内容，也可以改用手机上的本地模型。
@@ -158,7 +158,7 @@ enum AiConsent {
                 To write its replies, Agent Workspace sends the following to \(serviceEnglish):
                 • the messages and attachments you send
                 • workspace files, web pages and tool results the AI reads for the task
-                • calendar, contacts, location and other personal details the AI looks at after you approve
+                • calendar, contacts, location, Health data and other personal details the AI looks at after you approve
                 • earlier messages of the same conversation
 
                 \(name) handles them under its own privacy policy. If you do not agree, nothing is sent; you can also use an on-device model instead.

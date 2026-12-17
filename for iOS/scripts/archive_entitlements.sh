@@ -23,11 +23,13 @@ for extension in "$app"/PlugIns/*.appex; do
   sign --entitlements "$here/widget_data/widgets.entitlements" "$extension"
 done
 sign "$app/Watch/AgentWatch.app"
-sign --entitlements "$here/widget_data/app.entitlements" "$app"
+sign --entitlements "$here/store.entitlements" "$app"
 
 codesign --verify --deep --strict "$app"
 for code in "$app" "$app"/PlugIns/*.appex; do
   entitlements="$(codesign -d --entitlements - --xml "$code" 2> /dev/null)"
   [[ "$entitlements" == *application-groups* ]] || { echo "error: no App Group in $code" >&2; exit 1; }
 done
+[[ "$(codesign -d --entitlements - --xml "$app" 2> /dev/null)" == *com.apple.developer.healthkit* ]] \
+  || { echo "error: no HealthKit in the app" >&2; exit 1; }
 echo "ok: $count frameworks, $(ls -d "$app"/PlugIns/*.appex | wc -l | tr -d ' ') extensions, the watch app and the app"

@@ -148,6 +148,11 @@
 	<string>让 AI 按名字查联系人的电话号码。</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>让 AI 查看手机现在的位置，用于导航、附近地点和求助短信。</string>
+	<!-- read_health (App/Native/HealthReader.swift). It never writes; App Store Connect wants both texts. -->
+	<key>NSHealthShareUsageDescription</key>
+	<string>你问到运动、步数、心率或睡眠时，让 AI 读取相应的健康记录来回答。只在你同意后读取；使用云端 AI 服务时，读到的内容会发给你选择的服务。</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Agent Workspace 只读取健康数据，不会写入。</string>
 	<!-- transcribe_audio: on-device recognition only, the audio is not uploaded. -->
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>把你说的话转成文字发给 AI，以及把工作区里的录音转成文字。录音在手机上转写，不会上传；语音输入在手机不支持离线识别的语言时，由 Apple 的语音识别服务处理。</string>

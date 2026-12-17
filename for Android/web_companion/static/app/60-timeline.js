@@ -393,7 +393,7 @@
     // iOS only (for iOS/ios_adapter/ios_tools.py).
     run_shortcut: t("运行快捷指令"), list_alarms: t("查看闹钟"), cancel_alarm: t("取消闹钟"),
     list_reminders: t("查看提醒事项"), add_reminder: t("添加提醒事项"), complete_reminder: t("完成提醒事项"),
-    read_image_text: t("识别图片文字"), translate_text: t("翻译文本"),
+    read_image_text: t("识别图片文字"), translate_text: t("翻译文本"), read_health: t("读取健康数据"),
     // Tools that ask for approval: the shelf names them in words too.
     android_action: t("操作手机"), speak_text: t("朗读"), copy_file: t("复制文件"), move_path: t("移动文件"),
     apply_patch: t("修改文件"), download_file: t("下载文件"), http_request: t("发送网络请求"), run_process: t("运行程序"),
@@ -792,6 +792,8 @@
     }, delay);
   }
 
+  const newestFirst = (tasks) => [...tasks].sort((first, second) => String(second.created_at || second.updated_at || "").localeCompare(String(first.created_at || first.updated_at || "")));
+
   async function recoverSessionTask(sessionId) {
     if (activeTask) return true;
     const adoptionGeneration = taskAdoptionGeneration;
@@ -799,7 +801,8 @@
       const data = await apiJson(`/mobile/tasks?session_id=${encodeURIComponent(sessionId)}`);
       if (sessionId !== currentSessionId || activeTask || adoptionGeneration !== taskAdoptionGeneration) return;
       const tasks = Array.isArray(data.tasks) ? data.tasks : [];
-      const ordered = [...tasks].sort((first, second) => String(second.created_at || second.updated_at || "").localeCompare(String(first.created_at || first.updated_at || "")));
+      const ordered = newestFirst(tasks);
+      shownTasks.set(sessionId, ordered[0]?.task_id || "");
       const live = ordered.find((task) => runningStates.has(task.state));
       interruptedTask = null;
       retryTask = null;
@@ -893,6 +896,75 @@
     }
   }
 
+  // Conversations change without this page too: the Apple Watch, a Shortcuts action, a notification's
+  // reply, a schedule. The list is read again when the app comes back, when the drawer opens and when
+  // the app says that a task began elsewhere (agent-task-elsewhere); the open conversation is drawn
+  // again when it went on meanwhile.
+  const shownTasks = new Map(); // conversation -> its newest task as this page shows it
+  let conversationsReadAt = 0;
+  let conversationsReading = null;
+
+  function conversationsBusy() {
+    return disposed || isLoadingSession || !historyReady || !currentSessionId || isUploading || isPreparingSubmission
+      || restartPending || !!sessionOpening || !!pendingRewind || (!!activeTask && !activeTask.id);
+  }
+
+  function syncConversations({ every = 0 } = {}) {
+    if (conversationsReading) return conversationsReading;
+    if (conversationsBusy() || Date.now() - conversationsReadAt < every) return Promise.resolve(false);
+    conversationsReading = readConversations().catch(() => false)
+      .finally(() => { conversationsReading = null; conversationsReadAt = Date.now(); });
+    return conversationsReading;
+  }
+
+  async function readConversations() {
+    const listing = await apiJson("/sessions");
+    if (conversationsBusy() || !Array.isArray(listing.sessions)) return false;
+    // The open conversation was deleted elsewhere: what opens it next says so.
+    if (!listing.sessions.some((session) => session.id === currentSessionId)) return false;
+    const print = (list) => JSON.stringify(list.map((session) => [session.id, session.title, session.archived === true, session.workspace_id, session.updated_at]));
+    if (print(listing.sessions) !== print(sessions)) {
+      sessions = listing.sessions;
+      if (workspaces.length && sessions.some((session) => session.workspace_id && !workspaces.some((item) => item.id === session.workspace_id))) await loadWorkspaces();
+      renderSessionNavigation();
+    }
+    if (activeTask || conversationsBusy()) return true;
+    const sessionId = currentSessionId;
+    const data = await apiJson(`/mobile/tasks?session_id=${encodeURIComponent(sessionId)}`);
+    if (activeTask || conversationsBusy() || sessionId !== currentSessionId) return true;
+    const newest = newestFirst(Array.isArray(data.tasks) ? data.tasks : [])[0]?.task_id || "";
+    if (!newest || newest === shownTasks.get(sessionId)) return true;
+    isLoadingSession = true;
+    syncControls();
+    try {
+      await loadTimeline(sessionId);
+      if (historyReady) await recoverSessionTask(sessionId);
+    } finally { isLoadingSession = false; syncControls(); }
+    return true;
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    // After a notification that opens its own conversation.
+    if (document.visibilityState !== "hidden") window.setTimeout(() => { void syncConversations({ every: 2000 }); }, 400);
+  });
+  window.addEventListener("agent-task-elsewhere", (event) => {
+    const { session_id: sessionId, task_id: taskId } = event.detail || {};
+    if (!sessionId || !taskId) return;
+    const look = (left) => {
+      if (disposed) return;
+      // This page's own task, or one it already shows.
+      if (submissions[taskId] || activeTask?.id === taskId || shownTasks.get(sessionId) === taskId) return;
+      // The open conversation is drawn again once the task that runs in it is over.
+      const waits = !!activeTask && sessionId === currentSessionId;
+      if (waits || conversationsReading || conversationsBusy()) {
+        if (waits || left > 0) window.setTimeout(() => look(waits ? left : left - 1), 1500);
+        return;
+      }
+      void syncConversations();
+    };
+    look(20);
+  });
+
   async function switchSession(sessionId, title = "") {
     if ((activeTask && !activeTask.id) || isLoadingSession || isUploading || isPreparingSubmission || restartPending || !sessionId) return false;
     if (!canLeaveFileEditor()) return false;
@@ -973,6 +1045,7 @@
 
   function makeTask(snapshot, prompt = "") {
     const saved = submissions[snapshot.task_id];
+    if (snapshot.task_id) shownTasks.set(snapshot.session_id || currentSessionId, snapshot.task_id);
     return {
       id: snapshot.task_id, sessionId: snapshot.session_id || currentSessionId,
       workspaceId: workspaceOfSession(snapshot.session_id || currentSessionId) || currentWorkspaceId,

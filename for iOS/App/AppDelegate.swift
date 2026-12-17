@@ -29,6 +29,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         WidgetData.register(registry)
         IosAlarms.register(registry)
         PhoneReminders.register(registry)
+        HealthReader.register(registry)
         PhoneVision.register(registry)
         ShareInboxImages.register(registry)
         PhoneTranslation.register(registry)

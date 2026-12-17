@@ -18,6 +18,8 @@ final class TaskMonitor: NSObject {
     private var appActive = true
     private var silentSince: Date?
     private var lookPending = false
+    /// queue only: the tasks the page was told about.
+    private var announced: Set<String> = []
 
     static let enabledKey = "task_notifications_enabled"
 
@@ -111,6 +113,7 @@ final class TaskMonitor: NSObject {
         let active = snapshots.filter { $0.state == "running" || $0.state == "queued" }
         WidgetData.tasks(snapshots)
         WatchLink.shared.tasks(tasks)
+        announce(snapshots)
         DispatchQueue.main.async {
             TaskActivities.shared.sync(snapshots)
             for change in changes { self.publish(change) }
@@ -124,6 +127,20 @@ final class TaskMonitor: NSObject {
         if !active.isEmpty { return 2 }
         if snapshots.contains(where: { $0.state == "waiting_approval" }) { return 5 }
         return 10
+    }
+
+    /// The page reads the conversations again when a task began somewhere else (the watch, a Shortcuts
+    /// action, a notification's reply, a schedule). It knows its own tasks and leaves those out.
+    private func announce(_ snapshots: [TaskSnapshot]) {
+        let started = snapshots.filter { !announced.contains($0.taskId) }
+        announced = Set(snapshots.map(\.taskId))
+        guard !started.isEmpty else { return }
+        DispatchQueue.main.async {
+            for task in started {
+                NotificationCenter.default.post(name: .taskStarted, object: nil,
+                                                userInfo: ["session_id": task.sessionId, "task_id": task.taskId])
+            }
+        }
     }
 
     /// A busy engine misses a few looks; only a minute of silence means its tasks are gone.
@@ -238,6 +255,8 @@ extension TaskMonitor: UNUserNotificationCenterDelegate {
 
 extension Notification.Name {
     static let openSessionRequested = Notification.Name("AgentWorkspaceOpenSession")
+    /// The engine lists a task it did not list before: `session_id`, `task_id`.
+    static let taskStarted = Notification.Name("AgentWorkspaceTaskStarted")
 }
 
 /// One task as `/mobile/tasks` lists it (Android: TaskNotificationSnapshot).
@@ -301,7 +320,7 @@ struct TaskSnapshot {
         tool = other.tool
     }
 
-    private static func date(_ text: String) -> Date? {
+    static func date(_ text: String) -> Date? {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         if let value = formatter.date(from: text) { return value }

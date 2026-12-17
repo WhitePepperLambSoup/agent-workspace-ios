@@ -73,6 +73,11 @@ final class MainViewController: UIViewController {
             guard let self, self.isActiveWindow, let session = note.userInfo?["session_id"] as? String else { return }
             self.openSession(session, attempt: 0)
         }
+        // A task from the watch, a Shortcuts action or a notification's reply (TaskMonitor.announce).
+        NotificationCenter.default.addObserver(forName: .taskStarted, object: nil, queue: .main) { [weak self] note in
+            self?.dispatchPageEvent("agent-task-elsewhere", detail: ["session_id": note.userInfo?["session_id"] as? String ?? "",
+                                                                    "task_id": note.userInfo?["task_id"] as? String ?? ""])
+        }
         // A tapped device link notice: its conversation, the computer's page or the hand-off list.
         NotificationCenter.default.addObserver(forName: .deviceLinkNoticeOpened, object: nil, queue: .main) { [weak self] note in
             guard self?.isActiveWindow == true else { return }

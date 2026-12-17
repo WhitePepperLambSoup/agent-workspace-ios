@@ -17,7 +17,7 @@ enum NativeSelfCheck {
         "check_page", "browser",
         "pairing code from a picture", "files for a computer", "computers nearby", "share inbox", "device link notice",
         "schedule notices", "widgets", "system alarms", "trigger from an automation", "local models", "python sandbox",
-        "python packages from the network", "python network", "apple model", "apple watch", "store readiness",
+        "python packages from the network", "python network", "apple model", "apple watch", "health", "store readiness",
         "background run",
     ]
 
@@ -499,8 +499,11 @@ enum NativeSelfCheck {
             result["embedded"] = info != nil
             result["companion_matches"] = companion == Bundle.main.bundleIdentifier
             result["watch_bundle"] = jsonValue(info?["CFBundleIdentifier"])
+            result["list"] = try WatchLink.shared.check()
             return result
         }
+        // Workouts and the rest from the Health app (HealthReader): how many records, not what they say.
+        record("health") { try HealthReader.check() }
         record("store readiness") { try storeReadiness() }
         // Whether the system lets a task go on after the user leaves the app (BackgroundRun), and
         // whether the next launch could tell how this run ended (RunRecord).

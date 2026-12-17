@@ -28,12 +28,13 @@ RECORDINGS AND VOICE
 CALENDAR AND AUTOMATION
 • Look at your calendar and reminders, and add to them after you approve
 • Set alarms and timers
+• With your permission, read workouts, steps, heart rate and sleep from the Health app, including what Apple Watch recorded, to answer your questions; it only reads
 • Scheduled tasks, and tasks started by automations in the Shortcuts app
 • Widgets, Control Center buttons, and task progress on the Lock Screen and in the Dynamic Island
 
 IPAD AND APPLE WATCH
 • On iPad the conversation list sits beside the conversation, with multiple windows, keyboard shortcuts and drag and drop
-• On Apple Watch, follow tasks, dictate a question, and allow or decline requests
+• On Apple Watch, read the iPhone's conversations, follow tasks, dictate a question, and allow or decline requests
 
 PERMISSIONS AND PRIVACY
 • The developer collects no data. Conversations and files stay on the device, and API keys are kept in the system Keychain

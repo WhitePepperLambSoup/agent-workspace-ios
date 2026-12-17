@@ -5,7 +5,8 @@ import Foundation
 ///
 /// The phone keeps the watch's list current with the application context: a `WatchState` as JSON
 /// under `stateKey`. The watch asks with messages, `[actionKey: Action.rawValue, ...]`, and the
-/// phone answers `["ok": Bool, "error": String, stateKey: Data]`.
+/// phone answers `["ok": Bool, "error": String, stateKey: Data]`, a new conversation with its
+/// `sessionKey` and `messages` with `messagesKey: Data` instead of the list.
 enum WatchProtocol {
     static let stateKey = "state"
     static let actionKey = "action"
@@ -14,6 +15,7 @@ enum WatchProtocol {
     static let taskKey = "task_id"
     static let approvalKey = "approval_id"
     static let allowedKey = "allowed"
+    static let messagesKey = "messages"
 
     /// The longest message the watch sends (dictation runs long when nobody stops it).
     static let maxText = 2000
@@ -27,11 +29,16 @@ enum WatchProtocol {
         case resolve
         /// The phone's list now.
         case refresh
+        /// `session_id`: what was said last in the conversation.
+        case messages
     }
 }
 
 struct WatchState: Codable, Equatable {
     var tasks: [WatchTask] = []
+    /// The phone's conversations: the one open there, then the latest. None while the app lock is
+    /// on; nil from a phone app older than this list.
+    var conversations: [WatchConversation]?
     /// The phone's app lock is on: no conversation text leaves the phone, and approvals wait for it.
     var locked = false
     /// The phone's engine answered when this list was made.
@@ -47,7 +54,31 @@ struct WatchState: Codable, Equatable {
 
     /// The same list, whenever it was made.
     func sameContent(as other: WatchState) -> Bool {
-        tasks == other.tasks && locked == other.locked && engineRunning == other.engineRunning
+        tasks == other.tasks && conversations == other.conversations && locked == other.locked
+            && engineRunning == other.engineRunning
+    }
+}
+
+struct WatchConversation: Codable, Equatable, Identifiable {
+    var id: String
+    var title: String
+    var updatedAt: Date?
+    /// The one open on the phone.
+    var open: Bool
+}
+
+/// One message of a conversation; `messages` answers with a list of them, oldest first.
+struct WatchMessage: Codable, Equatable, Identifiable {
+    var id: String
+    /// The user wrote it; otherwise the agent did.
+    var mine: Bool
+    var text: String
+    /// Only its start: the rest is on the phone.
+    var cut: Bool
+
+    static func decode(_ data: Data?) -> [WatchMessage]? {
+        guard let data else { return nil }
+        return try? JSONDecoder().decode([WatchMessage].self, from: data)
     }
 }
 

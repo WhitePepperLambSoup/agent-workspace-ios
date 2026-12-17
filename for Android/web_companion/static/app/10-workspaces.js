@@ -159,6 +159,8 @@
     renderDrawer();
     if (announcedSessionId !== currentSessionId) {
       announcedSessionId = currentSessionId;
+      // The Apple Watch goes on with the conversation that is open here.
+      try { bridge?.noteConversation?.(currentSessionId || ""); } catch { /* Older apps have no watch. */ }
       window.dispatchEvent(new CustomEvent("agent-session-changed", { detail: { sessionId: currentSessionId } }));
     }
   }
@@ -388,6 +390,7 @@
     closeModelSheet({ instant: true, keepFocus: true });
     if (elements.drawerSearchInput.value) { elements.drawerSearchInput.value = ""; syncDrawerSearch(); }
     renderDrawer();
+    void syncConversations({ every: 2000 });
     void loadSessionMeta();
     showLayer(elements.sessionDrawer, (motion) => {
       motion.stagger(elements.drawerSessionList.querySelectorAll(":scope > *:nth-child(-n+10)"), { transform: "translateX(-18px)" }, { delay: 60, step: 22, spring: "snappy" });

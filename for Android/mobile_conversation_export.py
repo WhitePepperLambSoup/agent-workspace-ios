@@ -72,6 +72,38 @@ def visible_events(events: list[Any]) -> list[Any]:
     return shown
 
 
+def recent_messages(events: list[Any], limit: int = 12, length: int = 1200) -> list[dict[str, Any]]:
+    """The conversation's latest messages for a small screen (the Apple Watch), oldest first, each
+    cut at `length` characters. Tool calls, reasoning and replaced turns are left out."""
+    shown = visible_events(events)
+    finished = {
+        request
+        for event in shown
+        for request in (getattr(event, "data", None) or {}).get("superseded_model_request_ids") or []
+    }
+    messages: list[dict[str, Any]] = []
+    for event in reversed(shown):
+        data = getattr(event, "data", None) or {}
+        role, content = data.get("role"), data.get("content")
+        if getattr(event, "type", "") != "message.created" or role not in ("user", "assistant"):
+            continue
+        text = content.strip() if isinstance(content, str) else ""
+        # A reply cut off midway that went on later: its finished message holds all of it.
+        interrupted = (data.get("provider_metadata") or {}).get("agent_workspace.stream_interrupted") is True
+        if not text or (interrupted and data.get("model_request_id") in finished):
+            continue
+        messages.append({
+            "id": event.id,
+            "role": role,
+            "text": text[:length],
+            "cut": len(text) > length,
+            "created_at": event.created_at,
+        })
+        if len(messages) >= limit:
+            break
+    return messages[::-1]
+
+
 def _file_stem(title: str) -> str:
     cleaned = _UNSAFE.sub(" ", title).strip(" .") or "conversation"
     return f"{cleaned[:40].strip()}-{time.strftime('%Y%m%d-%H%M%S')}"
