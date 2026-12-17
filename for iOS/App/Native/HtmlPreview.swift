@@ -145,12 +145,16 @@ enum IsolatedHtml {
     static func rules(_ done: @escaping (WKContentRuleList?) -> Void) {
         dispatchPrecondition(condition: .onQueue(.main))
         if let compiledRules { return done(compiledRules) }
+        // One rule per kind of address: url-filter knows no "|", and with one the whole list failed.
         let source = #"""
-        [{"trigger":{"url-filter":"^(https?|wss?|ftp)://"},"action":{"type":"block"}},
+        [{"trigger":{"url-filter":"^https?://"},"action":{"type":"block"}},
+         {"trigger":{"url-filter":"^wss?://"},"action":{"type":"block"}},
+         {"trigger":{"url-filter":"^ftp://"},"action":{"type":"block"}},
          {"trigger":{"url-filter":"^https://workspace-html\\.invalid/$"},"action":{"type":"ignore-previous-rules"}}]
         """#
-        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "agent-html-preview-1", encodedContentRuleList: source) { list, _ in
+        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "agent-html-preview-1", encodedContentRuleList: source) { list, error in
             DispatchQueue.main.async {
+                if let error { NSLog("[content rules] isolated pages: %@", error.localizedDescription) }
                 compiledRules = list
                 done(list)
             }

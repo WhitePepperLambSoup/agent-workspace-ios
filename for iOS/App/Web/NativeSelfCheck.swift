@@ -169,6 +169,17 @@ enum NativeSelfCheck {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("selfcheck-\(UUID().uuidString)", isDirectory: true)
         let page = folder.appendingPathComponent("index.html")
         record("check_page") {
+            // Isolated pages are kept offline twice: by their policy and by these rules.
+            let compiled = DispatchSemaphore(value: 0)
+            var rules = false
+            DispatchQueue.main.async {
+                IsolatedHtml.rules { list in
+                    rules = list != nil
+                    compiled.signal()
+                }
+            }
+            _ = compiled.wait(timeout: .now() + 10)
+            guard rules else { throw Failure("the rules that block the network did not compile") }
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let html = "<!doctype html><title>Self check</title><h1 id=t>页面自检</h1><img src=\"https://example.com/x.png\">"
                 + "<script>document.getElementById('t').textContent += ' ok'; localStorage.setItem('k', '1');"
@@ -184,7 +195,7 @@ enum NativeSelfCheck {
                 throw Failure("the page's error was not reported: \(JSON.string(console))")
             }
             let refused = console.contains(where: { ($0["text"] as? String)?.contains("Content Security Policy") == true })
-            return ["page": shown, "console": console.count, "refused": refused]
+            return ["page": shown, "console": console.count, "refused": refused, "rules": rules]
         }
         record("browser") {
             let opened = try browser(["action": "open_file", "root": folder.path, "path": "index.html"])

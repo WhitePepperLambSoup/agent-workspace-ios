@@ -158,7 +158,8 @@ final class AgentBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKURLSch
         let hosts = ["127\\\\.[0-9.]+", "localhost", "[^/]*\\\\.localhost", "\\\\[::1\\\\]", "0\\\\.0\\\\.0\\\\.0", "\\\\[::\\\\]"]
         let rules = hosts.map { "{\"trigger\":{\"url-filter\":\"^https?://\($0):\(port)/\"},\"action\":{\"type\":\"block\"}}" }
         let source = "[" + rules.joined(separator: ",") + "]"
-        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "agent-browser-\(port)", encodedContentRuleList: source) { list, _ in
+        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "agent-browser-\(port)", encodedContentRuleList: source) { list, error in
+            if let error { NSLog("[content rules] in-app browser: %@", error.localizedDescription) }
             view.configuration.userContentController.removeAllContentRuleLists()
             if let list { view.configuration.userContentController.add(list) }
             self.rulePort = port
