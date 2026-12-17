@@ -8,6 +8,9 @@ import UIKit
 /// Messages sheet with the text filled in and the user taps send.
 enum PersonalInfo {
     private static let contacts = CNContactStore()
+    /// How long a tool waits for the user's answer to a permission question: less than the two
+    /// minutes a tool gets, so that it can still say what is missing.
+    static let answerWait: TimeInterval = 100
 
     private static func fail(_ code: String, _ message: String) -> String {
         JSON.string(["ok": false, "code": code, "error": message])
@@ -52,7 +55,7 @@ enum PersonalInfo {
         }
     }
 
-    private static func openSettings(_ completion: @escaping () -> Void) {
+    static func openSettings(_ completion: @escaping () -> Void) {
         DispatchQueue.main.async {
             if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             completion()
@@ -75,7 +78,7 @@ enum PersonalInfo {
         if CNContactStore.authorizationStatus(for: .contacts) == .notDetermined {
             let done = DispatchSemaphore(value: 0)
             contacts.requestAccess(for: .contacts) { _, _ in done.signal() }
-            _ = done.wait(timeout: .now() + 120)
+            _ = done.wait(timeout: .now() + answerWait)
         }
         // The engine turns this answer into its help on allowing contacts.
         guard contactsAllowed() else { return fail("permission_required", "contacts") }
@@ -109,7 +112,19 @@ enum PersonalInfo {
             list.append(["name": name, "numbers": numbers])
             if list.count >= limit { break }
         }
-        return JSON.string(["ok": true, "contacts": list])
+        var answer: [String: Any] = ["ok": true, "contacts": list]
+        // An empty list says why: nobody by that name, no number saved, or the app sees only some.
+        let withoutNumber = found.filter { $0.phoneNumbers.isEmpty }.count
+        if withoutNumber > 0 { answer["matches_without_number"] = withoutNumber }
+        if #available(iOS 18.0, *), CNContactStore.authorizationStatus(for: .contacts) == .limited {
+            answer["access"] = "limited: the user lets this app see only some contacts (Settings > Apps > Agent Workspace > Contacts)"
+        }
+        if list.isEmpty {
+            var visible = 0
+            try? contacts.enumerateContacts(with: CNContactFetchRequest(keysToFetch: [])) { _, _ in visible += 1 }
+            answer["contacts_searched"] = visible
+        }
+        return JSON.string(answer)
     }
 
     private static func location() -> String {
@@ -119,7 +134,7 @@ enum PersonalInfo {
         if CLLocationManager().authorizationStatus == .notDetermined {
             let done = DispatchSemaphore(value: 0)
             DispatchQueue.main.async { LocationRequest.authorize { done.signal() } }
-            _ = done.wait(timeout: .now() + 120)
+            _ = done.wait(timeout: .now() + answerWait)
         }
         guard locationAllowed() else { return fail("permission_required", "location") }
         let fix = DispatchSemaphore(value: 0)

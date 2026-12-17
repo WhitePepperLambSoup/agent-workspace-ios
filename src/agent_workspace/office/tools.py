@@ -972,33 +972,34 @@ def invoice_workbook(summary: dict[str, Any]) -> dict[str, Any]:
 
 # ---- PDF -----------------------------------------------------------------------------------------
 
-# Actions that need Office/WPS/LibreOffice or Windows' text recognition: the desktop app only.
-_COMPUTER_ONLY_PDF = {
-    "office_to_pdf": (
-        "office_to_pdf needs Microsoft Office, WPS or LibreOffice, which only the desktop app "
-        "has; on a phone, create_pdf writes a PDF from text or Markdown"
-    ),
-    "searchable": (
-        "searchable uses Windows' text recognition, which only the desktop app has; on a "
-        "phone, read_document reads the text of scanned pages with on-device recognition"
-    ),
-}
+# Actions that need Office/WPS/LibreOffice or Windows' text recognition: the desktop app only. The
+# phone apps run this tool too, and are told what to use there instead.
+_COMPUTER_ONLY_PDF = ("office_to_pdf", "searchable")
+_ON_A_COMPUTER = (
+    "office_to_pdf (a Word, Excel or PowerPoint file, with the office suite on this computer); "
+    "searchable (scanned pages given a hidden text layer by Windows text recognition, so they "
+    "can be searched and copied). "
+)
+_ON_A_PHONE = (
+    "Word, Excel and PowerPoint files cannot be turned into PDF on this phone: create_pdf writes "
+    "a PDF from text or Markdown. read_document reads the text of scanned pages. "
+)
 
 
 class PdfTool(_OfficeTool):
     def __init__(self, folder: Folder, data_dir: Path) -> None:
         super().__init__(folder, data_dir)
+        computer = sys.platform == "win32"
         self._spec = _spec(
             "pdf_tools",
             "Work on PDF files of the folder; results are new files. Actions: merge (inputs in "
             "order, each 'file.pdf' or 'file.pdf#1-3'); split (ranges like ['1-3','4-'] or every "
-            "n pages); pick (pages into a new file); delete (pages removed); rotate (pages by "
+            "n pages); pick (pages into a new file); delete (pages removed); rotate (pages by angle "
             "90/180/270); page_numbers (pattern with {n} and {total} like '— {n} —' or '第{n}页 "
             "共{total}页', position bottom-center|bottom-right|bottom-outside|top-…, start, "
-            "skip_first); watermark (text, opacity, angle, size); compress; images_to_pdf "
-            "(pictures one per page, fit a4 or image); office_to_pdf (a Word, Excel or PowerPoint "
-            "file, with the office suite on this computer); searchable (scanned pages given a "
-            "hidden text layer by Windows text recognition, so they can be searched and copied). "
+            "skip_first); watermark (text, opacity, size, angle in degrees, 45 when not given); "
+            "compress (without loss: pictures are not scaled down); images_to_pdf (pictures one "
+            f"per page, fit a4 or image){'; ' + _ON_A_COMPUTER if computer else '. ' + _ON_A_PHONE}"
             "Pages are written like '1-3,5,8-', 'odd', 'even' or 'all'.",
             [
                 "merge",
@@ -1010,8 +1011,7 @@ class PdfTool(_OfficeTool):
                 "watermark",
                 "compress",
                 "images_to_pdf",
-                "office_to_pdf",
-                "searchable",
+                *(_COMPUTER_ONLY_PDF if computer else ()),
             ],
             {
                 "file": _STR,
@@ -1020,7 +1020,7 @@ class PdfTool(_OfficeTool):
                 "pages": {"type": "string", "maxLength": 500},
                 "ranges": _STRS,
                 "every": {"type": "integer", "minimum": 1},
-                "angle": {"type": "integer", "enum": [90, 180, 270, -90]},
+                "angle": {"type": "integer", "minimum": -360, "maximum": 360},
                 "pattern": {"type": "string", "maxLength": 60},
                 "position": {"type": "string", "maxLength": 30},
                 "start": {"type": "integer", "minimum": 0},
@@ -1037,9 +1037,6 @@ class PdfTool(_OfficeTool):
         self, arguments: dict[str, Any], context: ToolExecutionContext | None
     ) -> dict[str, Any]:
         action = arguments["action"]
-        if action in _COMPUTER_ONLY_PDF and sys.platform != "win32":
-            # The phone apps run this tool too: what to use there instead of "this computer".
-            raise OfficeError(_COMPUTER_ONLY_PDF[action])
         if action == "merge":
             self._require(arguments, "inputs")
             documents = []
@@ -1095,7 +1092,7 @@ class PdfTool(_OfficeTool):
         label, work = {
             "pick": ("选页", lambda: pdf.pick(data, pages)),
             "delete": ("删页", lambda: pdf.delete(data, pages)),
-            "rotate": ("旋转", lambda: pdf.rotate(data, pages, int(arguments.get("angle") or 90))),
+            "rotate": ("旋转", lambda: pdf.rotate(data, pages, _int(arguments, "angle", 90))),
             "page_numbers": (
                 "页码",
                 lambda: pdf.page_numbers(
@@ -1115,7 +1112,7 @@ class PdfTool(_OfficeTool):
                     str(arguments.get("text") or "内部资料"),
                     float(arguments.get("size") or 54),
                     float(arguments.get("opacity") or 0.15),
-                    float(arguments.get("angle") or 45),
+                    float(_int(arguments, "angle", 45)),
                     pages,
                 ),
             ),
@@ -1129,14 +1126,16 @@ class PdfTool(_OfficeTool):
         result: dict[str, Any] = {**written, "pages": len(pdf.read(out).pages)}
         if action == "compress":
             result["bytes_before"] = len(data)
+            if len(out) >= len(data):
+                result["note"] = (
+                    "already as small as it gets without loss; pictures are not scaled down"
+                )
         return result
 
     def _images(self, raw_items: list[str]) -> list[pdf.Jpeg]:
         import tempfile
 
-        files = _paths(
-            self.folder, raw_items, {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff"}
-        )
+        files = _paths(self.folder, raw_items, set(pdf.PICTURES))
         out: list[pdf.Jpeg | None] = [None] * len(files)
         others: list[tuple[int, Path]] = []
         for index, path in enumerate(files):

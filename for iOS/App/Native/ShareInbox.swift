@@ -728,6 +728,34 @@ enum ShareInboxImages {
         return nil
     }
 
+    // MARK: Pictures for a PDF (pdf_tools images_to_pdf; ios_adapter/adjustments.py)
+
+    static func register(_ registry: NativeRegistry) {
+        registry.register("IosPictures", [
+            "toJpeg": { args in
+                let source = URL(fileURLWithPath: try args.string(0))
+                let target = URL(fileURLWithPath: try args.string(1))
+                guard let data = jpeg(of: source) else { return false }
+                try data.write(to: target, options: .atomic)
+                return true
+            },
+        ])
+    }
+
+    /// Any picture iOS reads (PNG, HEIC, WebP, GIF, TIFF …) as a JPEG: upright, on white, at most
+    /// 4096 pixels on its longer side, which prints an A4 page at 350 dpi.
+    static func jpeg(of file: URL) -> Data? {
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                        kCGImageSourceCreateThumbnailWithTransform: true,
+                                        kCGImageSourceShouldCacheImmediately: true,
+                                        kCGImageSourceThumbnailMaxPixelSize: 4096]
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+              let picture = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+              let opaque = flatten(picture)
+        else { return nil }
+        return encode(opaque, type: .jpeg, quality: 0.9)
+    }
+
     private static func encode(_ image: CGImage, type: UTType, quality: Double?) -> Data? {
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else { return nil }

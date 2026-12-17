@@ -5,7 +5,8 @@ import Foundation
 /// complete_reminder). Access is asked for the first time a tool needs it. Called on the engine's
 /// threads, which may wait for the user's answer.
 enum PhoneReminders {
-    private static let store = EKEventStore()
+    /// Replaced once access is given: a store made before that keeps finding no lists.
+    private static var store = EKEventStore()
     private static let maxListed = 200
 
     static func register(_ registry: NativeRegistry) {
@@ -22,7 +23,7 @@ enum PhoneReminders {
 
     // MARK: Access
 
-    /// Asks once (the system sheet), then waits up to two minutes for the answer.
+    /// Asks once (the system sheet), then waits for the answer.
     private static func ensureAccess() throws {
         switch EKEventStore.authorizationStatus(for: .reminder) {
         case .fullAccess:
@@ -33,11 +34,11 @@ enum PhoneReminders {
             DispatchQueue.main.async {
                 store.requestFullAccessToReminders { allowed, _ in
                     granted = allowed
-                    store.reset()
+                    if allowed { store = EKEventStore() }
                     done.signal()
                 }
             }
-            if done.wait(timeout: .now() + 120) == .timedOut || !granted {
+            if done.wait(timeout: .now() + PersonalInfo.answerWait) == .timedOut || !granted {
                 throw UserFacingError("Access to Reminders was not allowed; the user can allow it in Settings > Apps > Agent Workspace > Reminders")
             }
         default:
@@ -96,10 +97,7 @@ enum PhoneReminders {
             }) else { throw UserFacingError("There is no Reminders list named \(name) that can be changed") }
             reminder.calendar = list
         } else {
-            guard let list = store.defaultCalendarForNewReminders() else {
-                throw UserFacingError("Reminders has no default list; create one in the Reminders app first")
-            }
-            reminder.calendar = list
+            reminder.calendar = try listForNew()
         }
         if let due = request["due"] as? String, !due.isEmpty {
             guard let components = dueComponents(due) else {
@@ -120,6 +118,27 @@ enum PhoneReminders {
             throw UserFacingError("The reminder could not be saved: \(error.localizedDescription)")
         }
         return ["reminder": describe(reminder)]
+    }
+
+    /// The user's default list; without one (the Reminders app was never set up, or the list is gone)
+    /// the first that takes entries, else a new one, in iCloud when the phone syncs reminders.
+    private static func listForNew() throws -> EKCalendar {
+        if let list = store.defaultCalendarForNewReminders() { return list }
+        if let list = store.calendars(for: .reminder).first(where: \.allowsContentModifications) { return list }
+        var problem = "no account on this phone keeps reminders"
+        let sources = store.sources.filter { $0.sourceType == .calDAV } + store.sources.filter { $0.sourceType == .local }
+        for source in sources {
+            let list = EKCalendar(for: .reminder, eventStore: store)
+            list.title = UiText.of("提醒事项", "Reminders")
+            list.source = source
+            do {
+                try store.saveCalendar(list, commit: true)
+                return list
+            } catch {
+                problem = error.localizedDescription
+            }
+        }
+        throw UserFacingError("Reminders has no list and none could be made (\(problem)); ask the user to add one in the Reminders app")
     }
 
     private static func complete(_ request: [String: Any]) throws -> [String: Any] {

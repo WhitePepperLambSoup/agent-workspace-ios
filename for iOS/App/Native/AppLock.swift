@@ -14,7 +14,8 @@ final class AppLock: NSObject {
     private var backgroundSince: Date?
     private var unlocking = false
     private var lockedAtLaunch = false
-    private var covered: Bool { !covers.isEmpty }
+    /// The lock's screen covers the app (main queue).
+    var covered: Bool { !covers.isEmpty }
 
     var enabled: Bool { defaults.bool(forKey: "app_lock_enabled") }
     var delayMinutes: Int {

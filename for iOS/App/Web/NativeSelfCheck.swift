@@ -163,6 +163,10 @@ enum NativeSelfCheck {
             let codes = (answer["barcodes"] as? [[String: Any]])?.compactMap { $0["value"] as? String } ?? []
             guard text.contains("first line") || text.contains("第一行") else { throw Failure("recognized: \(text.prefix(120))") }
             guard codes.contains(link) else { throw Failure("codes: \(codes)") }
+            // The same picture as pdf_tools puts it into a PDF.
+            guard let jpeg = ShareInboxImages.jpeg(of: picture), jpeg.starts(with: [0xFF, 0xD8]),
+                  let size = UIImage(data: jpeg)?.size, size == CGSize(width: 1200, height: 700)
+            else { throw Failure("the picture was not converted to JPEG") }
             return ["text": String(text.prefix(80)), "codes": codes.count, "languages": jsonValue(answer["languages"])]
         }
 
@@ -205,8 +209,29 @@ enum NativeSelfCheck {
             let shot = try browser(["action": "screenshot"])
             let picture = shot["screenshot"] as? [String: Any] ?? [:]
             let blocked = try browser(["action": "navigate", "url": "file:///etc/hosts"])
+            // One heading of the page, enlarged; a script that fails says why; what asks for a new
+            // window opens here; the computer version of a site.
+            let part = try browser(["action": "screenshot", "rect": ["x": 0, "y": 0, "width": 1, "height": 0.25]])["screenshot"] as? [String: Any] ?? [:]
+            guard let wide = part["width"] as? Int, let high = part["height"] as? Int, wide > high else { throw Failure("a part of the page: \(JSON.string(part))") }
+            let wrong = try browser(["action": "evaluate", "script": "nothing.here"])
+            guard (wrong["script_error"] as? String)?.contains("nothing") == true else { throw Failure("script error: \(JSON.string(wrong))") }
+            try Data("<!doctype html><title>Second page</title><p id=t>second</p>".utf8).write(to: folder.appendingPathComponent("second.html"))
+            _ = try browser(["action": "evaluate", "script": "{ const a = document.createElement('a'); a.href = 'second.html'; a.target = '_blank'; document.body.append(a); a.click(); } 1"])
+            Thread.sleep(forTimeInterval: 0.5)
+            let next = try browser(["action": "settle", "max_ms": 8000])
+            guard next["title"] as? String == "Second page" else { throw Failure("a link to a new window: \(JSON.string(next))") }
+            // A page may not lead to the app's own port (the delegate's answer, not only navigate's).
+            if let port = EngineController.shared.baseURL.flatMap({ URL(string: $0)?.port }) {
+                _ = try browser(["action": "evaluate", "script": "location.href = 'http://127.0.0.1:\(port)/'; 1"])
+                Thread.sleep(forTimeInterval: 0.5)
+                let kept = try browser(["action": "settle", "max_ms": 8000])
+                guard kept["title"] as? String == "Second page", kept["blocked_navigation"] != nil else { throw Failure("the app's own port: \(JSON.string(kept))") }
+            }
+            // What the tools run inside pages, on this device's WebKit (android_adapter/browser.py: self_test).
+            let (status, tested) = try HTTP.engine("POST", "/mobile/browser/test-page", body: [:], timeout: 60)
+            guard status == 200 else { throw Failure("page scripts: \(status) \(JSON.string(tested))") }
             _ = try? browser(["action": "close"])
-            return ["title": jsonValue(opened["title"]), "blank": jsonValue(picture["blank"]),
+            return ["title": jsonValue(opened["title"]), "blank": jsonValue(picture["blank"]), "part": "\(wide)x\(high)",
                     "file_url_refused": blocked["ok"] as? Bool == false]
         }
         try? FileManager.default.removeItem(at: folder)

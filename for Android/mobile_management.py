@@ -918,10 +918,9 @@ class MobileManagement:
             return 200, rules.dismiss(payload.get("trigger_id"))
         raise KeyError(action)
 
-    @staticmethod
-    def _browser(action):
-        """Device & tools: check the in-app browser on a known page, or forget its data."""
-        from android_adapter.browser import BrowserSession, browser_available
+    def _browser(self, action):
+        """Device & tools: check the in-app browser on known pages, or forget its data."""
+        from android_adapter.browser import BrowserSession, browser_available, self_test
 
         if not browser_available():
             raise ValueError("the in-app browser needs the Android app")
@@ -929,8 +928,13 @@ class MobileManagement:
         if action == "clear":
             session.call({"action": "clear"})
             return {"ok": True}
-        if action != "test":
+        if action not in {"test", "test-page"}:
             raise KeyError(action)
+        if action == "test-page":
+            problems = self_test(session, self.data)
+            if problems:
+                raise ValueError("the browser failed on its test page: " + ", ".join(problems))
+            return {"ok": True}
         session.call({"action": "navigate", "url": "https://example.com/", "timeout_ms": 15000})
         page = session.snapshot(500, 5)
         shot = session.call({"action": "screenshot"}).get("screenshot") or {}

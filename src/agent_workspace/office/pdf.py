@@ -17,6 +17,7 @@ import shutil
 import struct
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -354,7 +355,9 @@ def compress(data: bytes) -> bytes:
         except Exception:
             continue
     writer.compress_identical_objects(remove_duplicates=True, remove_unreferenced=True)
-    return _bytes(writer)
+    out = _bytes(writer)
+    # A file that is packed tightly already can come out larger: it stays as it was.
+    return out if len(out) < len(data) else data
 
 
 def info(data: bytes) -> dict[str, object]:
@@ -499,11 +502,21 @@ foreach ($item in $request.items) {
 """
 
 
+# What images_to_pdf takes, and how another system than Windows turns a picture into a JPEG file on
+# white (the iOS app sets both: ios_adapter/adjustments.py).
+PICTURES = frozenset({".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff"})
+picture_converter: Callable[[list[Path], Path], list[Path]] | None = None
+
+
 def to_jpeg(paths: list[Path], folder: Path) -> list[Path]:
-    """Pictures (PNG, BMP, GIF, TIFF) as JPEG files on white, with Windows' own imaging."""
-    if sys.platform != "win32":
-        raise OfficeError("pictures other than JPEG are converted on Windows only")
+    """Pictures (PNG, BMP, GIF, TIFF) as JPEG files on white, with the system's own imaging."""
     folder.mkdir(parents=True, exist_ok=True)
+    if picture_converter is not None:
+        return picture_converter(paths, folder)
+    if sys.platform != "win32":
+        raise OfficeError(
+            "only JPEG pictures can be put into a PDF here; save the others as JPEG first"
+        )
     items = [
         {"source": str(path), "target": str(folder / f"{index}.jpg")}
         for index, path in enumerate(paths)

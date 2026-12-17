@@ -13,6 +13,8 @@ final class AgentBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKURLSch
     private static let pageTimeout: TimeInterval = 30
     private static let settleQuiet: TimeInterval = 0.6
     private static let maxScriptResult = 1_000_000
+    /// How long a page that stands still behind another app is waited for.
+    private static let awayLimit: TimeInterval = 60
     /// Workspace pages open on this private scheme, served from the opened file's folder.
     private static let fileScheme = "agent-page"
     private static let fileHost = "workspace"
@@ -22,6 +24,10 @@ final class AgentBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKURLSch
     // Main queue only.
     private var view: WKWebView?
     private var rulePort: Int?
+    /// The page on the user's screen (BrowserSheet), while it is.
+    private var sheet: BrowserSheet?
+    /// Which version of a site is asked for (navigate with site=desktop or mobile).
+    private var siteVersion = WKWebpagePreferences.ContentMode.recommended
     // Read from engine threads; written on the main queue.
     private let stateLock = NSLock()
     private var loading = false
@@ -31,6 +37,8 @@ final class AgentBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKURLSch
     private var blocked: String?
     private var fileRoot: URL?
     private var fileOpened: URL?
+    /// A page handed to the user: "busy" until they close it, then what they closed it with.
+    private var handedOver = "closed"
 
     private func locked<T>(_ body: () -> T) -> T {
         stateLock.lock()
@@ -49,6 +57,7 @@ final class AgentBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKURLSch
             let result: [String: Any]
             switch request.string("action") ?? "" {
             case "navigate":
+                if let site = request.string("site") { onMain { self.siteVersion = site == "desktop" ? .desktop : .mobile } }
                 result = try navigate(request.string("url") ?? "", timeout: Self.seconds(request["timeout_ms"], Self.pageTimeout))
             case "open_file": result = try openFile(root: request.string("root") ?? "", path: request.string("path") ?? "")
             // check_page: a workspace page drawn as the user's preview draws it, in a web view of its own.
@@ -59,7 +68,12 @@ final class AgentBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKURLSch
             case "settle":
                 _ = settle(Self.seconds(request["max_ms"], 15))
                 result = state()
-            case "screenshot": result = try screenshot()
+            case "screenshot": result = try screenshot(request["rect"] as? [String: Any])
+            case "hand_over": result = try handOver(request.string("text") ?? "")
+            case "hand_over_state": result = ["ok": true, "user": locked { handedOver }]
+            case "hand_over_end":
+                onMain { self.sheet?.finish(.closed) }
+                result = ["ok": true]
             case "state": result = state()
             case "clear": result = clear()
             case "close":
@@ -176,27 +190,87 @@ final class AgentBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKURLSch
                 return view
             }
             let configuration = WKWebViewConfiguration()
+            // Goes on as far as WebKit lets it when the app leaves the screen with a task running.
+            configuration.preferences.inactiveSchedulingPolicy = .none
             configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: Self.storeIdentifier)
             configuration.setURLSchemeHandler(self, forURLScheme: Self.fileScheme)
             configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
             configuration.mediaTypesRequiringUserActionForPlayback = .all
             configuration.allowsInlineMediaPlayback = true
-            let window = IsolatedHtml.hostWindow()
-            let size = window?.bounds.size ?? CGSize(width: 390, height: 844)
-            let view = WKWebView(frame: CGRect(origin: .zero, size: size), configuration: configuration)
+            let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: configuration)
             view.navigationDelegate = self
             view.uiDelegate = self
-            view.isUserInteractionEnabled = false
             view.backgroundColor = .white
             view.isOpaque = true
-            // Behind the app's own screen: a web view outside any window stops drawing and may stop its scripts.
-            window?.insertSubview(view, at: 0)
+            Self.putBehindApp(view)
             self.view = view
             if let port { self.installRules(on: view, port: port) { ready.signal() } } else { ready.signal() }
             return view
         }
         _ = ready.wait(timeout: .now() + 10)
         return made
+    }
+
+    /// Behind the app's own screen: a web view outside any window stops drawing and may stop its scripts.
+    private static func putBehindApp(_ view: WKWebView) {
+        let window = IsolatedHtml.hostWindow()
+        view.removeFromSuperview()
+        view.translatesAutoresizingMaskIntoConstraints = true
+        view.isUserInteractionEnabled = false
+        view.allowsBackForwardNavigationGestures = false
+        view.frame = CGRect(origin: .zero, size: window?.bounds.size ?? CGSize(width: 390, height: 844))
+        window?.insertSubview(view, at: 0)
+    }
+
+    // MARK: The user's turn
+
+    /// 设备与工具 → 打开浏览器: the page the agent has open, or an empty one with an address field.
+    func openForUser() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let browser = try? self.webView() else { return }
+            DispatchQueue.main.async { self.show(browser, reason: nil, onClose: { _ in }, shown: { _ in }) }
+        }
+    }
+
+    /// The agent's page for a step only the user may do. Answers once it is shown; the tool then
+    /// asks for the state until the user closed it.
+    private func handOver(_ reason: String) throws -> [String: Any] {
+        let browser = try webView()
+        guard onMain({ BackgroundRun.shared.appInFront && !AppLock.shared.covered }) else {
+            throw failure("not_in_front", "The user is not in Agent Workspace right now, so the page cannot be shown. "
+                + "Finish what can be done without it, or end the reply by saying what they should do and ask them to write when ready")
+        }
+        let done = DispatchSemaphore(value: 0)
+        var shown = false
+        DispatchQueue.main.async {
+            self.show(browser, reason: reason, onClose: { answer in self.locked { self.handedOver = answer.rawValue } }, shown: { success in
+                shown = success
+                self.locked { self.handedOver = success ? "busy" : "closed" }
+                done.signal()
+            })
+        }
+        guard done.wait(timeout: .now() + 10) == .success, shown else {
+            throw failure("browser_error", "The page could not be shown; another sheet may be open in the app")
+        }
+        return ["ok": true, "user": "busy"]
+    }
+
+    // Main queue.
+    private func show(_ browser: WKWebView, reason: String?, onClose: @escaping (BrowserSheet.Answer) -> Void,
+                      shown: @escaping (Bool) -> Void) {
+        // Opened by the user already: the agent's request takes its place.
+        if let sheet {
+            return sheet.finish(.closed, animated: false) { self.show(browser, reason: reason, onClose: onClose, shown: shown) }
+        }
+        guard let main = MainViewController.active else { return shown(false) }
+        let next = BrowserSheet(web: browser, reason: reason) { answer in
+            self.sheet = nil
+            if self.view === browser { Self.putBehindApp(browser) }
+            onClose(answer)
+        }
+        guard next.present(from: main.topPresenter()) else { return shown(false) }
+        sheet = next
+        shown(true)
     }
 
     /// Waits for the page to finish loading and stay quiet briefly; false on timeout.
@@ -275,6 +349,7 @@ final class AgentBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKURLSch
         let browser = try webView()
         let done = DispatchSemaphore(value: 0)
         var answer: String = "null"
+        var scriptError: String?
         DispatchQueue.main.async {
             browser.evaluateJavaScript(script, in: nil, in: .page) { result in
                 // Android hands back the value as JSON text; so does this.
@@ -283,15 +358,30 @@ final class AgentBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKURLSch
                    let text = String(data: data, encoding: .utf8) {
                     answer = text
                 }
+                if case .failure(let error) = result {
+                    let details = (error as NSError).userInfo
+                    scriptError = details["WKJavaScriptExceptionMessage"] as? String ?? error.localizedDescription
+                }
                 done.signal()
             }
         }
-        guard done.wait(timeout: .now() + min(max(timeout, 0.5), 30)) == .success else {
-            throw failure("script_timeout", "The page did not answer in time")
+        let limit = min(max(timeout, 0.5), 30)
+        var answered = done.wait(timeout: .now() + limit) == .success
+        // Behind another app WebKit may stop the page: its answer comes once the user is back.
+        let asked = Date()
+        while !answered, Date().timeIntervalSince(asked) < Self.awayLimit, !onMain({ BackgroundRun.shared.appInFront }) {
+            answered = done.wait(timeout: .now() + 1) == .success
+            if !answered, onMain({ BackgroundRun.shared.appInFront }) { answered = done.wait(timeout: .now() + limit) == .success }
+        }
+        guard answered else {
+            throw onMain({ BackgroundRun.shared.appInFront })
+                ? failure("script_timeout", "The page did not answer in time; it may be busy. Look at its state before trying again")
+                : failure("script_timeout", "The page stands still while Agent Workspace is not on screen; go on when the user is back in the app")
         }
         guard answer.utf8.count <= Self.maxScriptResult else { throw failure("result_too_large", "The page returned too much data") }
         var result = state()
         result["value"] = answer
+        if let scriptError { result["script_error"] = String(scriptError.prefix(500)) }
         return result
     }
 
@@ -309,7 +399,14 @@ final class AgentBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKURLSch
         return result
     }
 
-    private func screenshot() throws -> [String: Any] {
+    /// The visible part of the page, or of it `rect`: x, y, width and height as shares of it.
+    private func screenshot(_ rect: [String: Any]?) throws -> [String: Any] {
+        let part = rect.flatMap { rect -> CGRect? in
+            let numbers = ["x", "y", "width", "height"].compactMap { (rect[$0] as? NSNumber)?.doubleValue }
+            guard numbers.count == 4, numbers[2] > 0, numbers[3] > 0 else { return nil }
+            return CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
+                .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
         guard onMain({ self.view != nil }) else { throw failure("no_page", "Open a page first") }
         let done = DispatchSemaphore(value: 0)
         var image: UIImage?
@@ -317,6 +414,11 @@ final class AgentBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKURLSch
             guard let view = self.view else { done.signal(); return }
             let configuration = WKSnapshotConfiguration()
             configuration.afterScreenUpdates = true
+            if let part, !part.isEmpty {
+                let size = view.bounds.size
+                configuration.rect = CGRect(x: part.minX * size.width, y: part.minY * size.height,
+                                            width: part.width * size.width, height: part.height * size.height)
+            }
             view.takeSnapshot(with: configuration) { snapshot, _ in
                 image = snapshot
                 done.signal()
@@ -399,6 +501,7 @@ final class AgentBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKURLSch
 
     private func close() {
         onMain {
+            self.sheet?.finish(.closed)
             self.view?.stopLoading()
             self.view?.removeFromSuperview()
             self.view = nil
@@ -409,8 +512,22 @@ final class AgentBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKURLSch
 
     // MARK: WKNavigationDelegate
 
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, preferences: WKWebpagePreferences,
+                 decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
+        preferences.preferredContentMode = siteVersion
+        decidePolicy(for: action) { decisionHandler($0, preferences) }
+    }
+
+    /// A link to a file (an archive, an installer): the page stays, and the agent hears what it was.
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        guard !response.canShowMIMEType, response.isForMainFrame else { return decisionHandler(.allow) }
+        let address = response.response.url?.absoluteString ?? ""
+        locked { blocked = "a file, not a page (\(response.response.mimeType ?? "unknown type")): download_file saves it: \(address.prefix(300))" }
+        decisionHandler(.cancel)
+    }
+
+    private func decidePolicy(for action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { return decisionHandler(.cancel) }
         if url.scheme == Self.fileScheme && url.host == Self.fileHost { return decisionHandler(.allow) }
         if url.scheme == "about" || url.scheme == "data" || url.scheme == "blob" { return decisionHandler(.allow) }
@@ -465,22 +582,33 @@ final class AgentBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKURLSch
         }
     }
 
-    // MARK: WKUIDelegate: no one is looking at this page
+    // MARK: WKUIDelegate: no one is looking at this page, unless it is on the user's screen
+
+    /// There is one page: what asks for a new window opens in it (nothing happened before).
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction,
+                 windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = action.request.url, allowed(url) || (url.scheme == Self.fileScheme && url.host == Self.fileHost) { webView.load(action.request) }
+        return nil
+    }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        if sheet?.ask(message, from: frame.securityOrigin.host, cancel: false, answer: { _, _ in completionHandler() }) == true { return }
         locked { lastDialog = "alert: \(message.prefix(500))" }
         completionHandler()
     }
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        if sheet?.ask(message, from: frame.securityOrigin.host, answer: { accepted, _ in completionHandler(accepted) }) == true { return }
         locked { lastDialog = "confirm (declined): \(message.prefix(500))" }
         completionHandler(false)
     }
 
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+        if sheet?.ask(prompt, from: frame.securityOrigin.host, input: defaultText ?? "",
+                      answer: { accepted, text in completionHandler(accepted ? text ?? "" : nil) }) == true { return }
         locked { lastDialog = "prompt (declined): \(prompt.prefix(500))" }
         completionHandler(nil)
     }

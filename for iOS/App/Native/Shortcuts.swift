@@ -64,7 +64,8 @@ final class ShortcutRunner {
             return Self.failure("not_on_screen", "Shortcuts can only be run while Agent Workspace is on screen; ask the user to open it and try again")
         }
         guard box.done.wait(timeout: .now() + timeout) == .success, let result = box.value else {
-            return Self.failure("timeout", "The shortcut did not report back in \(Int(timeout)) s; it may still be running in the Shortcuts app")
+            return Self.failure("timeout", "The shortcut did not report back in \(Int(timeout)) s: it may still be running, or no shortcut is named "
+                + "\"\(name)\" (the Shortcuts app shows that itself and tells no one); ask the user to check the name there")
         }
         return JSON.string(result)
     }

@@ -44,7 +44,7 @@
 | 定时任务（到时间发通知，打开应用即运行；用快捷指令的「特定时间」自动化可以不打开应用准时开始）、自动触发（应用在前台时直接响应充电、Wi‑Fi、电量、耳机；其他时候由快捷指令的自动化触发；日程触发照常） | 已完成，待真机验证 |
 | 小组件（问 Agent、快捷任务；「任务」和「AI 卡片」需要含小组件数据的安装包）、控制中心按钮、锁屏和灵动岛上的任务进度（可以直接停止）；需要 iOS 18 | 已完成，待真机验证 |
 | 读 PDF（含扫描件的文字识别，在手机上）、生成 PDF（Markdown、LaTeX 公式）、对话导出长图 | 已完成，待真机验证 |
-| 应用内浏览器（AI 打开网页、点按、填写、截图）、网页预览（AI 写的网页和小工具在应用里隔离运行）、检查网页 | 已完成，待真机验证 |
+| 应用内浏览器（AI 打开网页、点按、填写、截图、读取商品的价格与库存数据；登录、验证码和付款可以交给用户操作）、网页预览（AI 写的网页和小工具在应用里隔离运行）、检查网页 | 已完成，待真机验证 |
 | 连接电脑版（扫描配对码、查找同一网络里的电脑、互发文件和文字、交接任务、电脑消息通知） | 已完成，待真机验证；应用退到后台后暂停收发 |
 | iOS 26、27 的液态玻璃：「玻璃」外观按 iOS 调过材质和高光（iOS 27 加深边缘），按住玻璃按钮时会微微鼓起；跟随系统的「降低透明度」「增强对比度」；iOS 26 起新安装默认用玻璃外观；启动页按钮和提示用系统玻璃；应用图标有深色和着色版本 | 已完成，待真机验证 |
 | 本机模型（Qwen3.5、Qwen3、Gemma 4 E2B，与安卓版同一个 llama.cpp 引擎和同一批模型；用 Metal GPU 加速；Qwen3.5 能看图；知识库语义搜索） | 已完成，模拟器里引擎能启动，待真机验证；能跑多大的模型取决于 iPhone 的内存 |
@@ -141,7 +141,7 @@ Once installed, Menu → Device & tools → Run self-check tests whether documen
 | Schedules (a notification at the due time, the task runs when you open the app; a Time of Day automation in Shortcuts starts it on time without opening the app), automatic triggers (charging, Wi‑Fi, battery and headphones while the app is in front; Shortcuts automations at other times; calendar triggers as before) | Done, not yet checked on a device |
 | Widgets (Ask Agent, quick tasks; Tasks and AI card need the IPA with widget data), Control Center buttons, the running task on the Lock Screen and in the Dynamic Island (with a stop button); iOS 18 | Done, not yet checked on a device |
 | Reading PDFs (scans recognized on the device), writing PDFs (Markdown, LaTeX math), conversations as long pictures | Done, not yet checked on a device |
-| In-app browser (the AI opens pages, taps, fills in, takes screenshots), HTML preview (pages and small tools the AI writes run isolated in the app), page check | Done, not yet checked on a device |
+| In-app browser (the AI opens pages, taps, fills in, takes screenshots, reads a product's price and stock data; signing in, verification codes and payments can be handed to the user), HTML preview (pages and small tools the AI writes run isolated in the app), page check | Done, not yet checked on a device |
 | Desktop link (scanning the pairing code, finding computers on the same network, sending files and text both ways, handing over tasks, notices from the computer) | Done, not yet checked on a device; pauses while the app is in the background |
 | Liquid Glass on iOS 26 and 27: the Glass style tuned for iOS (material and highlights; a darker edge on iOS 27), glass buttons that swell slightly while held; follows Reduce Transparency and Increase Contrast; new installs on iOS 26 and later start in the Glass style; system glass on the start screen's buttons and notices; dark and tinted app icons | Done, not yet checked on a device |
 | On-device models (Qwen3.5, Qwen3, Gemma 4 E2B: the same llama.cpp engine and models as on Android; Metal GPU acceleration; Qwen3.5 reads pictures; semantic knowledge-base search) | Done, the engine starts in the Simulator, not yet checked on a device; how large a model runs depends on the iPhone's memory |

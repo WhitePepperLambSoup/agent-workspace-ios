@@ -11,7 +11,8 @@ import UserNotifications
 /// engine tells the model which, see ios_adapter/adjustments.py). The calendar is the system
 /// calendar through EventKit.
 enum ClockCalendar {
-    private static let store = EKEventStore()
+    /// Replaced once access is given: a store made before that keeps finding no calendars.
+    private static var store = EKEventStore()
 
     private static func failure(_ code: String, _ message: String) -> String {
         JSON.string(["ok": false, "code": code, "error": message])
@@ -147,12 +148,27 @@ enum ClockCalendar {
         return ["read": status == .fullAccess, "write": status == .fullAccess || status == .writeOnly]
     }
 
+    /// The button on 设备与工具. iOS asks once; after a refusal the app's page in Settings opens.
     static func requestAccess(completion: @escaping () -> Void) {
-        store.requestFullAccessToEvents { _, _ in
-            // A store made before access was granted keeps seeing no calendars until it is reset.
-            store.reset()
+        let before = EKEventStore.authorizationStatus(for: .event)
+        guard before == .notDetermined || before == .writeOnly else {
+            if before == .fullAccess { return DispatchQueue.main.async(execute: completion) }
+            return PersonalInfo.openSettings(completion)
+        }
+        store.requestFullAccessToEvents { granted, _ in
+            if granted { store = EKEventStore() }
+            if !granted, before == .writeOnly { return PersonalInfo.openSettings(completion) }
             DispatchQueue.main.async(execute: completion)
         }
+    }
+
+    /// Asks the first time a tool needs the calendar, as contacts, location and reminders do, and
+    /// waits for the user's answer. On the engine's threads.
+    private static func askTheFirstTime() {
+        guard !Thread.isMainThread, EKEventStore.authorizationStatus(for: .event) == .notDetermined else { return }
+        let answered = DispatchSemaphore(value: 0)
+        DispatchQueue.main.async { requestAccess { answered.signal() } }
+        _ = answered.wait(timeout: .now() + PersonalInfo.answerWait)
     }
 
     /// Text cut to `limit` characters, or JSON null.
@@ -189,6 +205,7 @@ enum ClockCalendar {
     }
 
     static func listEvents(_ requestJson: String) -> String {
+        askTheFirstTime()
         guard access()["read"] as? Bool == true else { return failure("permission_required", "Calendar access is off") }
         let request = JSON.object(requestJson) ?? [:]
         let calendar = Calendar.current
@@ -239,6 +256,7 @@ enum ClockCalendar {
     }
 
     static func addEvent(_ requestJson: String) -> String {
+        askTheFirstTime()
         guard access()["write"] as? Bool == true else { return failure("permission_required", "Calendar access is off") }
         guard let request = JSON.object(requestJson) else { return failure("invalid", "Invalid event") }
         let title = (request.string("title") ?? "").trimmingCharacters(in: .whitespaces)
@@ -259,7 +277,8 @@ enum ClockCalendar {
             start = begin
             end = finish
         }
-        guard let calendar = store.defaultCalendarForNewEvents else {
+        guard let calendar = store.defaultCalendarForNewEvents
+            ?? store.calendars(for: .event).first(where: \.allowsContentModifications) else {
             return failure("no_calendar", "No calendar on this device accepts new events; add a calendar account first")
         }
         let event = EKEvent(eventStore: store)

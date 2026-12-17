@@ -30,6 +30,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         IosAlarms.register(registry)
         PhoneReminders.register(registry)
         PhoneVision.register(registry)
+        ShareInboxImages.register(registry)
         PhoneTranslation.register(registry)
         AppleModel.register(registry)
         LocalModels.register(registry)

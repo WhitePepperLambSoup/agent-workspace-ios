@@ -110,7 +110,8 @@ extension WebBridge {
         }
         register("shareDiagnostics") { _ in withMain { Diagnostics.share(from: $0) }; return JSON.ok() }
         register("exportDiagnostics") { _ in withMain { Diagnostics.export(from: $0) }; return JSON.ok() }
-        // 运行自检 on 设备与工具 (ios-bridge.js adds the button).
+        // 打开浏览器 and 运行自检 on 设备与工具 (ios-bridge.js adds the buttons).
+        register("openAgentBrowser") { _ in AgentBrowser.shared.openForUser(); return JSON.ok() }
         register("startSelfCheck") { _ in NativeSelfCheck.start() }
         register("getSelfCheckStatus") { _ in NativeSelfCheck.status() }
         register("getUpdateSettings") { _ in UpdateCheck.statusJson() }

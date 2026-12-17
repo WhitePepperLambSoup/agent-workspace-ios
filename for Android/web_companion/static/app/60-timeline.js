@@ -426,6 +426,11 @@
     if (args && name === "use_skill" && args.skill) return t("使用技能「{0}」", short(args.skill));
     if (args && name === "web_search" && args.query) return t("搜索「{0}」", short(args.query));
     if (args && name === "run_subagents" && Array.isArray(args.tasks)) return teamToolLabel(args) || t("分给 {0} 个子任务", args.tasks.length);
+    if (args && name === "browser" && args.action === "navigate" && args.url) {
+      return t("打开网页 {0}", short(String(args.url).replace(/^https?:\/\/(www\.)?/i, "").split(/[/?#]/)[0], 32));
+    }
+    if (args && name === "browser" && args.action === "hand_over") return t("等你操作网页");
+    if (args && name === "browser_view" && args.action === "find" && args.query) return t("在网页中查找「{0}」", short(args.query));
     if (args && name === "ask_computer" && args.task) return t("让电脑做：{0}", short(args.task, 40));
     if (args && name === "notification_reply" && args.to) return t("回复「{0}」", short(args.to));
     if (args && name === "manage_app" && args.page) return `${appCheckActionName(args.page)} · ${short(args.package_name)}`;

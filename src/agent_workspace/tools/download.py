@@ -135,7 +135,9 @@ def _download_bytes(
             if not raw_media_type:
                 raise ToolError("download_file response is missing Content-Type")
             media_type = raw_media_type.split(";", 1)[0].strip().casefold()
-            if not media_type or media_type == "text/html":
+            if media_type == "text/html":
+                raise ToolError("download_file does not save web pages; web_fetch reads this one")
+            if not media_type:
                 raise ToolError("download_file response media type is unsupported")
             raw_content_length = response.getheader("Content-Length")
             content_length: int | None = None

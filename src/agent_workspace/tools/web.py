@@ -23,10 +23,12 @@ _MAX_HEADER_BYTES = 32 * 1024
 _MAX_REDIRECTS = 4
 _ALLOWED_MEDIA_TYPES = frozenset(
     {
+        "application/javascript",  # data as much as code: a Shopify shop's /products/<name>.js
         "application/json",
         "application/xml",
         "text/csv",
         "text/html",
+        "text/javascript",
         "text/markdown",
         "text/plain",
         "text/xml",

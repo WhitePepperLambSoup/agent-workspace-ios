@@ -290,6 +290,7 @@
       new MutationObserver(function () { dropAndroidTerms(summary); }).observe(summary, { childList: true });
     }
     addIosNotes();
+    addOpenBrowser();
     addPrivacy();
     addSelfCheck();
   });
@@ -438,6 +439,28 @@
     new MutationObserver(refresh).observe(page, { attributes: true, attributeFilter: ["hidden"] });
     refresh();
   }
+
+  // 设备与工具 → 内置浏览器: the agent's page on the user's screen, to sign in somewhere before a task
+  // or to see where it is (App/Native/BrowserSheet.swift).
+  function addOpenBrowser() {
+    var test = document.getElementById("btnBrowserTest");
+    if (!test || typeof window.AndroidBridge.openAgentBrowser !== "function" || document.getElementById("btnBrowserOpen")) return;
+    var button = document.createElement("button");
+    button.id = "btnBrowserOpen";
+    button.className = "button-secondary";
+    button.type = "button";
+    button.textContent = localText({ zh: "打开浏览器", "zh-Hant": "打開瀏覽器", en: "Open the browser", ja: "ブラウザを開く", ko: "브라우저 열기" });
+    button.addEventListener("click", function () { window.AndroidBridge.openAgentBrowser(); });
+    test.parentNode.insertBefore(button, test);
+    addNote(test.parentNode, "beforebegin", {
+      zh: "需要登录的网站，可以先在这里打开并登录，AI 之后打开同一个网站时就是登录状态。任务中遇到登录、验证码或付款时，AI 也会把网页交给你操作。你输入的密码不会进入对话。",
+      "zh-Hant": "需要登入的網站，可以先在這裡打開並登入，AI 之後打開同一個網站時就是登入狀態。任務中遇到登入、驗證碼或付款時，AI 也會把網頁交給你操作。你輸入的密碼不會進入對話。",
+      en: "Sign in to a site here first, and the AI finds it signed in when it opens that site later. When a task comes to a sign-in, a verification code or a payment, the AI hands the page to you. Passwords you type do not enter the conversation.",
+      ja: "ログインが必要なサイトは先にここで開いてログインしておくと、後で AI が同じサイトを開いたときもログイン済みです。作業中にログイン、確認コード、支払いが必要になると、AI がページの操作をあなたに任せます。入力したパスワードは会話に入りません。",
+      ko: "로그인이 필요한 사이트는 여기에서 먼저 열어 로그인해 두면 나중에 AI가 같은 사이트를 열 때도 로그인된 상태입니다. 작업 중 로그인, 인증 코드, 결제가 필요하면 AI가 페이지를 넘겨 드립니다. 입력한 비밀번호는 대화에 들어가지 않습니다."
+    });
+  }
+
 
   // 设备与工具: 运行自检 runs the app's test of its native parts on this device (App/Web/NativeSelfCheck.swift)
   // and lists the results, which the diagnostics file (导出诊断日志 on 关于与更新) also carries.

@@ -616,6 +616,31 @@ def move_container_paths(files_dir: Path) -> dict[str, Any] | None:
     return report
 
 
+def _adjust_browser(module: ModuleType) -> None:
+    """What the iOS app's browser can do beyond Android's (App/Native/AgentBrowser.swift)."""
+    module.FEATURES = frozenset({"desktop", "zoom", "hand_over"})
+
+
+def _adjust_office_pdf(module: ModuleType) -> None:
+    """images_to_pdf takes every picture iOS reads, the camera's HEIC and screenshots (PNG) among
+    them: it took JPEG only, and said the others are converted on Windows."""
+
+    def convert(paths: list[Path], folder: Path) -> list[Path]:
+        from java import jclass  # type: ignore[import-not-found]
+
+        pictures = jclass("com.agentworkspace.ios.IosPictures")
+        out = []
+        for index, path in enumerate(paths):
+            target = folder / f"{index}.jpg"
+            if not pictures.toJpeg(str(path), str(target)):
+                raise module.OfficeError(f"{path.name} is not a picture iOS can read")
+            out.append(target)
+        return out
+
+    module.picture_converter = convert
+    module.PICTURES = module.PICTURES | {".heic", ".heif", ".webp"}
+
+
 def _adjust_skills(module: ModuleType) -> None:
     """The 技能 page lists the skills that work on an iPhone. The official pack also has some for
     Android only (they operate other apps): the agent was never offered them here, and the page
@@ -665,6 +690,8 @@ ADJUSTMENTS: dict[str, Callable[[ModuleType], None]] = {
     "android_adapter.speech_tools": _adjust_speech_tools,
     "mobile_semantic": _adjust_semantic,
     "mobile_skills": _adjust_skills,
+    "agent_workspace.office.pdf": _adjust_office_pdf,
+    "android_adapter.browser": _adjust_browser,
     # Going on after iOS stopped the app for a while.
     "mobile_embedded": background.adjust_embedded,
     "mobile_gateway": background.adjust_gateway,

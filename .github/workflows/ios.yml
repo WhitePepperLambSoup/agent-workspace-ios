@@ -112,6 +112,8 @@ jobs:
             > build/xcodebuild-sim.log 2>&1 || status=$?
           grep -E "error:|warning: .*Swift|BUILD (SUCCEEDED|FAILED)|PhaseScriptExecution failed" build/xcodebuild-sim.log | head -200 || true
           if [ "$status" -ne 0 ]; then tail -60 build/xcodebuild-sim.log; exit "$status"; fi
+          # A delegate method whose signature is slightly off is never called.
+          if grep "nearly matches optional requirement" build/xcodebuild-sim.log; then exit 1; fi
           test -d build/dd-sim/Build/Products/Debug-iphonesimulator/AgentWorkspace.app
 
       - name: Start in the simulator
