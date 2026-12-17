@@ -9,6 +9,7 @@ imported, and each adjustment is applied right after its module's own code has r
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import contextlib
 import dataclasses
@@ -23,7 +24,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, BinaryIO
 
-from ios_adapter import ai_consent, container_move
+from ios_adapter import ai_consent, background, container_move
 
 # Android's accessibility tools: iOS does not let an app read or operate other apps.
 ANDROID_SCREEN_TOOLS = ("android_observe", "android_action", "android_verify", "android_screenshot")
@@ -565,6 +566,7 @@ def _adjust_entrypoint(module: ModuleType) -> None:
 
     def make(original: Any) -> Any:
         async def _run_mobile_web_server(*args: Any, **kwargs: Any) -> None:
+            background.install(asyncio.get_running_loop())
             database = kwargs.get("database")
             if database is not None:
                 move_container_paths(Path(database).resolve().parent.parent)
@@ -661,6 +663,10 @@ ADJUSTMENTS: dict[str, Callable[[ModuleType], None]] = {
     "android_adapter.speech_tools": _adjust_speech_tools,
     "mobile_semantic": _adjust_semantic,
     "mobile_skills": _adjust_skills,
+    # Going on after iOS stopped the app for a while.
+    "mobile_embedded": background.adjust_embedded,
+    "mobile_gateway": background.adjust_gateway,
+    "mobile_task_store": background.adjust_task_store,
     # Nothing goes to a cloud AI service before the user agreed to it (ai_consent).
     **{name: ai_consent.adjust_provider_module for name in ai_consent.PROVIDER_MODULES},
 }

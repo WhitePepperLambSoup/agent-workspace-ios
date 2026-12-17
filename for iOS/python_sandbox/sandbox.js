@@ -5,6 +5,7 @@
   const handler = window.webkit.messageHandlers.awPython;
   const send = (message) => handler.postMessage(message);
   const PREPARE_LIMIT_MS = 300 * 1000;
+  const TICK_MS = 500;
   let worker = null;
   let bootOptions = {};
   let current = null;
@@ -25,10 +26,9 @@
     }
     if (current && message.id === current.id) {
       if (message.kind === "started") {
-        clearTimeout(current.timer);
-        current.timer = setTimeout(() => stopWorker("timeout"), current.limit);
+        limit(current.limit, "timeout");
       } else if (message.kind === "result" || message.kind === "run_failed") {
-        clearTimeout(current.timer);
+        clearInterval(current.timer);
         current = null;
       }
     }
@@ -44,7 +44,7 @@
       send({ kind: "worker_error", error: message });
       if (current) {
         const id = current.id;
-        clearTimeout(current.timer);
+        clearInterval(current.timer);
         current = null;
         send({ kind: "run_failed", id, error: message });
       }
@@ -54,11 +54,27 @@
     worker.postMessage({ kind: "boot", ...bootOptions });
   }
 
+  // Stops the run after this much time of its own. iOS stops the page and its worker while the app
+  // is away; that time does not count, and the app hears from the page only while it runs.
+  function limit(milliseconds, reason) {
+    clearInterval(current.timer);
+    let left = milliseconds;
+    let last = performance.now();
+    let ticks = 0;
+    current.timer = setInterval(() => {
+      const now = performance.now();
+      left -= Math.min(now - last, 3000);
+      last = now;
+      if (left <= 0) stopWorker(reason);
+      else if (++ticks % 4 === 0) send({ kind: "alive", id: current.id });
+    }, TICK_MS);
+  }
+
   // A run that is past its time, or that the task stopped: the worker goes and a new one boots.
   function stopWorker(reason) {
     if (!current) return;
     const id = current.id;
-    clearTimeout(current.timer);
+    clearInterval(current.timer);
     current = null;
     if (worker) worker.terminate();
     worker = null;
@@ -79,7 +95,7 @@
       if (!worker) startWorker();
       current = { id: command.id, limit: Math.max(1, command.timeout_seconds || 60) * 1000, timer: null };
       // Copying files in and loading packages has its own, longer limit.
-      current.timer = setTimeout(() => stopWorker("preparing"), PREPARE_LIMIT_MS);
+      limit(PREPARE_LIMIT_MS, "preparing");
       worker.postMessage({ kind: "run", ...command });
     },
     stop(id) {

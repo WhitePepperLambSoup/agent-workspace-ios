@@ -34,6 +34,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         ShortcutRunner.register(registry)
         PythonSandbox.register(registry)
         AiConsent.register(registry)
+        TaskMonitor.register(registry)
         NotificationReply.registerCategory()
         registry.install()
         // Receives notification taps from the first moment, a cold start from a notice included.

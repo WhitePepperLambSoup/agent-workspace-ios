@@ -259,11 +259,17 @@ class RunPythonTool:
         if not run_id:
             raise ToolError("Python could not run: the app gave no run")
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + timeout + _PREPARE_SECONDS + 10
+        looked = loop.time()
+        deadline = looked + timeout + _PREPARE_SECONDS + 10
         try:
             while True:
                 await asyncio.sleep(_POLL_SECONDS)
                 answer = _answer(await asyncio.to_thread(native.poll, run_id))
+                now = loop.time()
+                if answer.get("paused"):
+                    # iOS stopped the sandbox while the app is away: it goes on when the app is back.
+                    deadline += now - looked
+                looked = now
                 text = answer.get("output") or ""
                 if text and on_output is not None:
                     with contextlib.suppress(Exception):

@@ -491,7 +491,8 @@
     "python network": ["Python 联网", "Python 連網", "Python network access", "Python のネット接続", "Python 네트워크 접속"],
     "apple model": ["Apple 端侧模型", "Apple 裝置端模型", "Apple on-device model", "Apple のデバイス上モデル", "Apple 기기 내 모델"],
     "apple watch": ["Apple Watch 应用", "Apple Watch App", "Apple Watch app", "Apple Watch アプリ", "Apple Watch 앱"],
-    "store readiness": ["上架检查（备份、隐私清单）", "上架檢查（備份、隱私清單）", "Store readiness (backups, privacy manifests)", "ストア公開の確認（バックアップ、プライバシーマニフェスト）", "스토어 출시 점검(백업, 개인정보 매니페스트)"]
+    "store readiness": ["上架检查（备份、隐私清单）", "上架檢查（備份、隱私清單）", "Store readiness (backups, privacy manifests)", "ストア公開の確認（バックアップ、プライバシーマニフェスト）", "스토어 출시 점검(백업, 개인정보 매니페스트)"],
+    "background run": ["离开应用后继续任务", "離開應用後繼續任務", "Tasks going on after you leave the app", "アプリを離れた後のタスクの継続", "앱을 벗어난 뒤 작업 계속"]
   };
   function inLanguage(texts) {
     var index = selfCheckLanguages.indexOf((window.MobileI18n && window.MobileI18n.language) || "zh");

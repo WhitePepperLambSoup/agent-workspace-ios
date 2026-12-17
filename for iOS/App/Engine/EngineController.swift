@@ -23,6 +23,8 @@ final class EngineController {
     /// Posted on the main queue whenever the state changes; every window's page listens (an iPad
     /// can show several, all on this one engine).
     static let stateChanged = Notification.Name("AgentWorkspaceEngineStateChanged")
+    /// Posted on the main queue when the engine took its port again (becameActive).
+    static let reachableAgain = Notification.Name("AgentWorkspaceEngineReachableAgain")
 
     private init() {}
 
@@ -93,11 +95,15 @@ final class EngineController {
             // A build machine's Simulator takes 140 s or more to start the engine (a phone takes a
             // fraction of that), and longer while another Simulator runs.
             #if targetEnvironment(simulator)
-            let deadline = Date().addingTimeInterval(480)
+            var left: TimeInterval = 480
             #else
-            let deadline = Date().addingTimeInterval(180)
+            var left: TimeInterval = 180
             #endif
-            while Date() < deadline {
+            var looked = Date()
+            while left > 0 {
+                // Time the app was stopped, after being left during the start, does not count.
+                left -= min(Date().timeIntervalSince(looked), 5)
+                looked = Date()
                 guard let self, self.generation == current, PythonEngine.isRunning() || self.state == .starting else { return }
                 // Only the port this engine wrote after it bound it (the files are cleared before each
                 // start): no guessed port, where another app could be listening and get the token.
@@ -142,19 +148,38 @@ final class EngineController {
     }
 
     /// iOS may take back the listening socket of an app it suspended (TN2277, "Networking and
-    /// Multitasking"): the engine still runs but the page can no longer reach it. A connection
-    /// refused twice in a row restarts the engine; a slow answer does not (a turn may be busy).
+    /// Multitasking"): the engine still runs but the page can no longer reach it. Two looks without
+    /// an answer have the engine take its port again, and its tasks go on. The engine used to start
+    /// anew here, which ended them with 任务已中断; that is now for a port that refuses connections
+    /// even then (an engine that is only slow is left alone).
     func becameActive() {
         dispatchPrecondition(condition: .onQueue(.main))
         guard let since = backgroundSince else { return }
         backgroundSince = nil
-        guard state == .ready, let base = baseURL, let token, Date().timeIntervalSince(since) > 20 else { return }
+        guard state == .ready, let base = baseURL, let token, Date().timeIntervalSince(since) > 3 else { return }
         let current = generation
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var answer = Answer.silence
             for attempt in 0..<2 {
-                if attempt > 0 { Thread.sleep(forTimeInterval: 1.5) }
-                guard Self.refused(base: base, token: token) else { return }
+                if attempt > 0 { Thread.sleep(forTimeInterval: 0.5) }
+                answer = Self.look(base: base, token: token)
+                if answer == .given { return }
             }
+            PythonEngine.postEvent("engine.listen", payload: "null")
+            let asked = Date()
+            while Date().timeIntervalSince(asked) < 10 {
+                Thread.sleep(forTimeInterval: 0.25)
+                if Self.healthy(base: base, token: token) {
+                    BackgroundLog.add("the engine's port was gone (\(answer)); taken again")
+                    TaskMonitor.shared.lookNow()
+                    DispatchQueue.main.async { NotificationCenter.default.post(name: Self.reachableAgain, object: nil) }
+                    return
+                }
+            }
+            guard Self.look(base: base, token: token) == .refused else {
+                return BackgroundLog.add("the engine is slow to answer after the app came back")
+            }
+            BackgroundLog.add("the engine's port could not be taken again; the engine starts anew")
             DispatchQueue.main.async {
                 guard let self, self.generation == current, self.state == .ready else { return }
                 self.restart(reason: "its port refused connections after the app came back")
@@ -162,17 +187,19 @@ final class EngineController {
         }
     }
 
-    private static func refused(base: String, token: String) -> Bool {
-        guard let url = URL(string: "\(base)/health") else { return false }
+    private enum Answer { case given, refused, silence }
+
+    private static func look(base: String, token: String) -> Answer {
+        guard let url = URL(string: "\(base)/health") else { return .given }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         do {
             _ = try HTTP.send(request)
-            return false
-        } catch let error as URLError {
-            return error.code == .cannotConnectToHost || error.code == .networkConnectionLost
+            return .given
+        } catch let error as URLError where error.code == .cannotConnectToHost || error.code == .networkConnectionLost {
+            return .refused
         } catch {
-            return false
+            return .silence
         }
     }
 

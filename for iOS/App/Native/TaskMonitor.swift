@@ -1,4 +1,3 @@
-import BackgroundTasks
 import UIKit
 import UserNotifications
 
@@ -7,9 +6,7 @@ import UserNotifications
 /// It polls `/mobile/tasks?active=1` while the engine runs and
 /// - posts a notification when a task finishes, fails, waits for approval or goes quiet for five
 ///   minutes, as Android does (only while the app is not in front: the page shows these itself);
-/// - keeps the app running while a task runs: iOS suspends an app soon after it leaves the screen,
-///   so a running task asks for background time, and on iOS 26 a continued-processing task that
-///   the system shows with its progress.
+/// - tells BackgroundRun what runs, which keeps the app going after the user left it.
 final class TaskMonitor: NSObject {
     static let shared = TaskMonitor()
 
@@ -19,22 +16,8 @@ final class TaskMonitor: NSObject {
     private var failures = 0
     private let tracker = TaskTracker(storage: AppPaths.file("task-notification-state.json"))
     private var appActive = true
-    private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
-    private var continued: AnyObject?
-    private var continuedSequence: Int64 = -1
-    private var continuedProgress: Int64 = 0
-    /// The system refused the continued task: not asked again until this task ends (it was asked on
-    /// every poll, every two seconds).
-    private var continuedRefused = false
-
-    /// Continued-task names must match BGTaskSchedulerPermittedIdentifiers ("<bundle id>.task.*" as
-    /// built). Not the running bundle id: Sideloadly and AltStore install under their own (for
-    /// example "<bundle id>.CMHJVHP66C"), and every request was refused.
-    static let continuedTaskPrefix: String = {
-        let permitted = Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String] ?? []
-        if let wildcard = permitted.first(where: { $0.hasSuffix(".*") }) { return String(wildcard.dropLast()) }
-        return (Bundle.main.bundleIdentifier ?? "agentworkspace") + ".task."
-    }()
+    private var silentSince: Date?
+    private var lookPending = false
 
     static let enabledKey = "task_notifications_enabled"
 
@@ -49,6 +32,18 @@ final class TaskMonitor: NSObject {
         center.addObserver(self, selector: #selector(didEnterBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
         center.addObserver(self, selector: #selector(willEnterForeground), name: UIApplication.willEnterForegroundNotification, object: nil)
         UNUserNotificationCenter.current().delegate = self
+        _ = BackgroundRun.shared
+    }
+
+    /// The engine tells the app of every change of a task's state (ios_adapter/background.py).
+    static func register(_ registry: NativeRegistry) {
+        _ = shared // made here, on the main queue: the engine calls from its own threads
+        registry.register("TaskWatch", [
+            "changed": { _ in
+                shared.lookNow()
+                return true
+            },
+        ])
     }
 
     // MARK: Polling
@@ -62,6 +57,7 @@ final class TaskMonitor: NSObject {
             self.running = true
             self.generation += 1
             self.failures = 0
+            self.silentSince = nil
             self.poll(generation: self.generation)
         }
     }
@@ -70,9 +66,22 @@ final class TaskMonitor: NSObject {
         queue.async {
             self.running = false
             self.generation += 1
-            DispatchQueue.main.async {
-                TaskActivities.shared.sync([])
-                self.tasksChanged(active: false, sequence: 0, preview: nil)
+            self.gone()
+        }
+    }
+
+    /// Looks at the tasks at once instead of at the next poll (ten seconds away when nothing runs):
+    /// a task started a moment before the user leaves must be seen while the app is in front.
+    func lookNow() {
+        queue.async {
+            guard self.running, !self.lookPending else { return }
+            self.lookPending = true
+            // Changes come in pairs (queued, running): one look for both.
+            self.queue.asyncAfter(deadline: .now() + 0.05) {
+                self.lookPending = false
+                guard self.running else { return }
+                self.generation += 1
+                self.poll(generation: self.generation)
             }
         }
     }
@@ -92,6 +101,7 @@ final class TaskMonitor: NSObject {
         }
         guard (200..<300).contains(reply.0), let tasks = reply.1["tasks"] as? [[String: Any]] else { return unreachable() }
         failures = 0
+        silentSince = nil
         let snapshots = tasks.compactMap(TaskSnapshot.init)
         let enabled = Self.notificationsEnabled
         let changes = tracker.accept(snapshots, enabled: enabled)
@@ -101,24 +111,33 @@ final class TaskMonitor: NSObject {
         DispatchQueue.main.async {
             TaskActivities.shared.sync(snapshots)
             for change in changes { self.publish(change) }
-            self.tasksChanged(active: !active.isEmpty, sequence: active.map(\.sequence).max() ?? 0,
-                              preview: active.first?.preview)
+            let first = active.first
+            BackgroundRun.shared.update(active: first != nil, steps: active.map(\.steps).reduce(0, +),
+                                        tool: first?.tool ?? "", preview: first?.preview ?? "",
+                                        session: first?.sessionId ?? "")
+            // The task may run Python: its sandbox gets ready now rather than at the first run.
+            if first != nil { PythonSandbox.shared.taskActive() }
         }
         if !active.isEmpty { return 2 }
         if snapshots.contains(where: { $0.state == "waiting_approval" }) { return 5 }
         return 10
     }
 
+    /// A busy engine misses a few looks; only a minute of silence means its tasks are gone.
     private func unreachable() -> TimeInterval {
         failures += 1
-        if failures >= 3 {
-            DispatchQueue.main.async {
-                TaskActivities.shared.sync([])
-                self.tasksChanged(active: false, sequence: 0, preview: nil)
-            }
-            return 10
+        let since = silentSince ?? Date()
+        silentSince = since
+        guard failures >= 10, Date().timeIntervalSince(since) > 60 else { return 2 }
+        gone()
+        return 10
+    }
+
+    private func gone() {
+        DispatchQueue.main.async {
+            TaskActivities.shared.sync([])
+            BackgroundRun.shared.engineGone()
         }
-        return 2
     }
 
     // MARK: Notifications
@@ -184,99 +203,12 @@ final class TaskMonitor: NSObject {
         }
     }
 
-    // MARK: Staying alive while a task runs (main queue)
-
     @objc private func didEnterBackground() {
         appActive = false
     }
 
     @objc private func willEnterForeground() {
         appActive = true
-        endBackgroundTime()
-    }
-
-    private func tasksChanged(active: Bool, sequence: Int64, preview: String?) {
-        if active {
-            if !appActive { beginBackgroundTime() }
-            startContinued(sequence: sequence, preview: preview)
-            // The task may run Python: its sandbox gets ready now rather than at the first run.
-            PythonSandbox.shared.taskActive()
-        } else {
-            endBackgroundTime()
-            finishContinued()
-        }
-    }
-
-    private func beginBackgroundTime() {
-        guard backgroundTask == .invalid else { return }
-        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "agent-task") { [weak self] in
-            self?.endBackgroundTime()
-        }
-    }
-
-    private func endBackgroundTime() {
-        guard backgroundTask != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(backgroundTask)
-        backgroundTask = .invalid
-    }
-
-    /// iOS 26: a task the user started keeps running after they leave the app, shown by the system
-    /// with its progress. It has to be asked for while the app is in front.
-    private func startContinued(sequence: Int64, preview: String?) {
-        guard #available(iOS 26.0, *) else { return }
-        if let task = continued as? BGContinuedProcessingTask {
-            if sequence != continuedSequence {
-                continuedSequence = sequence
-                // The engine does not know how many steps are left: each step moves the bar a little.
-                continuedProgress = min(continuedProgress + 3, 95)
-                task.progress.completedUnitCount = continuedProgress
-            }
-            return
-        }
-        guard appActive, continued == nil, !continuedRefused else { return }
-        let identifier = Self.continuedTaskPrefix + UUID().uuidString.prefix(8).lowercased()
-        let title = UiText.of("Agent 正在执行任务", "Agent is running a task")
-        let subtitle = String((preview ?? "").prefix(80))
-        let registered = BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main) { [weak self] task in
-            guard let self, let task = task as? BGContinuedProcessingTask else {
-                task.setTaskCompleted(success: false)
-                return
-            }
-            task.progress.totalUnitCount = 100
-            task.progress.completedUnitCount = self.continuedProgress
-            task.expirationHandler = { [weak self] in
-                self?.continued = nil
-                task.setTaskCompleted(success: false)
-            }
-            self.continued = task
-        }
-        guard registered else {
-            continuedRefused = true
-            NSLog("[tasks] continued processing: %@ was not accepted", identifier)
-            return
-        }
-        let request = BGContinuedProcessingTaskRequest(identifier: identifier, title: title, subtitle: subtitle)
-        request.strategy = .fail
-        do {
-            try BGTaskScheduler.shared.submit(request)
-            continued = NSNull()  // asked for; the handler puts the task here
-            continuedSequence = sequence
-            continuedProgress = 0
-        } catch {
-            continuedRefused = true
-            NSLog("[tasks] continued processing refused: %@", error.localizedDescription)
-        }
-    }
-
-    private func finishContinued() {
-        continuedRefused = false
-        guard #available(iOS 26.0, *) else { return }
-        if let task = continued as? BGContinuedProcessingTask {
-            task.progress.completedUnitCount = 100
-            task.setTaskCompleted(success: true)
-        }
-        continued = nil
-        continuedProgress = 0
     }
 }
 

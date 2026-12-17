@@ -21,7 +21,7 @@ for path in (APP_DIR / "for iOS", APP_DIR / "for Android", APP_DIR / "src"):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from ios_adapter import adjustments, java_shim  # noqa: E402
+from ios_adapter import adjustments, background, java_shim  # noqa: E402
 
 java_shim.install()
 # Before any engine module loads: the parts of the Android engine that are true only on Android.
@@ -45,6 +45,8 @@ def _watch_events(engine, finished: threading.Event) -> None:
             except ValueError:
                 reason = ""
             engine.stop(str(reason or "the app"))
+        elif name == "engine.listen":
+            background.listen_again()
 
 
 def _use_bundled_certificates() -> None:

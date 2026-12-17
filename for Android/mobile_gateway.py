@@ -14,6 +14,7 @@ import math
 import os
 import re
 import secrets
+import socket
 import sqlite3
 import sys
 import threading
@@ -1767,12 +1768,29 @@ class MobileGateway:
     def start(self) -> None:
         if self.management is not None:
             self.management.start()
+        self._serve()
+
+    def _serve(self) -> None:
         self._thread = threading.Thread(
             target=self._server.serve_forever,
             name="agent-workspace-mobile-gateway",
             daemon=True,
         )
         self._thread.start()
+
+    def listen_again(self) -> None:
+        """Takes the same port with a new listening socket. iOS takes the socket of an app it
+        suspended, and the engine with its running tasks goes on (ios_adapter/background)."""
+        server = self._server
+        # Only a loop that runs: asked of one that has ended, shutdown() would end the next.
+        if self._thread is not None and self._thread.is_alive():
+            server.shutdown()
+            self._thread.join(5.0)
+        server.socket.close()
+        server.socket = socket.socket(server.address_family, server.socket_type)
+        server.server_bind()
+        server.server_activate()
+        self._serve()
 
     def stop(self) -> None:
         if self.management is not None:

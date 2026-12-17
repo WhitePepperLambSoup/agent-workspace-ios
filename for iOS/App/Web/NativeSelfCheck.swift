@@ -18,6 +18,7 @@ enum NativeSelfCheck {
         "pairing code from a picture", "files for a computer", "computers nearby", "share inbox", "device link notice",
         "schedule notices", "widgets", "system alarms", "trigger from an automation", "local models", "python sandbox",
         "python packages from the network", "python network", "apple model", "apple watch", "store readiness",
+        "background run",
     ]
 
     /// On someone's phone a check leaves their data alone; the start check's simulator has none.
@@ -465,6 +466,15 @@ enum NativeSelfCheck {
             return result
         }
         record("store readiness") { try storeReadiness() }
+        // Whether the system lets a task go on after the user leaves the app (BackgroundRun).
+        record("background run") {
+            let (started, report) = BackgroundRun.check()
+            #if targetEnvironment(simulator)
+            if !started { return report.merging(["skipped": "the Simulator does not run continued tasks"]) { $1 } }
+            #endif
+            guard started else { throw Failure("\(report["problem"] ?? "not started")") }
+            return report
+        }
         var finished = header
         finished["finished_at"] = ISO8601DateFormatter().string(from: Date())
         save(results, done: true, header: finished)

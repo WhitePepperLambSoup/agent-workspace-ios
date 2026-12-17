@@ -19,7 +19,7 @@ AI 给出不当内容时，也可以在这里反馈，请附上使用的模型�
 在你选择的 AI 服务的网站上注册并创建。费用由该服务收取，与本应用无关。
 
 **离开应用后任务停了**
-iOS 26 起，任务会在后台继续，系统会显示进度。更早的系统不允许应用长时间在后台运行，回到应用后可以继续。
+iOS 26 起，任务会在后台继续，系统会显示进度。手机资源紧张，或你在系统的进度显示里点了停止时，任务会暂停。更早的系统只允许应用在后台运行约 30 秒。两种情况下，回到应用后任务都会接着执行。运行时间长的任务，请先确认「设置 → 通用 → 后台 App 刷新」已打开。
 
 **定时任务没有准点开始**
 iOS 不允许应用在后台准时启动。到时间会收到通知，打开应用就会运行；也可以在「快捷指令」App 里新建“特定时间”自动化，操作选「运行到期的 Agent 定时任务」。
@@ -59,7 +59,7 @@ Open Menu → Provider & API settings, choose a service and paste an API key; or
 Sign up on the website of the AI service you chose and create one there. That service charges for its use, separately from this app.
 
 **A task stops when I leave the app**
-From iOS 26, tasks continue in the background and the system shows their progress. Earlier versions do not let apps run in the background for long; the task can go on when you return.
+From iOS 26, tasks continue in the background and the system shows their progress. A task pauses when the phone is short of resources, or when you stop it in the system's progress display. Earlier versions let apps run in the background for about 30 seconds. In both cases the task goes on when you return to the app. For long tasks, check that Settings > General > Background App Refresh is on.
 
 **A schedule does not start on time**
 iOS does not let apps start on time in the background. You get a notification at the due time, and opening the app runs the task. You can also add a Time of Day automation in the Shortcuts app with the action "Run due Agent schedules".

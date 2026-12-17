@@ -95,6 +95,9 @@ final class PythonSandbox: NSObject {
         var startup = "cold"
         var leftOut: [String] = []
         var leftOutCount = 0
+        /// When the page last said it runs.
+        var heard = Date()
+        var toldStopped = false
         /// The hosts this run may reach (network_hosts), nil for none.
         var network: SandboxNetwork?
 
@@ -107,6 +110,8 @@ final class PythonSandbox: NSObject {
 
     private let lock = NSLock()
     private var runs: [String: Run] = [:]
+    /// The app is in the background, where iOS may stop the page while the app itself goes on.
+    private var away = false
     private let io = DispatchQueue(label: "python-sandbox-io")
     private let reads = DispatchQueue(label: "python-sandbox-reads", attributes: .concurrent)
 
@@ -177,6 +182,13 @@ final class PythonSandbox: NSObject {
                 merged["startup"] = run.startup
                 answer["result"] = merged
                 runs[id] = nil
+            } else if away, Date().timeIntervalSince(run.heard) > 6 {
+                answer["paused"] = true
+                if !run.toldStopped, Date().timeIntervalSince(run.heard) > 20 {
+                    run.toldStopped = true
+                    BackgroundLog.add("Python: its page does not run while the app is away; the run goes on when the app is back")
+                    DispatchQueue.main.async { BackgroundRun.shared.pythonStopped() }
+                }
             }
             return answer
         }
@@ -204,11 +216,10 @@ final class PythonSandbox: NSObject {
     func taskActive() {
         dispatchPrecondition(condition: .onQueue(.main))
         let last = UserDefaults.standard.double(forKey: Self.lastUsedKey)
-        guard Self.available, last > 0, Date().timeIntervalSince1970 - last < Self.recentUse,
-              UIApplication.shared.applicationState != .background
-        else { return }
-        ensurePage()
-        scheduleRelease()
+        guard Self.available, last > 0, Date().timeIntervalSince1970 - last < Self.recentUse else { return }
+        if UIApplication.shared.applicationState != .background { ensurePage() }
+        // Kept in the background too: a page made there may not start.
+        if webView != nil { scheduleRelease() }
     }
 
     func status() -> [String: Any] {
@@ -246,9 +257,14 @@ final class PythonSandbox: NSObject {
             observing = true
             let center = NotificationCenter.default
             center.addObserver(self, selector: #selector(releaseIfIdle), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
-            center.addObserver(self, selector: #selector(releaseIfIdle), name: UIApplication.didEnterBackgroundNotification, object: nil)
+            center.addObserver(self, selector: #selector(left), name: UIApplication.didEnterBackgroundNotification, object: nil)
+            center.addObserver(self, selector: #selector(back), name: UIApplication.willEnterForegroundNotification, object: nil)
+            let background = UIApplication.shared.applicationState == .background
+            locked { away = background }
         }
         let configuration = WKWebViewConfiguration()
+        // Goes on as far as WebKit lets it when the app leaves the screen with a task running.
+        configuration.preferences.inactiveSchedulingPolicy = .none
         configuration.websiteDataStore = .nonPersistent()
         configuration.setURLSchemeHandler(self, forURLScheme: Self.scheme)
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
@@ -292,7 +308,10 @@ final class PythonSandbox: NSObject {
         activeRoot = run.root
         activeNetwork = run.network
         let startup = bootMs == nil ? "cold" : "warm"
-        locked { run.startup = startup }
+        locked {
+            run.startup = startup
+            run.heard = Date()
+        }
         evaluate("__awSandbox.run(\(JSON.string(run.command)))")
     }
 
@@ -332,6 +351,15 @@ final class PythonSandbox: NSObject {
         let work = DispatchWorkItem { [weak self] in self?.releaseIfIdle() }
         releaseWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.idleRelease, execute: work)
+    }
+
+    @objc private func left() {
+        locked { away = true }
+        if !BackgroundRun.shared.hasTask { releaseIfIdle() }
+    }
+
+    @objc private func back() {
+        locked { away = false }
     }
 
     @objc private func releaseIfIdle() {
@@ -399,7 +427,10 @@ extension PythonSandbox: WKScriptMessageHandler, WKNavigationDelegate {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any], let kind = body.string("kind") else { return }
         let id = body.string("id") ?? ""
-        let run = locked { runs[id] }
+        let run = locked { () -> Run? in
+            runs[id]?.heard = Date()
+            return runs[id]
+        }
         switch kind {
         case "page_ready":
             pageReady = true
@@ -440,7 +471,7 @@ extension PythonSandbox: WKScriptMessageHandler, WKNavigationDelegate {
             }
         case "pip":
             if let names = body["names"] as? [String: String] { UserDefaults.standard.set(names, forKey: Self.pipKey) }
-        case "started":
+        case "started", "alive":
             break
         case "result":
             var result = body

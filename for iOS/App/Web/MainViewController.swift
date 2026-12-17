@@ -13,6 +13,7 @@ final class MainViewController: UIViewController {
     private var loadedToken: String?
     /// Loads in a row that ended without the page's scripts running (checkPageReady).
     private var incompleteLoads = 0
+    private var pageFailed = false
     /// Once per run, not per window.
     private static var updateCheckedThisRun = false
     private static var spotlightRefreshedThisRun = false
@@ -102,6 +103,11 @@ final class MainViewController: UIViewController {
         }
 
         let engine = EngineController.shared
+        // iOS may end the page's process and take the engine's port while the app is away: the page
+        // then loads before the port is back.
+        NotificationCenter.default.addObserver(forName: EngineController.reachableAgain, object: nil, queue: .main) { [weak self] _ in
+            if self?.pageFailed == true { self?.reconnect() }
+        }
         NotificationCenter.default.addObserver(forName: EngineController.stateChanged, object: nil, queue: .main) { [weak self] _ in
             self?.engineStateChanged(EngineController.shared.state)
         }
@@ -243,6 +249,7 @@ final class MainViewController: UIViewController {
     private func loadConsole() {
         guard let url = EngineController.shared.consoleURL else { return }
         loadedToken = EngineController.shared.token
+        pageFailed = false
         StartupRecord.update(page: "loading")
         webView.load(URLRequest(url: url))
     }
@@ -429,6 +436,7 @@ extension MainViewController: WKNavigationDelegate {
     private func pageLoadFailed(_ error: Error) {
         let nsError = error as NSError
         if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled { return }
+        pageFailed = true
         loadingView.show(message: UiText.of("无法打开界面", "Could not open the app's page"), error: error.localizedDescription)
         StartupRecord.update(page: "failed", error: error.localizedDescription)
     }
