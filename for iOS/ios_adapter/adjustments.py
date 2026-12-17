@@ -585,9 +585,10 @@ def _adjust_local_provider(module: ModuleType) -> None:
     def make(original: Any) -> Any:
         def install_local_provider_factory() -> None:
             original()
-            from ios_adapter import apple_model
+            from ios_adapter import apple_model, health
 
             apple_model.install_factory()
+            health.install_factory()
 
         return install_local_provider_factory
 

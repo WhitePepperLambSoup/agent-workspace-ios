@@ -48,7 +48,7 @@ FILES="$DATA/Library/Application Support/AgentWorkspace"
 DIAG="$FILES/diagnostics"
 mkdir -p "$DIAG"
 cat > "$FILES/provider-settings.json" <<JSON
-{"protocol": "openai-compatible", "base_url": "http://$ADDRESS:$PORT/v1", "model": "test-model", "reasoning_effort": "auto", "autonomy": "workspace"}
+{"protocol": "openai-compatible", "base_url": "http://$ADDRESS:$PORT/v1", "model": "test-model", "reasoning_effort": "auto", "autonomy": "workspace", "allow_lan_http": "true"}
 JSON
 
 xcrun simctl spawn "$UDID" log stream --level debug --style compact \

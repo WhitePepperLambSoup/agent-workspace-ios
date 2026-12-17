@@ -39,6 +39,8 @@ POLL_SECONDS = 0.5
 # In front again while iOS receives the answer: it is nearly there, and asking again would start
 # from nothing. Longer than this and the reply is better seen as it is written.
 FINISH_SECONDS = 45.0
+# Woken because the answer is there, the app knows that it has time before it hears of the answer.
+HEAR_SECONDS = 4.0
 CHUNK_BYTES = 64 * 1024
 # The addresses of a model's reply (providers/*.py), whatever comes before them.
 _ENDINGS = ("/chat/completions", "/responses", "/messages", ":streamGenerateContent")
@@ -185,7 +187,7 @@ async def _wait(identifier: str, request: httpx.Request) -> httpx.Response | Non
             else:
                 in_time = loop.time() if in_time is None else in_time
                 begun = int(state.get("received") or 0) > 0
-                if not begun or loop.time() - in_time > FINISH_SECONDS:
+                if loop.time() - in_time > (FINISH_SECONDS if begun else HEAR_SECONDS):
                     await asyncio.to_thread(_native, "cancel", identifier)
                     return None
             await asyncio.sleep(POLL_SECONDS)

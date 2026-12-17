@@ -67,14 +67,16 @@ Location is read only while you use the app and the AI needs it, never tracked i
 
 ## Health data
 
-This is off by default. Once you agree, the AI can, when you ask about them, read these records from the Health app: workouts, steps and distances, active energy, exercise minutes, flights climbed, activity rings, heart rate, resting heart rate, heart rate variability, VO2 max and sleep, including what your Apple Watch recorded. You choose which kinds on the system's permission page.
+This is off by default. You choose whether only models on the iPhone may read it, or also the AI service you use. Once you agree, the AI can, when you ask about them, read these records from the Health app: workouts, steps and distances, active energy, exercise minutes, flights climbed, activity rings, heart rate, resting heart rate, heart rate variability, VO2 max and sleep, including what your Apple Watch recorded. You choose which kinds on the system's permission page.
 
 - The app only reads. It never writes or changes anything in Health.
-- What is read is used only to answer you. With a cloud AI service it is sent to the service you chose, as part of the conversation; with a model on the device it is not sent anywhere.
+- What is read is used only to answer you, including your questions about exercise, sleep and health.
+- With On-Device Models Only, the records read do not leave this iPhone, also not when the same conversation goes on with a cloud model. Answers an on-device model has already written are part of the conversation and are sent with it.
+- With Allow AI Services Too, the records read are sent to the AI service you use, as part of the conversation.
 - Health data is not used for advertising, marketing or data mining and is not sold. Apart from the AI service you chose and services you added yourself, such as an MCP server, it is given to no one.
 - What was read stays in the conversation; deleting the conversation deletes it.
 
-**Turning it off**: Menu → Device & tools → Health data. You can also change it in the system Settings under Privacy & Security → Health.
+**Changing it or turning it off**: Menu → Device & tools → Health data. You can also change it in the system Settings under Privacy & Security → Health.
 
 ## How long content is kept, and deleting it
 

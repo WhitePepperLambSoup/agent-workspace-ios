@@ -482,10 +482,15 @@
     var symbol = row.querySelector("[data-icon] svg");
     if (symbol) symbol.innerHTML = '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/>';
     var show = function () {
-      state.textContent = access().health === true
-        ? localText({ zh: "已允许：AI 可以读取运动、步数、心率和睡眠。点这里关闭", "zh-Hant": "已允許：AI 可以讀取運動、步數、心率和睡眠。點這裡關閉",
-          en: "Allowed: the AI can read workouts, steps, heart rate and sleep. Tap to turn off",
-          ja: "許可済み：AI はワークアウト、歩数、心拍数、睡眠を読み取れます。タップでオフにします", ko: "허용됨: AI가 운동, 걸음 수, 심박수, 수면을 읽을 수 있습니다. 눌러서 끄기" })
+      var scope = access().health;
+      state.textContent = scope === "device"
+        ? localText({ zh: "仅限手机上的模型：数据不会发给 AI 服务。点这里更改", "zh-Hant": "僅限手機上的模型：資料不會傳給 AI 服務。點這裡更改",
+          en: "On-device models only: nothing is sent to AI services. Tap to change",
+          ja: "デバイス上のモデルのみ：データは AI サービスに送信されません。タップして変更", ko: "기기 내 모델만: 데이터를 AI 서비스로 보내지 않습니다. 눌러서 변경" })
+        : scope === "any"
+        ? localText({ zh: "已允许：读到的数据会发给你使用的 AI 服务。点这里更改", "zh-Hant": "已允許：讀到的資料會傳給你使用的 AI 服務。點這裡更改",
+          en: "Allowed: what is read is sent to the AI service you use. Tap to change",
+          ja: "許可済み：読み取ったデータは使用中の AI サービスに送信されます。タップして変更", ko: "허용됨: 읽은 데이터를 사용 중인 AI 서비스로 보냅니다. 눌러서 변경" })
         : localText({ zh: "未允许：点这里授权", "zh-Hant": "未允許：點這裡授權", en: "Not allowed: tap to allow", ja: "未許可：タップして許可", ko: "허용되지 않음: 눌러서 허용" });
     };
     row.addEventListener("click", function () { bridge.requestPersonalAccess("health"); });

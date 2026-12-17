@@ -4,13 +4,13 @@ import UIKit
 /// Workouts, daily activity, heart rate and sleep from the Health app, where an Apple Watch's records
 /// arrive too (ios_adapter/health.py: read_health). It only reads.
 ///
-/// Off until the user agrees that the AI service they use gets what is read (App Store guidelines
-/// 5.1.2(i) and 5.1.3); then iOS asks which kinds the app may see. iOS does not tell an app what was
-/// refused: a refused kind looks like one without records. Called on the engine's threads, which may
-/// wait for the user's answer.
+/// Off until the user agrees, either for models on this iPhone only or also for the AI service they use
+/// (App Store guidelines 5.1.2(i) and 5.1.3); then iOS asks which kinds the app may see. iOS does not
+/// tell an app what was refused: a refused kind looks like one without records. Called on the engine's
+/// threads, which may wait for the user's answer.
 enum HealthReader {
     private static let store = HKHealthStore()
-    private static let allowedKey = "health_reading"
+    private static let scopeKey = "health_scope"
     private static let beatsPerMinute = HKUnit.count().unitDivided(by: .minute())
 
     /// One of the numbers `activity` gives per day, week or month.
@@ -57,11 +57,15 @@ enum HealthReader {
                 let request = JSON.object(try args.string(0)) ?? [:]
                 do {
                     try ensureAccess()
+                    // The model that asks, as the engine knows it; before any, the one in use.
+                    let elsewhere = (request["elsewhere"] as? NSNumber)?.boolValue ?? !onThisPhone(ProviderSettings.load().baseUrl)
+                    guard scope == .any || !elsewhere else { throw UserFacingError(onlyHere) }
                     return JSON.ok(try read(request))
                 } catch {
                     return JSON.failure(error.localizedDescription)
                 }
             },
+            "scope": { _ in scope.rawValue },
         ])
     }
 
@@ -69,23 +73,33 @@ enum HealthReader {
 
     static var available: Bool { HKHealthStore.isHealthDataAvailable() }
 
-    /// The user agreed to the AI reading Health data (and can take it back on 设备与工具).
-    private(set) static var allowed: Bool {
-        get { UserDefaults.standard.bool(forKey: allowedKey) }
-        set { UserDefaults.standard.set(newValue, forKey: allowedKey) }
+    /// Which models may see Health data: none, those on this iPhone, or also the AI service in use.
+    enum Scope: String { case off, device, any }
+
+    /// What the user chose (and can change on 设备与工具).
+    private(set) static var scope: Scope {
+        get { Scope(rawValue: UserDefaults.standard.string(forKey: scopeKey) ?? "") ?? .off }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: scopeKey) }
     }
+
+    /// The on-device model or Apple's: what they are sent does not leave the iPhone.
+    private static func onThisPhone(_ baseUrl: String) -> Bool {
+        if ProviderSettings.isEmbedded(baseUrl) { return true }
+        let host = AiConsent.host(of: baseUrl) ?? ""
+        return host == "localhost" || host == "::1" || host.hasPrefix("127.")
+    }
+
+    private static let onlyHere = "The user lets only models that run on this iPhone read Health data, and this conversation uses "
+        + "another one. Do not ask again in this task; tell them they can switch to an on-device model, or allow it under "
+        + "Device & tools > Health data"
 
     private enum Answer { case agreed, refused, notInFront }
     /// Main queue: the question is on screen.
     private static var asking = false
 
-    /// The row on 设备与工具: off takes effect at once, on asks first.
-    static func toggle(_ completion: @escaping () -> Void) {
+    /// The row on 设备与工具.
+    static func choose(_ completion: @escaping () -> Void) {
         DispatchQueue.main.async {
-            if allowed {
-                allowed = false
-                return completion()
-            }
             ask { answer in
                 guard answer == .agreed else { return completion() }
                 store.requestAuthorization(toShare: nil, read: kinds) { _, error in
@@ -98,14 +112,14 @@ enum HealthReader {
         }
     }
 
-    /// Says what is read and who gets it, before iOS asks about each kind.
+    /// Says what is read and lets the user choose who gets it, before iOS asks about each kind.
     // main queue
     private static func ask(_ done: @escaping (Answer) -> Void) {
         guard !asking, !AppLock.shared.covered, UIApplication.shared.applicationState == .active,
               let main = MainViewController.active else { return done(.notInFront) }
         asking = true
         let settings = ProviderSettings.load()
-        let ownDevice = ProviderSettings.isEmbedded(settings.baseUrl) || AiConsent.isOwnDevice(AiConsent.host(of: settings.baseUrl) ?? "")
+        let here = onThisPhone(settings.baseUrl)
         let service = AiConsent.serviceName(settings.baseUrl)
         let alert = UIAlertController(
             title: UiText.of("让 AI 读取「健康」数据？", "Let the AI read your Health data?"),
@@ -113,37 +127,41 @@ enum HealthReader {
                 """
                 你问到运动、步数、心率或睡眠时，AI 会读取「健康」App 里的相应记录，包括 Apple Watch 记下的数据。
 
-                \(ownDevice ? "现在用的模型在你自己的设备上运行，数据不会发给云端服务。换用云端 AI 服务后，读到的数据会发给该服务，用来回答你的问题。"
-                            : "读到的数据会作为对话内容发给你现在使用的 \(service)，用来回答你的问题；换用其他 AI 服务后，会发给那个服务。")
+                • 仅限手机上的模型：数据不会离开这台 iPhone。\(here ? "现在用的就是手机上的模型。" : "你现在用的是 \(service)，需要先换成手机上的模型。")
+                • 也允许 AI 服务：读到的数据会作为对话内容发给你使用的 AI 服务\(here ? "" : "（现在是 \(service)）")，用来回答你的问题。
 
-                只读取，不会修改「健康」里的数据。可以随时在「设备与工具」里关闭。
+                只读取，不会修改「健康」里的数据。可以随时在「设备与工具」里更改。
                 """,
                 """
                 When you ask about workouts, steps, heart rate or sleep, the AI reads those records from the Health app, including what your Apple Watch recorded.
 
-                \(ownDevice ? "The model you use now runs on your own device, so the data is not sent to a cloud service. If you switch to a cloud AI service, what is read is sent to that service to answer you."
-                            : "What is read is sent to \(service), the service you use now, as part of the conversation, to answer you; if you switch to another AI service, it goes to that one.")
+                • On-device models only: the data does not leave this iPhone. \(here ? "The model you use now runs on this iPhone." : "You are using \(service) now; switch to an on-device model first.")
+                • AI services too: what is read is sent to the AI service you use\(here ? "" : " (now \(service))") as part of the conversation, to answer you.
 
-                The app only reads; it changes nothing in Health. You can turn this off under Device & tools at any time.
+                The app only reads; it changes nothing in Health. You can change this under Device & tools at any time.
                 """),
             preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: UiText.of("不同意", "Don't Agree"), style: .cancel) { _ in
+        let choices: [(String, Scope)] = [(UiText.of("仅限手机上的模型", "On-Device Models Only"), .device),
+                                          (UiText.of("也允许 AI 服务", "Allow AI Services Too"), .any)]
+        for (title, choice) in choices {
+            alert.addAction(UIAlertAction(title: title, style: .default) { _ in
+                asking = false
+                scope = choice
+                done(.agreed)
+            })
+        }
+        alert.addAction(UIAlertAction(title: UiText.of("不允许", "Don't Allow"), style: .cancel) { _ in
             asking = false
+            scope = .off
             done(.refused)
         })
-        alert.addAction(UIAlertAction(title: UiText.of("同意", "Agree"), style: .default) { _ in
-            asking = false
-            allowed = true
-            done(.agreed)
-        })
-        alert.preferredAction = alert.actions.last
         main.topPresenter().present(alert, animated: true)
     }
 
     private static let openFirst = "The user has to allow this on the iPhone's screen first; ask them to open Agent Workspace there and then ask again"
 
     private static func ensureAccess() throws {
-        if !allowed {
+        if scope == .off {
             let done = DispatchSemaphore(value: 0)
             var answer = Answer.notInFront
             DispatchQueue.main.async {

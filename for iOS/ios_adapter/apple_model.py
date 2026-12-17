@@ -19,6 +19,7 @@ import json
 import sys
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import datetime
 from types import TracebackType
 from typing import Any
 
@@ -31,6 +32,8 @@ from agent_workspace.core.models import (
     Usage,
 )
 from agent_workspace.providers.base import ProviderError
+
+from . import health
 
 APPLE_BASE_URL = "http://127.0.0.1:8080/apple-intelligence/v1"
 APPLE_MODEL = "apple-on-device"
@@ -94,7 +97,9 @@ def _clip(text: str, limit: int) -> str:
 def _tools(request: ProviderRequest) -> list[dict[str, Any]]:
     offered = {tool.name: tool for tool in request.tools}
     chosen = []
-    for name in _TOOLS:
+    asked = next((message.content for message in reversed(request.messages) if message.role is Role.USER), "")
+    # Only for a request about it: its description takes the place of another tool.
+    for name in (health.NAME, *_TOOLS) if health.REQUEST.search(asked) else _TOOLS:
         tool = offered.get(name)
         if tool is None:
             continue
@@ -153,7 +158,7 @@ def build_payload(request: ProviderRequest, request_id: str) -> dict[str, Any]:
         prompt = "Conversation so far:\n" + "\n".join(lines) + "\n\n" + prompt
     payload: dict[str, Any] = {
         "request_id": request_id,
-        "instructions": _INSTRUCTIONS,
+        "instructions": f"{_INSTRUCTIONS} Today is {datetime.now():%A, %Y-%m-%d}.",
         "prompt": prompt,
         "tools": _tools(request),
     }

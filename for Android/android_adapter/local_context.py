@@ -118,6 +118,15 @@ _INTENTS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         re.compile(r"日程|日历|行程|约会|开会|calendar|appointment", re.IGNORECASE),
         ("list_calendar_events", "add_calendar_event"),
     ),
+    (
+        # iOS only; where there is no such tool this changes nothing.
+        re.compile(
+            r"健康数据|运动|锻炼|健身|跑步|步数|多少步|心率|心跳|睡眠|睡得|睡了|卡路里|"
+            r"\bhealth data\b|workouts?\b|\bsteps\b|heart rate|\bsleep\b|\bslept\b",
+            re.IGNORECASE,
+        ),
+        ("read_health",),
+    ),
 )
 _MAX_SESSION_STATES = 128
 
