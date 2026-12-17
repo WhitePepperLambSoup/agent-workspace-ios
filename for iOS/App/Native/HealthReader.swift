@@ -414,12 +414,9 @@ enum HealthReader {
         for (name, metric) in metrics where !metric.type.is(compatibleWith: metric.unit) {
             throw UserFacingError("\(name) has the wrong unit")
         }
-        #if targetEnvironment(simulator)
-        let everything = true
-        #else
-        let everything = allowed && status == .unnecessary
+        #if !targetEnvironment(simulator)
+        guard allowed, status == .unnecessary else { return report }
         #endif
-        guard everything else { return report }
         let to = Date()
         let from = calendar.startOfDay(for: to.addingTimeInterval(-6 * 86_400))
         func count(_ name: String, _ work: () throws -> Int) {

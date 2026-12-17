@@ -292,6 +292,9 @@
     addIosNotes();
     addOpenBrowser();
     addHealthRow();
+    // The list of some ninety tools comes last on 设备与工具, after what can be set there.
+    var tools = document.getElementById("doctorTools");
+    if (tools) tools.parentNode.appendChild(tools);
     addPrivacy();
     addSelfCheck();
   });

@@ -207,10 +207,53 @@ struct ConversationView: View {
     private var title: String {
         model.state.conversations?.first { $0.id == sessionId }?.title ?? L.of("对话", "Conversation")
     }
+    private var waiting: WatchTask? { unfinished.first { $0.state == "waiting_approval" } }
     /// What the messages depend on: they are read again when a task begins, gets on or ends.
     private var progress: String { tasks.map { "\($0.id) \($0.state) \($0.steps)" }.joined(separator: "\n") }
 
     var body: some View {
+        Group {
+            if let waiting {
+                request(waiting)
+            } else {
+                conversation
+            }
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: progress) { model.read(sessionId) }
+        .task(id: unfinished.isEmpty) {
+            // The phone is asked while someone looks: a task begun from the watch also goes on then.
+            while !unfinished.isEmpty {
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+                if Task.isCancelled { return }
+                model.refresh()
+            }
+        }
+    }
+
+    /// A step that waits for the user has the screen to itself, from its first line.
+    private func request(_ task: WatchTask) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                if !task.prompt.isEmpty {
+                    Text(task.prompt)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                ApprovalView(task: task)
+                if let notice = model.notice {
+                    Text(notice)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var conversation: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 if messages.isEmpty {
@@ -238,9 +281,6 @@ struct ConversationView: View {
                         Text(L.state(task.state) + steps(task))
                             .font(.footnote)
                     }
-                    if task.state == "waiting_approval" {
-                        ApprovalView(task: task)
-                    }
                 }
                 if unfinished.isEmpty, let error = tasks.first?.error {
                     Text(error)
@@ -265,17 +305,6 @@ struct ConversationView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .defaultScrollAnchor(.bottom)
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .task(id: progress) { model.read(sessionId) }
-        .task(id: unfinished.isEmpty) {
-            // The phone is asked while someone looks: a task begun from the watch also goes on then.
-            while !unfinished.isEmpty {
-                try? await Task.sleep(nanoseconds: 4_000_000_000)
-                if Task.isCancelled { return }
-                model.refresh()
-            }
-        }
     }
 
     private func said(_ prompt: String) -> Bool {
