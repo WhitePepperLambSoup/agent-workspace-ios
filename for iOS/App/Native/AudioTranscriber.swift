@@ -13,22 +13,9 @@ enum AudioTranscriber {
         JSON.string(["ok": false, "code": code, "error": message])
     }
 
-    /// The recognizer for the phone's language (zh-Hans-CN → zh-CN), else English.
+    /// The recognizer for the language speech follows (SpeechLanguage), else the next one iOS has.
     private static func recognizer() -> SFSpeechRecognizer? {
-        var candidates: [String] = []
-        if let preferred = Locale.preferredLanguages.first {
-            let locale = Locale(identifier: preferred)
-            let language = locale.language.languageCode?.identifier ?? "zh"
-            let region = locale.region?.identifier
-            if language == "zh" {
-                candidates.append(region == "TW" || region == "HK" || locale.language.script?.identifier == "Hant" ? "zh-TW" : "zh-CN")
-            } else if let region {
-                candidates.append("\(language)-\(region)")
-            }
-            candidates.append(language)
-        }
-        candidates.append("en-US")
-        for identifier in candidates {
+        for identifier in SpeechLanguage.candidates() {
             if let recognizer = SFSpeechRecognizer(locale: Locale(identifier: identifier)) { return recognizer }
         }
         return nil

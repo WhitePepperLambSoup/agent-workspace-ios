@@ -7,11 +7,16 @@ import UIKit
 /// Closing without text tells the page (agent-voice-input, ended), which ends the conversation.
 ///
 /// Recognition runs on the device when iOS has a model for the language, else through Apple's
-/// service like the keyboard's dictation.
+/// service like the keyboard's dictation. The language is SpeechLanguage's; the sheet's language
+/// button changes it and starts listening again.
 final class VoiceInputController: UIViewController {
     private weak var main: MainViewController?
     private let statusLabel = UILabel()
     private let textLabel = UILabel()
+    private let languageButton = UIButton(type: .system)
+    /// Each start of listening; answers from an earlier one are ignored.
+    private var round = 0
+    private var tapped = false
     private let audio = AVAudioEngine()
     private var recognizer: SFSpeechRecognizer?
     private var request: SFSpeechAudioBufferRecognitionRequest?
@@ -27,7 +32,7 @@ final class VoiceInputController: UIViewController {
         controller.main = main
         controller.modalPresentationStyle = .pageSheet
         if let sheet = controller.sheetPresentationController {
-            sheet.detents = [.custom { _ in 260 }]
+            sheet.detents = [.custom { _ in 300 }]
             sheet.prefersGrabberVisible = true
         }
         main.topPresenter().present(controller, animated: true)
@@ -55,7 +60,15 @@ final class VoiceInputController: UIViewController {
         let buttons = UIStackView(arrangedSubviews: [cancel, done])
         buttons.distribution = .fillEqually
 
-        let stack = UIStackView(arrangedSubviews: [statusLabel, textLabel, buttons])
+        languageButton.showsMenuAsPrimaryAction = true
+        languageButton.setImage(UIImage(systemName: "globe"), for: .normal)
+        languageButton.titleLabel?.font = .preferredFont(forTextStyle: .footnote)
+        languageButton.accessibilityHint = UiText.of("选择识别的语言", "Chooses the language to recognize")
+        // While the user picks, silence does not close the sheet.
+        languageButton.addAction(UIAction { [weak self] _ in self?.silence?.invalidate() }, for: .menuActionTriggered)
+        updateLanguageButton()
+
+        let stack = UIStackView(arrangedSubviews: [languageButton, statusLabel, textLabel, buttons])
         stack.axis = .vertical
         stack.spacing = 18
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -99,10 +112,33 @@ final class VoiceInputController: UIViewController {
         }
     }
 
+    private func updateLanguageButton() {
+        let current = SpeechLanguage.current()
+        languageButton.setTitle(" " + SpeechLanguage.displayName(current), for: .normal)
+        let actions = SpeechLanguage.choices().map { identifier in
+            UIAction(title: SpeechLanguage.displayName(identifier), state: identifier == current ? .on : .off) { [weak self] _ in
+                self?.switchLanguage(to: identifier)
+            }
+        }
+        languageButton.menu = UIMenu(title: UiText.of("识别的语言", "Language to recognize"), children: actions)
+    }
+
+    /// Kept for the next time; what was heard so far is dropped and listening starts again.
+    private func switchLanguage(to identifier: String) {
+        SpeechLanguage.chosen = identifier
+        updateLanguageButton()
+        guard !finished else { return }
+        stopAudio()
+        heard = ""
+        textLabel.text = ""
+        statusLabel.textColor = .secondaryLabel
+        listen()
+    }
+
     private func listen() {
-        let language = Locale.preferredLanguages.first ?? "zh-CN"
-        let locale = language.hasPrefix("zh") ? Locale(identifier: language.contains("Hant") ? "zh-TW" : "zh-CN") : Locale(identifier: language)
-        guard let recognizer = SFSpeechRecognizer(locale: locale) ?? SFSpeechRecognizer(), recognizer.isAvailable else {
+        round += 1
+        let round = self.round
+        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: SpeechLanguage.current())), recognizer.isAvailable else {
             fail(UiText.of("现在不能语音识别，稍后再试", "Speech recognition is not available right now; try again later"))
             return
         }
@@ -120,6 +156,7 @@ final class VoiceInputController: UIViewController {
             input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { [weak request] buffer, _ in
                 request?.append(buffer)
             }
+            tapped = true
             audio.prepare()
             try audio.start()
         } catch {
@@ -129,7 +166,7 @@ final class VoiceInputController: UIViewController {
         statusLabel.text = UiText.of("请说话，说完会自动结束", "Speak; it stops when you pause")
         task = recognizer.recognitionTask(with: request) { [weak self] result, error in
             DispatchQueue.main.async {
-                guard let self, !self.finished else { return }
+                guard let self, !self.finished, self.round == round else { return }
                 if let result {
                     self.heard = result.bestTranscription.formattedString
                     self.textLabel.text = self.heard
@@ -162,9 +199,10 @@ final class VoiceInputController: UIViewController {
     private func stopAudio() {
         silence?.invalidate()
         limit?.invalidate()
-        if audio.isRunning {
-            audio.stop()
+        if audio.isRunning { audio.stop() }
+        if tapped {
             audio.inputNode.removeTap(onBus: 0)
+            tapped = false
         }
         request?.endAudio()
         task?.cancel()

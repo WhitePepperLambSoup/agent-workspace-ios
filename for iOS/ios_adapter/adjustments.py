@@ -248,7 +248,8 @@ def _adjust_speech_tools(module: ModuleType) -> None:
         module,
         "TranscribeAudioTool",
         "Transcribe speech in a workspace audio or video file (m4a, aac, mp3, wav, flac, caf, mp4, "
-        "mov) to text with the iPhone's on-device speech recognition, in the phone's language; the "
+        "mov) to text with the iPhone's on-device speech recognition, in the language chosen for voice "
+        "input (the app's language unless the user picked another); the "
         "audio is not uploaded. Returns the text and timed segments. For long recordings it covers "
         "max_seconds per call; continue from next_start_seconds when complete is false.",
     )

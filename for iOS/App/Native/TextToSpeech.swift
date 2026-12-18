@@ -28,22 +28,25 @@ final class TextToSpeech: NSObject, AVSpeechSynthesizerDelegate {
 
     private static let lookup = VoiceLookup()
 
+    /// The language replies are read in when the text does not say (SpeechLanguage).
+    private static var usual: String { SpeechLanguage.voiceName(SpeechLanguage.preferred()) }
+
     /// Starts looking up the voice in the background (at launch, before the engine asks).
     static func prepare() {
-        _ = lookup.voice(waiting: 0)
+        _ = lookup.voice(for: usual, waiting: 0)
     }
 
     func statusJson() -> String {
         // Unknown after the wait: counted as ready, since iOS has a voice for its own languages;
         // speaking then uses the system's default voice if the lookup has still not answered.
-        let (finished, voice) = Self.lookup.voice(waiting: 2)
+        let (finished, voice) = Self.lookup.voice(for: Self.usual, waiting: 2)
         return locked {
             JSON.string([
                 "initialized": true,
                 "ready": !finished || voice != nil,
                 "reason": jsonValue(finished && voice == nil ? "No system voice for this language: add one in iOS Settings → Accessibility → Spoken Content → Voices" : nil),
                 "engine": "AVSpeechSynthesizer",
-                "locale": jsonValue(Locale.preferredLanguages.first),
+                "locale": Self.usual,
                 "voice": jsonValue(voice?.name),
                 "voice_locale": jsonValue(voice?.language),
                 "voice_pending": !finished,
@@ -69,7 +72,8 @@ final class TextToSpeech: NSObject, AVSpeechSynthesizerDelegate {
 
     /// `rate`: 1 is the normal speed; 长辈模式 reads a little slower.
     func startSpeak(_ id: String, _ text: String, rate: Double) -> String {
-        let (finished, voice) = Self.lookup.voice(waiting: 5)
+        // The text's own language: a Chinese reply gets a Chinese voice on a phone set to English.
+        let (finished, voice) = Self.lookup.voice(for: SpeechLanguage.voiceLanguage(for: text), waiting: 5)
         let refusal: String? = locked {
             guard !finished || voice != nil else { return "No system voice for this language" }
             guard id.range(of: "^[a-zA-Z0-9-]{1,64}$", options: .regularExpression) != nil, !text.isEmpty,
@@ -171,35 +175,30 @@ final class TextToSpeech: NSObject, AVSpeechSynthesizerDelegate {
 /// engine's start for 75 s once and for over 8 minutes another time (the engine asks for the
 /// speech status while it builds its tools), and the old lookup on the main thread before
 /// speaking could freeze the app the same way. The lookup runs once per language on a background
-/// queue; callers wait a bounded time.
+/// queue and is kept; callers wait a bounded time.
 private final class VoiceLookup {
     private let condition = NSCondition()
-    private var language: String?
-    private var finished = false
-    private var found: AVSpeechSynthesisVoice?
+    private var started: Set<String> = []
+    /// Lookups that are over, with the voice found or nil.
+    private var found: [String: AVSpeechSynthesisVoice?] = [:]
 
     /// Whether the lookup has finished, and the voice it found, after waiting at most `seconds`.
-    func voice(waiting seconds: TimeInterval) -> (finished: Bool, voice: AVSpeechSynthesisVoice?) {
-        let wanted = Locale.preferredLanguages.first ?? "zh-CN"
+    func voice(for language: String, waiting seconds: TimeInterval) -> (finished: Bool, voice: AVSpeechSynthesisVoice?) {
         condition.lock()
         defer { condition.unlock() }
-        if language != wanted {
-            language = wanted
-            finished = false
-            found = nil
+        if !started.contains(language) {
+            started.insert(language)
             DispatchQueue.global(qos: .utility).async { [self] in
-                let voice = TextToSpeech.findVoice(for: wanted)
+                let voice = TextToSpeech.findVoice(for: language)
                 condition.lock()
-                if language == wanted {
-                    found = voice
-                    finished = true
-                    condition.broadcast()
-                }
+                found[language] = .some(voice)
+                condition.broadcast()
                 condition.unlock()
             }
         }
         let deadline = Date().addingTimeInterval(seconds)
-        while !finished, condition.wait(until: deadline) {}
-        return (finished, found)
+        while found[language] == nil, condition.wait(until: deadline) {}
+        if let voice = found[language] { return (true, voice) }
+        return (false, nil)
     }
 }

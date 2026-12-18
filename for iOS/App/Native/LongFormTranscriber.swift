@@ -73,11 +73,12 @@ enum LongFormTranscriber {
         SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [], attributeOptions: [.audioTimeRange])
     }
 
-    /// The phone's language as the model has it (zh-Hans-CN → zh-CN), else English.
+    /// The language speech follows (SpeechLanguage) as the model has it, else the next one it has.
     private static func locale() async -> Locale? {
-        let preferred = Locale.preferredLanguages.first.map { Locale(identifier: $0) } ?? Locale(identifier: "en-US")
-        if let match = await SpeechTranscriber.supportedLocale(equivalentTo: preferred) { return match }
-        return await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US"))
+        for identifier in SpeechLanguage.candidates() {
+            if let match = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: identifier)) { return match }
+        }
+        return nil
     }
 
     /// One chunk: cut out to m4a, then read by a fresh analyzer. Times are the chunk's own.

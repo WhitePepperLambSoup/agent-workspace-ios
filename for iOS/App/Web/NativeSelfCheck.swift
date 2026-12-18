@@ -17,7 +17,8 @@ enum NativeSelfCheck {
         "check_page", "browser",
         "pairing code from a picture", "files for a computer", "computers nearby", "share inbox", "device link notice",
         "schedule notices", "widgets", "system alarms", "trigger from an automation", "local models", "python sandbox",
-        "python packages from the network", "python network", "apple model", "apple watch", "health", "store readiness",
+        "python packages from the network", "python network", "apple model", "apple watch", "health", "speech language",
+        "store readiness",
         "background run", "requests without the app",
     ]
 
@@ -510,6 +511,7 @@ enum NativeSelfCheck {
         }
         // Workouts and the rest from the Health app (HealthReader): how many records, not what they say.
         record("health") { try HealthReader.check() }
+        record("speech language") { try speechLanguage() }
         record("store readiness") { try storeReadiness() }
         // Whether the system lets a task go on after the user leaves the app (BackgroundRun), and
         // whether the next launch could tell how this run ended (RunRecord).
@@ -700,6 +702,22 @@ enum NativeSelfCheck {
 
     /// What App Review looks at that the app itself can see: folders that can be fetched again stay
     /// out of backups, both privacy manifests are in the bundle, and where updates come from.
+    /// Which language voice input listens in and replies are read in; changes nothing.
+    private static func speechLanguage() throws -> [String: Any] {
+        let names = ["zh-Hans-AU": "zh-CN", "zh-Hans-CN": "zh-CN", "zh-Hant-TW": "zh-TW", "zh-Hant-HK": "zh-HK",
+                     "zh-Hant": "zh-TW", "yue-Hant-HK": "zh-HK", "en-AU": "en-AU", "ja-JP": "ja-JP"]
+        for (system, expected) in names where SpeechLanguage.recognizerName(system) != expected {
+            throw Failure("\(system) became \(SpeechLanguage.recognizerName(system)), not \(expected)")
+        }
+        guard SpeechLanguage.isSupported("zh-CN") else { throw Failure("no recognizer for zh-CN") }
+        let chinese = SpeechLanguage.voiceLanguage(for: "帮我把这周的跑步记录整理成表格，按日期排好。")
+        let english = SpeechLanguage.voiceLanguage(for: "Put this week's runs in a table, sorted by date.")
+        guard chinese.hasPrefix("zh") else { throw Failure("a Chinese reply would be read as \(chinese)") }
+        guard english.hasPrefix("en") else { throw Failure("an English reply would be read as \(english)") }
+        return ["listens_in": SpeechLanguage.current(), "tried": SpeechLanguage.candidates(),
+                "offered": SpeechLanguage.choices(), "chinese_voice": chinese, "english_voice": english]
+    }
+
     private static func storeReadiness() throws -> [String: Any] {
         BackupExclusion.apply()
         let folders = BackupExclusion.status()
