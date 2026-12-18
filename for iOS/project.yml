@@ -106,6 +106,18 @@ targets:
           # A bundle without the standard library's extension modules starts and fails at import.
           ls "$CODESIGNING_FOLDER_PATH"/python/lib/python3.*/lib-dynload/math.*.fwork > /dev/null
           ls "$CODESIGNING_FOLDER_PATH"/Frameworks/math.framework/math > /dev/null
+          # App Store Connect refuses a framework that links OpenSSL without a privacy manifest
+          # (ITMS-91061; scripts/prepare_python.sh).
+          # The extension modules' frameworks are the ones with an .origin file.
+          for origin in "$CODESIGNING_FOLDER_PATH"/Frameworks/*.framework/*.origin; do
+            framework="$(dirname "$origin")"
+            binary="$framework/$(basename "$framework" .framework)"
+            if grep -q --binary-files=text "OpenSSL" "$binary" && [ ! -f "$framework/PrivacyInfo.xcprivacy" ]; then
+              echo "error: $(basename "$framework") links OpenSSL and has no PrivacyInfo.xcprivacy" >&2
+              exit 1
+            fi
+          done
+          test -f "$CODESIGNING_FOLDER_PATH"/Frameworks/_ssl.framework/PrivacyInfo.xcprivacy
 
   # Home Screen and Lock Screen widgets, Control Center controls and the running task's Live
   # Activity. iOS 18 and later (controls); on iOS 17 the app runs without them.

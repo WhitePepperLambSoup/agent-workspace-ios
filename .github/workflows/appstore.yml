@@ -184,6 +184,11 @@ jobs:
           done
           codesign -d --entitlements - --xml "$app" 2> /dev/null | grep -q com.apple.developer.healthkit \
             || { echo "error: no HealthKit in the app; turn it on for the App ID (docs/app-store.md)" >&2; exit 1; }
+          # ITMS-91061: the modules that link OpenSSL carry its privacy manifest.
+          for module in _hashlib _ssl; do
+            test -f "$app/Frameworks/$module.framework/PrivacyInfo.xcprivacy" \
+              || { echo "error: no privacy manifest in $module.framework" >&2; exit 1; }
+          done
           echo "ok"
 
       - name: Upload to App Store Connect

@@ -52,6 +52,20 @@ if grep -rl --binary-files=text "itms-services" "$SUPPORT_DIR/Python.xcframework
     exit 1
 fi
 
+# Modules that link OpenSSL need its privacy manifest (ITMS-91061): scripts/OpenSSL.xcprivacy is
+# OpenSSL's own (os-dep/Apple/PrivacyInfo.xcprivacy), as the package carries it. The package's build copies
+# _hashlib.xcprivacy and _ssl.xcprivacy only after the slices' lib-dynload was copied, so the
+# released package has none. Python's helper (install_dylib in build/utils.sh) moves a
+# <module>.xcprivacy beside the .so into the module's framework as PrivacyInfo.xcprivacy.
+find "$SUPPORT_DIR/Python.xcframework" -type d -name lib-dynload -print0 | while IFS= read -r -d '' dynload; do
+    for module in _hashlib _ssl; do
+        if ls "$dynload/$module".*.so > /dev/null 2>&1; then
+            cp "$IOS_DIR/scripts/OpenSSL.xcprivacy" "$dynload/$module.xcprivacy"
+            echo "Privacy manifest for $dynload/$module"
+        fi
+    done
+done
+
 # All engine dependencies are pure Python, so one package set serves device and simulator.
 packages="$BUILD_DIR/app_packages"
 rm -rf "$packages"
