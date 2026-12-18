@@ -1,0 +1,6 @@
+Please try in this build:
+• Running in the background: start a task that takes a few minutes, go to the Home Screen or lock the phone without swiping the app away in the app switcher, and come back after a few minutes to see whether the task went on or finished.
+• Apple Watch: follow a task, approve an action and continue a conversation on the watch.
+• Health data: ask "How many steps did I take this week?" and choose whether only on-device models or also the AI service may read it.
+
+Known problem: on a phone whose system language is English, the app's voice input listens in English; this is fixed in the next build. Meanwhile, switch the keyboard to the language you speak and use the keyboard's dictation.

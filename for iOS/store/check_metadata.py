@@ -14,7 +14,9 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent / "metadata"
 LANGUAGES = ("zh-Hans", "en-US")
-CHARACTERS = {"name": 30, "subtitle": 30, "promotional_text": 170, "description": 4000}
+CHARACTERS = {"name": 30, "subtitle": 30, "promotional_text": 170, "description": 4000,
+              # TestFlight's test information, for testers outside the team.
+              "beta_description": 4000, "beta_what_to_test": 4000}
 KEYWORD_BYTES = 100
 REVIEW_NOTES_BYTES = 4000
 SCREENSHOTS = BASE.parent / "screenshots"
@@ -88,11 +90,12 @@ def main() -> int:
         for field in ("support_url", "privacy_url"):
             if not read(folder / f"{field}.txt").startswith("https://"):
                 problems.append(f"{language} {field} is not an https address")
+    for name in ("review_notes", "beta_review_notes"):
+        size = len(read(BASE / f"{name}.txt").encode("utf-8"))
+        print(f"{name}: {size}/{REVIEW_NOTES_BYTES} bytes")
+        if size > REVIEW_NOTES_BYTES:
+            problems.append(f"{name}: {size} bytes, limit {REVIEW_NOTES_BYTES}")
     notes = read(BASE / "review_notes.txt")
-    size = len(notes.encode("utf-8"))
-    print(f"review notes: {size}/{REVIEW_NOTES_BYTES} bytes")
-    if size > REVIEW_NOTES_BYTES:
-        problems.append(f"review notes: {size} bytes, limit {REVIEW_NOTES_BYTES}")
     if "--submit" in sys.argv[1:] and re.search(r"\[[A-Z ]+\]", notes):
         problems.append("the review notes still have placeholders")
     problems += check_screenshots()

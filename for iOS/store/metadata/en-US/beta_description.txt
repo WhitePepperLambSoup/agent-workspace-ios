@@ -1,0 +1,9 @@
+Agent Workspace is an AI agent that runs on iPhone and iPad. Describe what you want done and it reads and writes files, looks things up and runs code until the task is finished. Every step is shown.
+
+You need a model first. There are two options:
+• Enter an API key for your own model service: OpenAI-compatible endpoints, Anthropic, Gemini, or Ollama on your local network. The service bills you for usage.
+• Download a model in the app and run it on the device, with no key and no connection. It is less capable than cloud models.
+
+The app is free, with no ads, no in-app purchases and no account to create.
+
+This is a beta: features are still changing and things may go wrong. To report a problem, take a screenshot and send it as TestFlight feedback, or export the logs under Menu → About and updates → Export diagnostic logs and post them on GitHub Issues. Keys are masked in the logs, but parts of your tasks may remain, so check the file first.
