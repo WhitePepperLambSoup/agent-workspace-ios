@@ -5,17 +5,22 @@
 ## 一次性准备（账号主人自己做）
 
 1. 加入 Apple Developer Program，记下团队 ID（Membership 页面的 Team ID）。
-2. 在 developer.apple.com → 证书、标识符和描述文件 → 标识符 里先登记 App Group，再登记四个 App ID（都选"明确"）：
+2. 在 developer.apple.com → 证书、标识符和描述文件 → 标识符 里先登记 App Group 和 iCloud 容器，再登记四个 App ID（都选"明确"）：
 
    | 标识符 | 类型 | 功能 |
    |---|---|---|
    | `group.io.github.whitepepperlambsoup.agentworkspace` | App Group | |
-   | `io.github.whitepepperlambsoup.agentworkspace` | App ID（主程序） | App Groups，选上面的组；HealthKit |
+   | `iCloud.io.github.whitepepperlambsoup.agentworkspace` | iCloud Containers | |
+   | `io.github.whitepepperlambsoup.agentworkspace` | App ID（主程序） | App Groups，选上面的组；HealthKit；iCloud（点 Configure 选上面的 iCloud 容器）；Increased Memory Limit；Extended Virtual Address Space |
    | `io.github.whitepepperlambsoup.agentworkspace.widgets` | App ID（小组件） | App Groups，选上面的组 |
    | `io.github.whitepepperlambsoup.agentworkspace.share` | App ID（分享扩展） | App Groups，选上面的组 |
    | `io.github.whitepepperlambsoup.agentworkspace.watchkitapp` | App ID（手表 App） | 不勾 |
 
    然后在 App Store Connect 新建 App，套装 ID 选主程序的那个。
+
+   主程序的 App ID 已经登记过的，只补 iCloud：先在 iCloud Containers 里登记容器，再打开主程序 App ID，勾上 iCloud，点 Configure 选这个容器，保存。iCloud 用来在用户的 iPhone 和 iPad 之间同步对话（文件，不用 CloudKit 数据库，所以不需要在 CloudKit 控制台里部署任何东西）。没有它，`appstore.yml` 在检查签名那一步会停下并说明原因。
+
+   同样只需补一次的还有 Increased Memory Limit 和 Extended Virtual Address Space：在主程序 App ID 的功能列表里勾上这两项，保存。内存较大的 iPhone 和 iPad 靠它们才能加载 Qwen3.5 4B、9B 和 Gemma 4 E4B 这些较大的本地模型（`ios_adapter/larger_models.py`）。
 3. App Store Connect → 用户和访问 → 集成 → App Store Connect API，新建一个**管理（Admin）**角色的密钥，下载 `.p8` 文件（只能下载一次），记下密钥 ID 和 Issuer ID。
 4. 在 GitHub 仓库 Settings → Secrets and variables → Actions 里添加：
 

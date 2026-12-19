@@ -41,6 +41,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         PythonSandbox.register(registry)
         ModelRelay.register(registry)
         AiConsent.register(registry)
+        CloudSync.register(registry)
         TaskMonitor.register(registry)
         NotificationReply.registerCategory()
         registry.install()

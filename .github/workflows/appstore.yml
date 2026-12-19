@@ -184,6 +184,10 @@ jobs:
           done
           codesign -d --entitlements - --xml "$app" 2> /dev/null | grep -q com.apple.developer.healthkit \
             || { echo "error: no HealthKit in the app; turn it on for the App ID (docs/app-store.md)" >&2; exit 1; }
+          codesign -d --entitlements - --xml "$app" 2> /dev/null | grep -q iCloud.io.github.whitepepperlambsoup.agentworkspace \
+            || { echo "error: no iCloud container in the app; turn iCloud on for the App ID with the container iCloud.io.github.whitepepperlambsoup.agentworkspace (docs/app-store.md)" >&2; exit 1; }
+          codesign -d --entitlements - --xml "$app" 2> /dev/null | grep -q com.apple.developer.kernel.increased-memory-limit \
+            || { echo "error: no larger memory limit in the app; turn on Increased Memory Limit and Extended Virtual Address Space for the App ID (docs/app-store.md)" >&2; exit 1; }
           # ITMS-91061: the modules that link OpenSSL carry its privacy manifest.
           for module in _hashlib _ssl; do
             test -f "$app/Frameworks/$module.framework/PrivacyInfo.xcprivacy" \

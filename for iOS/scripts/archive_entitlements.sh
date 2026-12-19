@@ -32,4 +32,8 @@ for code in "$app" "$app"/PlugIns/*.appex; do
 done
 [[ "$(codesign -d --entitlements - --xml "$app" 2> /dev/null)" == *com.apple.developer.healthkit* ]] \
   || { echo "error: no HealthKit in the app" >&2; exit 1; }
+[[ "$(codesign -d --entitlements - --xml "$app" 2> /dev/null)" == *iCloud.io.github.whitepepperlambsoup.agentworkspace* ]] \
+  || { echo "error: no iCloud container in the app" >&2; exit 1; }
+[[ "$(codesign -d --entitlements - --xml "$app" 2> /dev/null)" == *com.apple.developer.kernel.increased-memory-limit* ]] \
+  || { echo "error: no larger memory limit in the app" >&2; exit 1; }
 echo "ok: $count frameworks, $(ls -d "$app"/PlugIns/*.appex | wc -l | tr -d ' ') extensions, the watch app and the app"

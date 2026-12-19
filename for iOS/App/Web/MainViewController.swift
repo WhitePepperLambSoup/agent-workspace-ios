@@ -78,6 +78,10 @@ final class MainViewController: UIViewController {
             self?.dispatchPageEvent("agent-task-elsewhere", detail: ["session_id": note.userInfo?["session_id"] as? String ?? "",
                                                                     "task_id": note.userInfo?["task_id"] as? String ?? ""])
         }
+        // Conversations iCloud brought from the user's other devices (CloudSync).
+        NotificationCenter.default.addObserver(forName: .conversationsSynced, object: nil, queue: .main) { [weak self] note in
+            self?.dispatchPageEvent("agent-conversations-synced", detail: ["session_ids": note.userInfo?["session_ids"] as? [String] ?? []])
+        }
         // A tapped device link notice: its conversation, the computer's page or the hand-off list.
         NotificationCenter.default.addObserver(forName: .deviceLinkNoticeOpened, object: nil, queue: .main) { [weak self] note in
             guard self?.isActiveWindow == true else { return }

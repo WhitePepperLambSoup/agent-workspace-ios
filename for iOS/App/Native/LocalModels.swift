@@ -19,6 +19,10 @@ enum LocalModels {
                                                 sha256: "56e4c6cfe73b0c82e3e82bc518d7591997e61d81f723fc41a586f4fa69ea2453")
     private static let mediumVision = Projection(id: "qwen3.5-2b-vision-f16", bytes: 668227264,
                                                  sha256: "7035e9cb8d7c6a9681d07eef9a364783e86ea4cd73faab2eabb4f43a101830c7")
+    private static let largeVision = Projection(id: "qwen3.5-4b-vision-f16", bytes: 672423616,
+                                                sha256: "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864")
+    private static let largestVision = Projection(id: "qwen3.5-9b-vision-f16", bytes: 918166080,
+                                                  sha256: "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f")
 
     static func register(_ registry: NativeRegistry) {
         registry.register("LocalModelBridge", [
@@ -48,6 +52,7 @@ enum LocalModels {
             "acceleratorStatus": { _ in JSON.string(LocalModels.acceleratorStatus()) },
             "setAccelerator": { args in JSON.string(try LocalModels.setAccelerator(try args.string(0))) },
             "retryGpu": { _ in JSON.string(LocalModels.retryGpu()) },
+            "memoryLimit": { _ in LocalModels.memoryLimit() },
             // Knowledge-base vectors as base64: the bridge carries JSON, which has no bytes.
             "embedBase64": { args in try LocalModels.embedBase64(try args.string(0), try args.string(1), args.int(2)) },
             "similaritiesBase64": { args in
@@ -413,6 +418,18 @@ enum LocalModels {
         return Memory(available: available, total: total, low: available < LocalModelMemory.ramHeadroomBytes)
     }
 
+    /// What iOS lets the app use in all (what it may still allocate plus what it holds already) and
+    /// the device's memory. The engine offers the larger models where they fit
+    /// (ios_adapter/larger_models.py); the App Store build asks for the larger limit
+    /// (com.apple.developer.kernel.increased-memory-limit in scripts/store.entitlements).
+    static func memoryLimit() -> [String: Any] {
+        let physical = Int(clamping: ProcessInfo.processInfo.physicalMemory)
+        let available = Int(os_proc_available_memory())
+        // 0 where no app limit applies (the Simulator).
+        let limit = available > 0 ? available + RunRecord.megabytes() * 1_048_576 : physical / 2
+        return ["limit": limit, "physical": physical]
+    }
+
     /// The thermal state on Android's thermal status scale.
     private static func thermalStatus() -> Int {
         switch ProcessInfo.processInfo.thermalState {
@@ -490,6 +507,8 @@ enum LocalModels {
     private static func visionProjection(for modelId: String) -> Projection? {
         if modelId.hasPrefix("qwen3.5-0.8b-") { return smallVision }
         if modelId.hasPrefix("qwen3.5-2b-") { return mediumVision }
+        if modelId.hasPrefix("qwen3.5-4b-") { return largeVision }
+        if modelId.hasPrefix("qwen3.5-9b-") { return largestVision }
         return nil
     }
 
@@ -521,7 +540,7 @@ enum LocalModels {
             let weights = try privateModelPath(paths, modelId, defaultModelPath(paths, modelId))
             // Planning only reads: a kept context's memory counts as usable, because generation
             // frees it before it allocates another.
-            guard let weightsSize = LocalModelFiles.regularFileSize(weights), (16...(3 << 30)).contains(weightsSize) else {
+            guard let weightsSize = LocalModelFiles.regularFileSize(weights), (16...(6 << 30)).contains(weightsSize) else {
                 throw LocalModelRequestError("model_not_installed", "The selected local Qwen model is not installed")
             }
             let memory = currentMemory()
@@ -766,7 +785,7 @@ enum LocalModels {
             }
             let expected = try privateModelPath(paths, id, request["model_path"])
             request["model_path"] = expected
-            guard let modelSize = LocalModelFiles.regularFileSize(expected), (16...(3 << 30)).contains(modelSize) else {
+            guard let modelSize = LocalModelFiles.regularFileSize(expected), (16...(6 << 30)).contains(modelSize) else {
                 throw LocalModelRequestError("model_not_installed", "The selected local Qwen model is not installed")
             }
             let engine = engineStatus()

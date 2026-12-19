@@ -707,6 +707,8 @@
     "多语言": "multilingual",
     "实验": "experimental",
     "视觉组件": "vision component",
+    "内存较大的设备": "devices with more memory",
+    "内存很大的设备": "devices with a lot of memory",
     "语义检索": "search by meaning",
     "Agent 文件工具训练 v3": "Agent file-tool tuned v3",
     "服务商与 API 设置": "Provider & API settings",

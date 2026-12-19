@@ -310,6 +310,7 @@
     var tools = document.getElementById("doctorTools");
     if (tools) tools.parentNode.appendChild(tools);
     addPrivacy();
+    addCloudSync();
     addSelfCheck();
   });
 
@@ -360,11 +361,11 @@
   var privacyText = {
     title: ["隐私", "隱私", "Privacy", "プライバシー", "개인정보"],
     hint: [
-      "开发者不收集你的数据。对话、文件和设置存在这台设备上；使用云端模型时，内容只发给你同意过的 AI 服务。",
-      "開發者不收集你的資料。對話、檔案和設定存在這台裝置上；使用雲端模型時，內容只傳給你同意過的 AI 服務。",
-      "The developer collects no data from you. Conversations, files and settings are kept on this device; with a cloud model, they are sent only to the AI services you agreed to.",
-      "開発者があなたのデータを収集することはありません。会話、ファイル、設定はこのデバイスに保存されます。クラウドのモデルを使うときは、同意した AI サービスにだけ送信されます。",
-      "개발자는 사용자의 데이터를 수집하지 않습니다. 대화, 파일, 설정은 이 기기에 저장되며, 클라우드 모델을 쓸 때는 동의한 AI 서비스로만 전송됩니다."
+      "开发者不收集你的数据。对话、文件和设置存在这台设备上；打开 iCloud 同步后，对话也存在你的 iCloud 里。使用云端模型时，内容只发给你同意过的 AI 服务。",
+      "開發者不收集你的資料。對話、檔案和設定存在這台裝置上；打開 iCloud 同步後，對話也存在你的 iCloud 裡。使用雲端模型時，內容只傳給你同意過的 AI 服務。",
+      "The developer collects no data from you. Conversations, files and settings are kept on this device, and with iCloud sync on, conversations are also kept in your iCloud. With a cloud model, they are sent only to the AI services you agreed to.",
+      "開発者があなたのデータを収集することはありません。会話、ファイル、設定はこのデバイスに保存され、iCloud 同期をオンにすると会話はあなたの iCloud にも保存されます。クラウドのモデルを使うときは、同意した AI サービスにだけ送信されます。",
+      "개발자는 사용자의 데이터를 수집하지 않습니다. 대화, 파일, 설정은 이 기기에 저장되며, iCloud 동기화를 켜면 대화가 사용자의 iCloud에도 저장됩니다. 클라우드 모델을 쓸 때는 동의한 AI 서비스로만 전송됩니다."
     ],
     policy: ["隐私政策", "隱私權政策", "Privacy policy", "プライバシーポリシー", "개인정보 처리방침"],
     agreed: ["已同意接收对话内容的 AI 服务", "已同意接收對話內容的 AI 服務", "AI services you agreed to send conversations to",
@@ -522,6 +523,142 @@
   }
 
 
+  // 备份与恢复 → iCloud 同步: conversations kept the same on the iPhone and iPad signed in to one Apple
+  // Account (App/Native/CloudSync.swift, ios_adapter/cloud_sync.py). Texts: zh, zh-Hant, en, ja, ko.
+  var cloudText = {
+    title: ["iCloud 同步", "iCloud 同步", "iCloud sync", "iCloud 同期", "iCloud 동기화"],
+    toggle: ["同步对话", "同步對話", "Sync conversations", "会話を同期", "대화 동기화"],
+    toggleHint: [
+      "登录同一个 Apple 账户的 iPhone 和 iPad 显示同样的对话，在哪台上都能接着聊。每台设备都要打开。",
+      "登入同一個 Apple 帳號的 iPhone 和 iPad 顯示同樣的對話，在哪台上都能接著聊。每台裝置都要打開。",
+      "An iPhone and an iPad signed in to the same Apple Account show the same conversations, and either can carry one on. Turn it on on each device.",
+      "同じ Apple アカウントでサインインした iPhone と iPad に同じ会話が表示され、どちらでも続きを話せます。各デバイスでオンにしてください。",
+      "같은 Apple 계정으로 로그인한 iPhone과 iPad에 같은 대화가 표시되고, 어느 기기에서나 이어서 대화할 수 있습니다. 기기마다 켜야 합니다."
+    ],
+    hint: [
+      "同步的是对话里的文字。工具步骤、图片和工作区里的文件留在原来的设备上，由手机上的模型回答的内容不上传。对话存在你的 iCloud 里，开发者收不到。在一台设备上删除对话，其他设备上也会删除。",
+      "同步的是對話裡的文字。工具步驟、圖片和工作區裡的檔案留在原來的裝置上，由手機上的模型回答的內容不上傳。對話存在你的 iCloud 裡，開發者收不到。在一台裝置上刪除對話，其他裝置上也會刪除。",
+      "What syncs is the text of conversations. Tool steps, pictures and workspace files stay on the device they came from, and answers from the on-device model are not uploaded. Conversations are kept in your iCloud; the developer cannot see them. A conversation deleted on one device is deleted on the others too.",
+      "同期されるのは会話のテキストです。ツールの手順、画像、ワークスペースのファイルは元のデバイスに残り、デバイス上のモデルが答えた内容はアップロードされません。会話はあなたの iCloud に保存され、開発者は見られません。あるデバイスで会話を削除すると、ほかのデバイスでも削除されます。",
+      "동기화되는 것은 대화의 텍스트입니다. 도구 단계, 이미지, 작업 공간의 파일은 원래 기기에 남고, 기기 내 모델이 답한 내용은 업로드되지 않습니다. 대화는 사용자의 iCloud에 저장되며 개발자는 볼 수 없습니다. 한 기기에서 대화를 삭제하면 다른 기기에서도 삭제됩니다."
+    ],
+    looking: ["正在连接 iCloud…", "正在連接 iCloud…", "Connecting to iCloud…", "iCloud に接続しています…", "iCloud에 연결하는 중…"],
+    syncing: ["正在同步…", "正在同步…", "Syncing…", "同期しています…", "동기화하는 중…"],
+    noAccount: [
+      "这台设备没有登录 iCloud，或者在「设置」›「Apple 账户」›「iCloud」里关掉了 iCloud 云盘。",
+      "這台裝置沒有登入 iCloud，或者在「設定」›「Apple 帳號」›「iCloud」裡關閉了 iCloud 雲碟。",
+      "This device is not signed in to iCloud, or iCloud Drive is off in Settings › Apple Account › iCloud.",
+      "このデバイスは iCloud にサインインしていないか、「設定」›「Apple アカウント」›「iCloud」で iCloud Drive がオフになっています。",
+      "이 기기가 iCloud에 로그인되어 있지 않거나 ‘설정’ › ‘Apple 계정’ › ‘iCloud’에서 iCloud Drive가 꺼져 있습니다."
+    ],
+    noContainer: [
+      "这个安装版本不能使用 iCloud：自己签名安装的版本没有 iCloud 权限，App Store 和 TestFlight 版本可以。",
+      "這個安裝版本不能使用 iCloud：自己簽名安裝的版本沒有 iCloud 權限，App Store 和 TestFlight 版本可以。",
+      "This copy of the app cannot use iCloud: copies you sign and install yourself have no iCloud access. The App Store and TestFlight versions do.",
+      "このアプリは iCloud を使えません。自分で署名してインストールしたものには iCloud の権限がありません。App Store 版と TestFlight 版は使えます。",
+      "이 앱은 iCloud를 쓸 수 없습니다. 직접 서명해 설치한 앱에는 iCloud 권한이 없으며, App Store 버전과 TestFlight 버전은 쓸 수 있습니다."
+    ],
+    accountChanged: [
+      "iCloud 账户换了，同步已停止。再打开开关，会和现在这个账户同步。",
+      "iCloud 帳號換了，同步已停止。再打開開關，會和現在這個帳號同步。",
+      "The iCloud account changed, so sync stopped. Turn it on again to sync with the account signed in now.",
+      "iCloud アカウントが変わったため、同期を止めました。もう一度オンにすると、今のアカウントと同期します。",
+      "iCloud 계정이 바뀌어 동기화를 멈췄습니다. 다시 켜면 지금 계정과 동기화합니다."
+    ],
+    synced: ["上次同步：{time}。{devices}", "上次同步：{time}。{devices}", "Last synced {time}. {devices}", "最終同期：{time}。{devices}", "마지막 동기화: {time}. {devices}"],
+    others: ["其他设备：{names}。", "其他裝置：{names}。", "Other devices: {names}.", "ほかのデバイス：{names}。", "다른 기기: {names}."],
+    alone: ["还没有其他设备打开同步。", "還沒有其他裝置打開同步。", "No other device has sync on yet.", "同期をオンにしたほかのデバイスはまだありません。", "동기화를 켠 다른 기기가 아직 없습니다."],
+    waiting: ["{n} 个对话正在运行任务，结束后再同步。", "{n} 個對話正在執行任務，結束後再同步。", "{n} conversations are running a task and sync once it ends.",
+      "{n} 件の会話はタスクの実行中で、終わってから同期します。", "대화 {n}개는 작업 중이라 끝난 뒤 동기화합니다."],
+    failed: ["无法更改同步设置", "無法更改同步設定", "Sync could not be changed", "同期の設定を変更できません", "동기화 설정을 바꿀 수 없습니다"]
+  };
+  function addCloudSync() {
+    var bridge = window.AndroidBridge;
+    var page = document.getElementById("settingsBackup");
+    if (!page || typeof bridge.getCloudSync !== "function" || typeof bridge.setCloudSync !== "function") return;
+    if (document.getElementById("iosCloudSyncSection")) return;
+    var section = document.createElement("div");
+    section.className = "management-section";
+    section.id = "iosCloudSyncSection";
+    var title = document.createElement("strong");
+    title.textContent = inLanguage(cloudText.title);
+    var row = document.createElement("label");
+    row.className = "toggle-row";
+    row.htmlFor = "cloudSyncToggle";
+    var label = document.createElement("span");
+    label.textContent = inLanguage(cloudText.toggle);
+    var small = document.createElement("small");
+    small.textContent = inLanguage(cloudText.toggleHint);
+    label.appendChild(small);
+    var toggle = document.createElement("input");
+    toggle.type = "checkbox";
+    toggle.id = "cloudSyncToggle";
+    row.append(label, toggle);
+    var hint = document.createElement("p");
+    hint.className = "setting-hint";
+    hint.textContent = inLanguage(cloudText.hint);
+    var status = document.createElement("p");
+    status.id = "cloudSyncStatus";
+    status.className = "page-status";
+    status.setAttribute("role", "status");
+    section.append(title, row, hint, status);
+    page.insertBefore(section, page.firstChild);
+    // The menu's search finds 备份与恢复 by these words too.
+    var menuRow = document.getElementById("btnBackupPage");
+    if (menuRow) menuRow.setAttribute("data-keywords", (menuRow.getAttribute("data-keywords") || "") + " iCloud 同步 sync");
+
+    function read(text) {
+      try { return JSON.parse(text) || {}; } catch (error) { return {}; }
+    }
+    function when(at) {
+      var date = new Date(at);
+      if (isNaN(date.getTime())) return "";
+      var lang = document.documentElement.lang || undefined;
+      return new Date().toDateString() === date.toDateString()
+        ? date.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" })
+        : date.toLocaleString(lang, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    }
+    function render(state) {
+      toggle.checked = state.on === true;
+      var report = state.report || {};
+      var text = "";
+      if (state.on !== true) text = state.reason === "account_changed" ? inLanguage(cloudText.accountChanged) : "";
+      else if (state.reason === "no_account") text = inLanguage(cloudText.noAccount);
+      else if (state.reason === "no_container") text = inLanguage(cloudText.noContainer);
+      else if (state.reason === "looking") text = inLanguage(cloudText.looking);
+      else if (report.synced !== true || !report.at) text = inLanguage(cloudText.syncing);
+      else {
+        var chinese = /^(zh|ja)/.test((window.MobileI18n && window.MobileI18n.language) || "zh");
+        var names = (Array.isArray(report.devices) ? report.devices : []).map(function (device) { return device.name || "?"; });
+        var devices = names.length ? fill(inLanguage(cloudText.others), { names: names.join(chinese ? "、" : ", ") }) : inLanguage(cloudText.alone);
+        text = fill(inLanguage(cloudText.synced), { time: when(report.at), devices: devices });
+        if (report.waiting > 0) text += " " + fill(inLanguage(cloudText.waiting), { n: report.waiting });
+      }
+      status.textContent = text;
+    }
+    function refresh() {
+      if (page.hidden) return;
+      render(read(bridge.getCloudSync()));
+    }
+    toggle.addEventListener("change", function () {
+      var answer;
+      try { answer = read(bridge.setCloudSync(toggle.checked)); } catch (error) { answer = { ok: false }; }
+      if (answer.ok === false) {
+        refresh();
+        status.textContent = inLanguage(cloudText.failed);
+        return;
+      }
+      render(answer);
+    });
+    // While the page is open the status follows the rounds (the engine syncs every 20 s or sooner).
+    var timer = null;
+    new MutationObserver(function () {
+      if (timer) { clearInterval(timer); timer = null; }
+      if (!page.hidden) { refresh(); timer = setInterval(refresh, 3000); }
+    }).observe(page, { attributes: true, attributeFilter: ["hidden"] });
+    refresh();
+  }
+
   // 设备与工具: 运行自检 runs the app's test of its native parts on this device (App/Web/NativeSelfCheck.swift)
   // and lists the results, which the diagnostics file (导出诊断日志 on 关于与更新) also carries.
   // Texts per language: zh, zh-Hant, en, ja, ko.
@@ -577,6 +714,7 @@
     "apple watch": ["Apple Watch 应用", "Apple Watch App", "Apple Watch app", "Apple Watch アプリ", "Apple Watch 앱"],
     "speech language": ["语音识别的语言", "語音辨識的語言", "Speech recognition language", "音声認識の言語", "음성 인식 언어"],
     "voice options": ["语音输入设置（常用词、停顿）", "語音輸入設定（常用詞、停頓）", "Voice input options (your words, pauses)", "音声入力の設定（よく使う語、間）", "음성 입력 설정(자주 쓰는 단어, 멈춤)"],
+    "icloud sync": ["iCloud 同步", "iCloud 同步", "iCloud sync", "iCloud 同期", "iCloud 동기화"],
     "store readiness": ["上架检查（备份、隐私清单）", "上架檢查（備份、隱私清單）", "Store readiness (backups, privacy manifests)", "ストア公開の確認（バックアップ、プライバシーマニフェスト）", "스토어 출시 점검(백업, 개인정보 매니페스트)"],
     "background run": ["离开应用后继续任务", "離開應用後繼續任務", "Tasks going on after you leave the app", "アプリを離れた後のタスクの継続", "앱을 벗어난 뒤 작업 계속"],
     "requests without the app": ["应用停止后由系统接收模型回复", "應用停止後由系統接收模型回覆", "Model replies received by the system while the app is stopped", "アプリ停止中のモデル応答の受信（システム）", "앱이 멈춘 동안 시스템이 모델 답변 받기"]

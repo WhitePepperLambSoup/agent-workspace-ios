@@ -964,6 +964,27 @@
     };
     look(20);
   });
+  // Conversations brought in step with the user's other devices (iCloud in the iOS app,
+  // ios_adapter/cloud_sync.py): the list is read again, and the open conversation is drawn again
+  // when messages were added to it there.
+  window.addEventListener("agent-conversations-synced", (event) => {
+    const ids = Array.isArray(event.detail?.session_ids) ? event.detail.session_ids : [];
+    const look = (left) => {
+      if (disposed) return;
+      if (activeTask || conversationsReading || conversationsBusy()) {
+        if (left > 0) window.setTimeout(() => look(left - 1), 1500);
+        return;
+      }
+      void syncConversations().then(async (read) => {
+        const sessionId = currentSessionId;
+        if (!read || !ids.includes(sessionId) || activeTask || conversationsBusy()) return;
+        isLoadingSession = true;
+        syncControls();
+        try { await loadTimeline(sessionId); } finally { isLoadingSession = false; syncControls(); }
+      });
+    };
+    look(40);
+  });
 
   async function switchSession(sessionId, title = "") {
     if ((activeTask && !activeTask.id) || isLoadingSession || isUploading || isPreparingSubmission || restartPending || !sessionId) return false;

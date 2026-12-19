@@ -31,6 +31,7 @@
 #include <stdexcept>
 #include <string>
 #include <sys/stat.h>
+#include <utility>
 #include <dirent.h>
 #include <unistd.h>
 #include <vector>
@@ -171,7 +172,27 @@ bool supported_model_id(const std::string & id) {
         id == "qwen3.5-0.8b-agent-v1-q4-k-m" ||
         id == "qwen3.5-0.8b-agent-v2-q4-k-m" ||
         id == "qwen3.5-0.8b-agent-v3-q4-k-m" ||
-        id == "gemma-4-e2b-q4-0";
+        id == "gemma-4-e2b-q4-0" ||
+        // iOS only, on devices with the memory for them (ios_adapter/larger_models.py).
+        id == "qwen3.5-4b-q4-k-m" || id == "qwen3.5-9b-q4-k-m" || id == "gemma-4-e4b-q4-0";
+}
+
+/** The most parameters an installed file of this model may report (its pinned weights hold fewer). */
+uint64_t parameter_limit(const std::string & id) {
+    // Gemma 4 counts its per-layer embedding tables, which stay memory-mapped.
+    if (id == "gemma-4-e4b-q4-0") return 9000000000ULL;
+    if (id.rfind("gemma-4-", 0) == 0) return 6000000000ULL;
+    if (id.rfind("qwen3.5-9b-", 0) == 0) return 10000000000ULL;
+    if (id.rfind("qwen3.5-4b-", 0) == 0) return 5000000000ULL;
+    return 2750000000ULL;
+}
+
+/** The vision projection that goes with a Qwen3.5 model, and its pinned size. */
+std::pair<std::string, int64_t> vision_projection(const std::string & id) {
+    if (id.rfind("qwen3.5-9b-", 0) == 0) return {"qwen3.5-9b-vision-f16", 918166080LL};
+    if (id.rfind("qwen3.5-4b-", 0) == 0) return {"qwen3.5-4b-vision-f16", 672423616LL};
+    if (id.rfind("qwen3.5-2b-", 0) == 0) return {"qwen3.5-2b-vision-f16", 668227264LL};
+    return {"qwen3.5-0.8b-vision-f16", 204987232LL};
 }
 
 bool gemma_model(const std::string & id) { return id.rfind("gemma-4-", 0) == 0; }
@@ -372,7 +393,7 @@ FILE * open_private_model(const std::string & id, const std::string & path, stru
     close(directory_fd);
     if (fd < 0) throw RequestFailure("model_not_installed", "Selected local Qwen model is not installed");
     if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size < 16 ||
-        info.st_size > 3LL * 1024 * 1024 * 1024) {
+        info.st_size > 6LL * 1024 * 1024 * 1024) {
         close(fd);
         throw RequestFailure("invalid_model_file", "Local Qwen model is not a bounded regular GGUF file");
     }
@@ -523,9 +544,7 @@ json generate(const std::string & raw, const std::vector<std::string> & rgb_imag
             char architecture[64]{};
             llama_model_meta_val_str(model.get(), "general.architecture", architecture, sizeof(architecture));
             const std::string expected_arch = gemma_model(id) ? "gemma4" : id.rfind("qwen3.5-", 0) == 0 ? "qwen35" : "qwen3";
-            // Gemma 4 E2B counts its per-layer embedding tables, which stay memory-mapped.
-            const uint64_t parameter_limit = gemma_model(id) ? 6000000000ULL : 2750000000ULL;
-            if (std::string(architecture) != expected_arch || llama_model_n_params(model.get()) > parameter_limit) {
+            if (std::string(architecture) != expected_arch || llama_model_n_params(model.get()) > parameter_limit(id)) {
                 free_model();
                 return failure("unsupported_model", "This CPU engine accepts only verified small Qwen3, Qwen3.5 or Gemma 4 models");
             }
@@ -549,13 +568,12 @@ json generate(const std::string & raw, const std::vector<std::string> & rgb_imag
         std::string projection_id;
         size_t image_tokens = 0;
         if (!rgb_images.empty()) {
-            projection_id = id.rfind("qwen3.5-2b-", 0) == 0
-                ? "qwen3.5-2b-vision-f16" : "qwen3.5-0.8b-vision-f16";
+            const auto [pinned_projection, expected_bytes] = vision_projection(id);
+            projection_id = pinned_projection;
             generation_metadata["projection_id"] = projection_id;
             const auto projection_path = required_text(request, "projection_path", 4096);
             struct stat projection_info{};
             projection_file.reset(open_private_model(projection_id, projection_path, projection_info));
-            const int64_t expected_bytes = id.rfind("qwen3.5-2b-", 0) == 0 ? 668227264LL : 204987232LL;
             if (projection_info.st_size != expected_bytes)
                 return failure("invalid_projection_file", "The local vision projection has the wrong pinned size");
             auto vision_params = mtmd_context_params_default();

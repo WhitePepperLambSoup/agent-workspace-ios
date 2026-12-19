@@ -24,7 +24,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, BinaryIO
 
-from ios_adapter import ai_consent, background, container_move
+from ios_adapter import ai_consent, background, cloud_sync, container_move, larger_models
 
 # Android's accessibility tools: iOS does not let an app read or operate other apps.
 ANDROID_SCREEN_TOOLS = ("android_observe", "android_action", "android_verify", "android_screenshot")
@@ -594,6 +594,7 @@ def _adjust_local_provider(module: ModuleType) -> None:
         return install_local_provider_factory
 
     _wrap_once(module, "install_local_provider_factory", make)
+    larger_models.adjust_local_provider(module)
 
 
 def move_container_paths(files_dir: Path) -> dict[str, Any] | None:
@@ -680,6 +681,7 @@ def _adjust_privacy_route(module: ModuleType) -> None:
     no network."""
     from ios_adapter import apple_model
 
+    larger_models.adjust_privacy_route(module)
     apple_model.adjust_privacy_route(module)
 
 
@@ -701,11 +703,13 @@ ADJUSTMENTS: dict[str, Callable[[ModuleType], None]] = {
     "mobile_semantic": _adjust_semantic,
     "mobile_skills": _adjust_skills,
     "mobile_privacy_route": _adjust_privacy_route,
+    # Qwen3.5 4B and 9B and Gemma 4 E4B where the device has the memory (larger_models).
+    "mobile_model_catalog": larger_models.adjust_catalog,
     "agent_workspace.office.pdf": _adjust_office_pdf,
     "android_adapter.browser": _adjust_browser,
     # Going on after iOS stopped the app for a while.
     "mobile_embedded": background.adjust_embedded,
-    "mobile_gateway": background.adjust_gateway,
+    "mobile_gateway": lambda module: (background.adjust_gateway(module), cloud_sync.adjust_gateway(module)),
     "mobile_task_store": background.adjust_task_store,
     # Nothing goes to a cloud AI service before the user agreed to it (ai_consent).
     **{name: ai_consent.adjust_provider_module for name in ai_consent.PROVIDER_MODULES},

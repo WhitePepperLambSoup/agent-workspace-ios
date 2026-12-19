@@ -126,6 +126,9 @@ extension WebBridge {
             AiConsent.withdraw(try args.string(0))
             return AiConsent.listing()
         }
+        // iCloud 同步 on 备份与恢复: conversations kept the same on the user's iPhone and iPad.
+        register("getCloudSync") { _ in CloudSync.shared.pageStatus() }
+        register("setCloudSync") { args in CloudSync.shared.setEnabled(args.bool(0)) }
         register("shareIdentity") { _ in ShareSignature.identity() }
         register("signShareCode") { args in ShareSignature.sign(try args.string(0)) }
         register("verifyShareCode") { args in

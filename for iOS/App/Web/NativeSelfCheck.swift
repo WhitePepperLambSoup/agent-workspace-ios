@@ -18,7 +18,7 @@ enum NativeSelfCheck {
         "pairing code from a picture", "files for a computer", "computers nearby", "share inbox", "device link notice",
         "schedule notices", "widgets", "system alarms", "trigger from an automation", "local models", "python sandbox",
         "python packages from the network", "python network", "apple model", "apple watch", "health", "speech language",
-        "voice options", "store readiness",
+        "voice options", "store readiness", "icloud sync",
         "background run", "requests without the app",
     ]
 
@@ -454,8 +454,20 @@ enum NativeSelfCheck {
             lap("embed_refused")
             let accelerator = LocalModels.acceleratorStatus()
             lap("accelerator")
+            // How much memory iOS gives the app here: which larger models it offers (larger_models.py).
+            let memory = LocalModels.memoryLimit()
+            guard let limit = memory["limit"] as? Int, limit > 0 else { throw Failure("memory limit \(memory)") }
+            let larger = ["qwen3.5-4b-q4-k-m", "qwen3.5-9b-q4-k-m", LocalModelContext.gemmaE4B].map { id -> [String: Any] in
+                let plan = JSON.object(LocalModels.contextPlan(id)) ?? [:]
+                return ["id": id, "answer": ((plan["error"] as? [String: Any])?["code"] as? String) ?? "plan"]
+            }
+            guard larger.allSatisfy({ ($0["answer"] as? String) == "model_not_installed" }) else {
+                throw Failure("larger models not taken: \(larger)")
+            }
+            lap("memory")
             return ["model_root": status["model_root"] ?? NSNull(), "gpu_build": status["gpu_build"] ?? NSNull(),
-                    "accelerator": accelerator, "steps": seconds]
+                    "accelerator": accelerator, "memory_limit_mb": limit / 1_048_576,
+                    "physical_memory_mb": (memory["physical"] as? Int ?? 0) / 1_048_576, "steps": seconds]
         }
         pythonChecks(record)
         // Apple's on-device model (AppleModel.swift): why it cannot run here, or a short answer and a
@@ -514,6 +526,9 @@ enum NativeSelfCheck {
         record("speech language") { try speechLanguage() }
         record("voice options") { try voiceOptions() }
         record("store readiness") { try storeReadiness() }
+        // iCloud sync of conversations (CloudSync): whether it can run here; the Simulator has no
+        // iCloud account and the IPAs signed at home no container.
+        record("icloud sync") { try CloudSync.shared.check() }
         // Whether the system lets a task go on after the user leaves the app (BackgroundRun), and
         // whether the next launch could tell how this run ended (RunRecord).
         record("background run") {

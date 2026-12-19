@@ -22,7 +22,7 @@ for path in (APP_DIR / "for iOS", APP_DIR / "for Android", APP_DIR / "src"):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from ios_adapter import adjustments, background, java_shim, relay  # noqa: E402
+from ios_adapter import adjustments, background, cloud_sync, java_shim, relay  # noqa: E402
 
 java_shim.install()
 # Before any engine module loads: the parts of the Android engine that are true only on Android.
@@ -52,6 +52,9 @@ def _watch_events(engine, finished: threading.Event) -> None:
             relay.hand_over()
         elif name == "engine.time":
             relay.time_again()
+        elif name == "engine.cloud_sync":
+            # iCloud brought files, or the switch changed (App/Native/CloudSync.swift).
+            cloud_sync.nudge()
         elif name == "engine.idle":
             # The app was left with nothing to do: the less memory it holds, the longer iOS keeps it.
             gc.collect()

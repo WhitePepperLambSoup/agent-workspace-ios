@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- What the app signed for TestFlight and the App Store may use (archive_entitlements.sh). The IPAs
-     signed at home leave HealthKit out: not every signing tool can add it. -->
+     signed at home leave HealthKit and iCloud out: not every signing tool can add them, and a free
+     Apple ID has no iCloud container. iCloud keeps conversations the same on the user's iPhone and
+     iPad (App/Native/CloudSync.swift): files in the container, no CloudKit records. The larger
+     memory limit and address space let devices with the memory load the larger on-device models
+     (ios_adapter/larger_models.py), whose weights are mapped from files of up to 6 GB. -->
 <plist version="1.0">
 <dict>
 	<key>com.apple.security.application-groups</key>
@@ -9,6 +13,24 @@
 		<string>group.io.github.whitepepperlambsoup.agentworkspace</string>
 	</array>
 	<key>com.apple.developer.healthkit</key>
+	<true/>
+	<key>com.apple.developer.icloud-container-identifiers</key>
+	<array>
+		<string>iCloud.io.github.whitepepperlambsoup.agentworkspace</string>
+	</array>
+	<key>com.apple.developer.ubiquity-container-identifiers</key>
+	<array>
+		<string>iCloud.io.github.whitepepperlambsoup.agentworkspace</string>
+	</array>
+	<key>com.apple.developer.icloud-services</key>
+	<array>
+		<string>CloudDocuments</string>
+	</array>
+	<key>com.apple.developer.icloud-container-environment</key>
+	<string>Production</string>
+	<key>com.apple.developer.kernel.increased-memory-limit</key>
+	<true/>
+	<key>com.apple.developer.kernel.extended-virtual-addressing</key>
 	<true/>
 </dict>
 </plist>

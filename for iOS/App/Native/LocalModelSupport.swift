@@ -94,6 +94,8 @@ enum LocalModelCatalog {
         "qwen3-1.7b-q4-k-m", "qwen3-1.7b-q8-0",
         LocalModelContext.gemmaE2B,
         TrainedLocalModel.id,
+        // iOS only, on devices with the memory for them (ios_adapter/larger_models.py).
+        "qwen3.5-4b-q4-k-m", "qwen3.5-9b-q4-k-m", LocalModelContext.gemmaE4B,
     ]
 
     private static let digests: [String] = [
@@ -107,6 +109,9 @@ enum LocalModelCatalog {
         "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a",
         "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52",
         TrainedLocalModel.sha256,
+        "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+        "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+        "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2",
     ]
 
     static func expectedDigest(_ model: String) -> String? {
@@ -162,7 +167,7 @@ enum LocalModelCatalog {
         var hasher = SHA256()
         var finished = false
         while !finished {
-            // One megabyte at a time, released as it goes (the file is up to 3 GB).
+            // One megabyte at a time, released as it goes (the file is up to 6 GB).
             try autoreleasepool {
                 let chunk = try handle.read(upToCount: 1 << 20) ?? Data()
                 if chunk.isEmpty {
@@ -192,8 +197,11 @@ enum LocalModelContext {
 
     /// Gemma 4 E2B (Google, Apache-2.0), the second model family the engine runs.
     static let gemmaE2B = "gemma-4-e2b-q4-0"
+    /// Gemma 4 E4B, for devices with the memory for it.
+    static let gemmaE4B = "gemma-4-e4b-q4-0"
 
-    private static let qwen35: Set<String> = ["qwen3.5-0.8b-q4-k-m", "qwen3.5-0.8b-q8-0", "qwen3.5-2b-q4-k-m", "qwen3.5-2b-q8-0"]
+    private static let qwen35: Set<String> = ["qwen3.5-0.8b-q4-k-m", "qwen3.5-0.8b-q8-0", "qwen3.5-2b-q4-k-m", "qwen3.5-2b-q8-0",
+                                              "qwen3.5-4b-q4-k-m", "qwen3.5-9b-q4-k-m"]
     private static let qwen3: Set<String> = ["qwen3-0.6b-q4-k-m", "qwen3-0.6b-q8-0", "qwen3-1.7b-q4-k-m", "qwen3-1.7b-q8-0"]
 
     struct Plan {
@@ -213,7 +221,7 @@ enum LocalModelContext {
     static func modelMaximumTokens(_ modelId: String) throws -> Int {
         if modelId == TrainedLocalModel.id || qwen35.contains(modelId) { return 262144 }
         if qwen3.contains(modelId) { return 32768 }
-        if modelId == gemmaE2B { return 131072 }
+        if modelId == gemmaE2B || modelId == gemmaE4B { return 131072 }
         throw UserFacingError("Select a supported local model")
     }
 
@@ -290,6 +298,10 @@ enum LocalModelMemory {
     private struct PinnedWeights {
         let bytes: Int
         let sha256: String
+        /// The F16 KV cache of the layers that attend to the whole context, per token.
+        var kvBytesPerToken = 12 * 1024
+        /// The recurrent state (Qwen3.5) or the sliding windows (Gemma 4), reserved over its size.
+        var stateReserveBytes = 64 * 1024 * 1024
     }
 
     private static let hybridWeights: [String: PinnedWeights] = [
@@ -302,11 +314,25 @@ enum LocalModelMemory {
         "qwen3.5-2b-q8-0": PinnedWeights(bytes: 2012012800,
                                          sha256: "1b04acba824817554f4ce23639bc8495ff70453b8fcb047900c731521021f2c1"),
         TrainedLocalModel.id: PinnedWeights(bytes: TrainedLocalModel.bytes, sha256: TrainedLocalModel.sha256),
+        // Qwen3.5 4B and 9B (config.json): eight full-attention layers with four 256-wide KV heads,
+        // 32 KiB a token; 24 recurrent layers of 50.25 MiB state (32 value heads of 128 x 128 in F32).
+        "qwen3.5-4b-q4-k-m": PinnedWeights(bytes: 2740937888,
+                                           sha256: "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+                                           kvBytesPerToken: 32 * 1024, stateReserveBytes: 160 * 1024 * 1024),
+        "qwen3.5-9b-q4-k-m": PinnedWeights(bytes: 5680522464,
+                                           sha256: "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+                                           kvBytesPerToken: 32 * 1024, stateReserveBytes: 160 * 1024 * 1024),
     ]
 
     private static let gemmaWeights: [String: PinnedWeights] = [
         LocalModelContext.gemmaE2B: PinnedWeights(bytes: 2841481184,
-                                                  sha256: "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52"),
+                                                  sha256: "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52",
+                                                  kvBytesPerToken: 6 * 1024),
+        // Gemma 4 E4B (config.json): 4 of its 24 cache-owning layers attend to the whole context with
+        // two 512-wide KV heads, 16 KiB a token; 20 use a 512-token window.
+        LocalModelContext.gemmaE4B: PinnedWeights(bytes: 4590807392,
+                                                  sha256: "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2",
+                                                  kvBytesPerToken: 16 * 1024),
     ]
 
     struct Estimate {
@@ -324,21 +350,21 @@ enum LocalModelMemory {
         let maximum: Int
         if modelId.hasPrefix("qwen3.5-") {
             maximum = 262144
-        } else if modelId == LocalModelContext.gemmaE2B {
+        } else if modelId.hasPrefix("gemma-4-") {
             maximum = 131072
         } else {
             maximum = 32768
         }
         guard (512...maximum).contains(contextTokens) else { throw UserFacingError("Context is outside the model limits") }
-        guard (16...(3 * 1024 * mib)).contains(modelBytes) else { throw UserFacingError("Weights exceed the phone file limits") }
+        guard (16...(6 * 1024 * mib)).contains(modelBytes) else { throw UserFacingError("Weights exceed the phone file limits") }
         let padded = ((contextTokens + 255) / 256) * 256
         if let gemma = gemmaWeights[modelId] {
             let shaped = gemma.bytes == modelBytes && gemma.sha256 == installedSha256
             // Gemma 4 E2B: 3 of its 15 cache-owning layers attend to the whole context (6 KiB a
             // token in F16); 12 use a 512-token window. 64 MiB covers the windows and graph extras.
             return Estimate(weightsBytes: modelBytes, paddedContextTokens: padded,
-                            kvBytes: padded * (shaped ? 6 * 1024 : 128 * 1024),
-                            recurrentReserveBytes: shaped ? 64 * mib : 0,
+                            kvBytes: padded * (shaped ? gemma.kvBytesPerToken : 128 * 1024),
+                            recurrentReserveBytes: shaped ? gemma.stateReserveBytes : 0,
                             computeReserveBytes: textComputeReserveBytes + padded * computeBytesPerToken,
                             verifiedHybridShape: shaped)
         }
@@ -348,8 +374,8 @@ enum LocalModelMemory {
         // the other 18 layers keep a context-independent recurrent state (reserved over 3x).
         // Weights are memory-mapped and charged whether or not the model is loaded.
         return Estimate(weightsBytes: modelBytes, paddedContextTokens: padded,
-                        kvBytes: padded * (verified ? 12 * 1024 : 128 * 1024),
-                        recurrentReserveBytes: verified ? 64 * mib : 0,
+                        kvBytes: padded * (verified ? pinned?.kvBytesPerToken ?? 0 : 128 * 1024),
+                        recurrentReserveBytes: verified ? pinned?.stateReserveBytes ?? 0 : 0,
                         computeReserveBytes: textComputeReserveBytes + padded * computeBytesPerToken,
                         verifiedHybridShape: verified)
     }

@@ -4,12 +4,12 @@
 
 This policy covers Agent Workspace ("the app") on iPhone, iPad and Apple Watch.
 
-Effective date: December 18, 2026
+Effective date: December 20, 2026
 
 ## Summary
 
 - The developer collects no data from you. The app has no accounts, contains no analytics, advertising or crash-reporting components, and the developer runs no server that receives data.
-- Conversations, files, memories and settings are kept on your device.
+- Conversations, files, memories and settings are kept on your device. With iCloud sync on, the text of conversations is also kept in your own iCloud.
 - When you use a cloud AI model, the conversation is sent to the AI service you chose. Before the first time, the app says what is sent and to whom, and sends it only if you agree.
 - When you use a model on the device, the conversation is not sent to any AI service.
 
@@ -23,7 +23,11 @@ Effective date: December 18, 2026
 | Downloaded models, Python packages and skills | The app's data folder |
 | Conversation titles for system search | The system's search index on this device; removed while the app lock is on |
 
-The developer cannot read any of it. If you use iCloud Backup or back the device up to a computer, conversations, settings and the workspace are part of that backup, kept by Apple or on your computer. Downloaded models and caches are left out of backups.
+The developer cannot read any of it.
+
+**iCloud sync (off unless you turn it on).** Turned on in Backup and restore, the text messages, titles and archive marks of conversations are kept in the app's private folder in your iCloud Drive, and an iPhone and an iPad signed in to the same Apple Account with sync on show the same conversations. Tool steps, pictures, workspace files, API keys and settings are not synced, and answers from the on-device model are not uploaded. Apple keeps these files under the iCloud terms; the developer cannot read them. Turning sync off stops it; a conversation deleted on one device is deleted on the others too. When the iCloud account changes, sync stops until you turn it on again.
+
+If you use iCloud Backup or back the device up to a computer, conversations, settings and the workspace are part of that backup, kept by Apple or on your computer. Downloaded models and caches are left out of backups.
 
 ## What leaves the device
 
