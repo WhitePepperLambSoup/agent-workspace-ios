@@ -116,6 +116,9 @@ class ManagedBrowser:
                         "--remote-debugging-address=127.0.0.1",
                         "--remote-debugging-port=0",
                         "--headless=new",
+                        # A computer's window size: pages lay out as the user would see them,
+                        # and the app's picture of the page is read at that size.
+                        "--window-size=1280,800",
                         "--no-first-run",
                         "--no-default-browser-check",
                         "--disable-background-networking",

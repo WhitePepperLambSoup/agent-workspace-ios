@@ -18,6 +18,7 @@ from agent_workspace.config import default_database_path
 from agent_workspace.storage.slow_work import report_slow_work_with
 from agent_workspace.storage.sqlite import SQLiteEventStore, trust_databases_validated_here
 from agent_workspace.storage.stream_compaction import compact_finished_streams
+from agent_workspace.tools import browser_live
 from agent_workspace.ui_gateway.backups import run_daily_backup
 from agent_workspace.ui_gateway.data_care import apply_pending_restore
 from agent_workspace.ui_gateway.gateway_code import (
@@ -36,6 +37,7 @@ from agent_workspace.ui_gateway.gateway_git import (
 from agent_workspace.ui_gateway.gateway_latex import LATEX_LONG_COMMANDS
 from agent_workspace.ui_gateway.gateway_project import PROJECT_COMMANDS, PROJECT_LONG_COMMANDS
 from agent_workspace.ui_gateway.gateway_science import SCIENCE_LONG_COMMANDS
+from agent_workspace.ui_gateway.gateway_sessions import BROWSER_LIVE_COMMANDS
 from agent_workspace.ui_gateway.gateway_shell import SHELL_QUERY_COMMANDS
 from agent_workspace.ui_gateway.gateway_specs import SPEC_COMMANDS
 from agent_workspace.ui_gateway.gateway_tour import TOUR_MODEL_COMMANDS, TOUR_QUERY_COMMANDS
@@ -142,6 +144,18 @@ class GatewayServer:
         init=False,
     )
 
+    # Pictures of the agent's browser and the user's clicks on it (browser_live): a fraction of
+    # a second each, asked for every second while the panel is open; a few wait their turn.
+    _browser_slots: threading.BoundedSemaphore = field(
+        default_factory=lambda: threading.BoundedSemaphore(4), init=False
+    )
+    _browser_executor: ThreadPoolExecutor = field(
+        default_factory=lambda: ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix="gateway-browser"
+        ),
+        init=False,
+    )
+
     # Asking GitHub for CI runs, a failed log or the issues: network calls of up to 90 s,
     # kept apart from the queries the window waits on.
     _github_slots: threading.BoundedSemaphore = field(
@@ -195,6 +209,7 @@ class GatewayServer:
             self._science_executor.shutdown(wait=True, cancel_futures=True)
             self._code_job_executor.shutdown(wait=True, cancel_futures=True)
             self._github_executor.shutdown(wait=True, cancel_futures=True)
+            self._browser_executor.shutdown(wait=True, cancel_futures=True)
             self._provider_test_executor.shutdown(wait=True, cancel_futures=True)
             self._model_call_executor.shutdown(wait=True, cancel_futures=True)
             self._query_executor.shutdown(wait=True, cancel_futures=True)
@@ -245,6 +260,8 @@ class GatewayServer:
             return self._schedule_query(command, request_id, session_id)
         if command.type in GIT_GITHUB_COMMANDS and concurrent_commands:
             return self._schedule_github(command, request_id, session_id)
+        if command.type in BROWSER_LIVE_COMMANDS and concurrent_commands:
+            return self._schedule_browser(command, request_id, session_id)
         if (
             command.type in {"workspace.git.deliver", "workspace.review.pr.create"}
             and concurrent_commands
@@ -366,6 +383,21 @@ class GatewayServer:
             self._github_slots.release()
             return self._write_error_response(request_id, session_id, "runtime_busy")
         future.add_done_callback(lambda _future: self._github_slots.release())
+        return False
+
+    def _schedule_browser(
+        self, command: CommandEnvelope, request_id: str, session_id: str | None
+    ) -> bool:
+        if not self._browser_slots.acquire(blocking=False):
+            return self._write_error_response(request_id, session_id, "runtime_busy")
+        try:
+            future = self._browser_executor.submit(
+                self._dispatch_and_respond, command, request_id, session_id
+            )
+        except RuntimeError:
+            self._browser_slots.release()
+            return self._write_error_response(request_id, session_id, "runtime_busy")
+        future.add_done_callback(lambda _future: self._browser_slots.release())
         return False
 
     def _schedule_code_job(
@@ -628,6 +660,8 @@ def main() -> int:
     database = default_database_path().expanduser().resolve()
     apply_pending_restore(database)
     _check_database_first(database)
+    # The window shows the agent's browser, so the agent may hand a page to the user.
+    browser_live.enable_viewer()
     runtime = GatewayRuntime(
         daily_backup=run_daily_backup, stream_compaction=compact_finished_streams
     )

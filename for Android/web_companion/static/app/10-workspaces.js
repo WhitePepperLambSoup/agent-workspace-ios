@@ -24,8 +24,10 @@
 
   function updateTaskStatus(text = "", { resume = false, retry = false, reconnect = false, idle = false } = {}) {
     elements.taskStatusBar.hidden = !text;
-    // The plan's bar shows only while a running task's line is up (renderProgress in 70-tasks.js).
+    // The plan's bar and the activity show only while a running task's line is up (renderProgress
+    // and renderActivity in 70-tasks.js).
     $("taskProgress").hidden = true;
+    $("taskActivity").hidden = true;
     // Terminal states say so explicitly; the label text is translated and must not drive logic.
     elements.taskStatusBar.dataset.busy = String(!!text && !resume && !retry && !reconnect && !idle);
     elements.taskStateLabel.textContent = text;

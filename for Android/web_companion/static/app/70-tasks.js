@@ -225,6 +225,7 @@
     } else if (event.event_type === "runtime.tool.started") {
       if (task.dirty) { updateAssistantCard(task); task.dirty = false; }
       renderTool(payload);
+      noteActivity(task, payload, true);
       // The studio goes by the turn's newest tool, and the text before it is no longer being written.
       task.lastToolId = toolCardId(payload);
       task.toolSequence = event.sequence;
@@ -234,6 +235,7 @@
       notePlan(task, event.event_type, payload);
     } else if (typeof event.event_type === "string" && event.event_type.startsWith("runtime.") && toolOutcomeEvents[event.event_type.slice(8)]) {
       renderTool(payload, toolOutcomeEvents[event.event_type.slice(8)]);
+      noteActivity(task, payload, false);
       // The model switched this conversation's knowledge bases; the composer chip follows.
       if (payload.name === "knowledge_use") window.dispatchEvent(new CustomEvent("agent-knowledge-changed"));
     }
@@ -304,6 +306,59 @@
     }
   }
 
+  // ---- Activity -------------------------------------------------------------------------------------
+  // What the agent is doing while a task runs: the step at work, the files it read this turn, and
+  // its own browser, which the app opens for the user to watch or to do a step only they may do
+  // (bridge.openAgentBrowser: AgentBrowserActivity on Android, BrowserSheet on iOS).
+  const fileReadTools = new Set(["read_file", "read_document", "query_table", "attach_image", "code_map",
+    "list_symbols", "find_definition", "find_references"]);
+  const shownFiles = 5;
+
+  function noteActivity(task, payload, started) {
+    const id = toolCardId(payload);
+    if (!started) {
+      if (task.activity?.id === id) task.activity = null;
+      return;
+    }
+    const name = payload.name || payload.tool_name || "";
+    const args = toolArguments.get(payload.tool_call_id);
+    task.activity = { id, label: toolLabel(name, args), handOver: name === "browser" && args?.action === "hand_over" };
+    if (name === "browser" || name === "browser_view") task.usedBrowser = true;
+    const path = typeof args?.path === "string" ? args.path.trim() : "";
+    task.viewedFiles = task.viewedFiles || [];
+    if (fileReadTools.has(name) && path && path !== "." && !task.viewedFiles.includes(path)) task.viewedFiles.push(path);
+  }
+
+  function renderActivity(task, running) {
+    const box = $("taskActivity");
+    box.hidden = !running || activeTask !== task;
+    if (box.hidden) return;
+    const now = task.activity;
+    $("taskActivityNow").textContent = now ? t("当前步骤：{0}", now.label) : t("正在思考");
+    const files = task.viewedFiles || [];
+    const list = $("taskActivityFiles");
+    list.hidden = !files.length;
+    const key = files.join("\n");
+    if (list.dataset.key !== key) {
+      list.dataset.key = key;
+      const label = document.createElement("span");
+      label.textContent = t("读过的文件（{0}）", files.length);
+      list.replaceChildren(label, ...files.slice(-shownFiles).map((path) => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "task-activity-file";
+        chip.textContent = path.split("/").pop();
+        chip.title = path;
+        chip.addEventListener("click", () => { if (setSettingsPage("files") !== false) void openWorkspaceFile(path); });
+        return chip;
+      }));
+    }
+    const watch = $("btnWatchBrowser");
+    watch.hidden = typeof bridge?.openAgentBrowser !== "function" || !task.usedBrowser;
+    watch.dataset.handOver = String(!!now?.handOver);
+    watch.lastElementChild.textContent = now?.handOver ? t("打开网页") : t("查看浏览器");
+  }
+
   async function watchTask(task) {
     if (!task || task.watching || disposed) return;
     task.watching = true;
@@ -355,6 +410,7 @@
         updateTaskStatus(task.stopping ? t("正在停止任务...") : (state === "waiting_approval" ? t("等待审批")
           : (state === "queued" ? (task.waitingNetwork ? t("没有网络：联网后自动开始") : local || t("任务排队中")) : local || t("任务执行中") + progressText(task) + context)));
         renderProgress(task, state === "running" && !task.stopping);
+        renderActivity(task, ["running", "waiting_approval"].includes(state) && !task.stopping);
         if (["failed", "cancelled", "interrupted"].includes(state)) {
           task.error = state === "failed" ? (localizeError(snapshot.task.reason) || t("任务失败")) : null;
           task.errorReason = state === "failed" ? String(snapshot.task.reason || "") : "";

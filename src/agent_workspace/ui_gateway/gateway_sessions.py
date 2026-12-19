@@ -4,6 +4,7 @@ compare and rewind, and the files each turn changed.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -15,7 +16,7 @@ from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import replace
 from pathlib import Path
-from typing import cast
+from typing import Final, cast
 from uuid import uuid4
 
 from agent_workspace.application.rewind import rewind_files
@@ -31,6 +32,8 @@ from agent_workspace.storage import (
     export_session,
     import_session_archive,
 )
+from agent_workspace.tools import browser_live
+from agent_workspace.tools.base import ToolError
 from agent_workspace.ui_gateway.fork import ForkError, comparison, fork_conversation, fork_marker
 from agent_workspace.ui_gateway.gateway_common import (
     _DISPLAY_FIELDS,
@@ -71,6 +74,10 @@ from agent_workspace.ui_gateway.turn_files import (
 # Far above what names and pins of real use reach (a record is about 200 bytes); only a file
 # that is not ours or is broken comes near it.
 _MAX_PRESENTATION_FILE_BYTES = 8 * 1024 * 1024
+# The agent's browser in the window (tools/browser_live).
+BROWSER_LIVE_COMMANDS: Final = frozenset(
+    {"browser.view", "browser.input", "browser.handover.finish"}
+)
 
 
 class SessionCommands(GatewayState):
@@ -757,6 +764,54 @@ class SessionCommands(GatewayState):
         if record is None or record.session_id != session.id or record.type != TURN_FILES_EVENT:
             raise GatewayError("unknown_turn_files")
         return session, record
+
+    def _browser_live_command(self, command: CommandEnvelope) -> GatewayReply:
+        """The agent's browser in the window: a picture of the page the agent last worked on in a
+        conversation (and a page it handed to the user), the user's clicks and typing on it, and
+        the user's word that they are done with a handed-over page."""
+        if command.session_id is not None:
+            raise GatewayError("invalid_session")
+        required = {
+            "browser.view": {"sessionId"},
+            "browser.input": {"sessionId", "event"},
+            "browser.handover.finish": {"sessionId", "answer"},
+        }[command.type]
+        self._require_payload(command, required)
+        session = self._workspace_session(command.payload.get("sessionId"))
+        base: dict[str, object] = {"epoch": self.epoch, "sessionId": session.id}
+        if command.type == "browser.handover.finish":
+            answer = command.payload.get("answer")
+            if answer not in {"done", "closed"}:
+                raise GatewayError("invalid_payload")
+            finished = browser_live.finish_hand_over(session.id, str(answer))
+            return self._reply(
+                "browser.handover.finish.result", {**base, "finished": finished}, session_id=None
+            )
+        live = browser_live.page(session.id)
+        if command.type == "browser.input":
+            event = command.payload.get("event")
+            if not isinstance(event, dict):
+                raise GatewayError("invalid_payload")
+            if live is None:
+                raise GatewayError("browser_gone")
+            try:
+                asyncio.run(browser_live.send_input(live, cast(dict[str, object], event)))
+            except ValueError:
+                raise GatewayError("invalid_payload") from None
+            except ToolError:
+                raise GatewayError("browser_gone") from None
+            return self._reply("browser.input.result", {**base, "ok": True}, session_id=None)
+        page: dict[str, object] | None = None
+        if live is not None:
+            try:
+                page = asyncio.run(browser_live.capture(live))
+            except ToolError:
+                page = None
+        return self._reply(
+            "browser.view.result",
+            {**base, "page": page, "handOver": browser_live.hand_over_state(session.id)},
+            session_id=None,
+        )
 
     def _turn_file_diff(self, command: CommandEnvelope) -> GatewayReply:
         """What a turn changed in one file the agent wrote, against the file as it is now."""

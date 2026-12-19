@@ -135,7 +135,7 @@ from agent_workspace.ui_gateway.gateway_review import ReviewCommands
 from agent_workspace.ui_gateway.gateway_runs import RunCommands
 from agent_workspace.ui_gateway.gateway_schedules import ScheduleCommands
 from agent_workspace.ui_gateway.gateway_science import SCIENCE_COMMANDS, ScienceCommands
-from agent_workspace.ui_gateway.gateway_sessions import SessionCommands
+from agent_workspace.ui_gateway.gateway_sessions import BROWSER_LIVE_COMMANDS, SessionCommands
 from agent_workspace.ui_gateway.gateway_shell import SHELL_COMMANDS, ShellCommands
 from agent_workspace.ui_gateway.gateway_specs import SPEC_COMMANDS, SpecCommands
 from agent_workspace.ui_gateway.gateway_state import GatewayState
@@ -225,6 +225,7 @@ _UNLOCKED_HANDLERS: Final = _handler_table(
     (["session.compare"], "_compare_session"),
     (["session.rewind"], "_rewind_session"),
     (["turn.files.diff"], "_turn_file_diff"),
+    (BROWSER_LIVE_COMMANDS, "_browser_live_command"),
     (["turn.files.undo"], "_undo_turn_files"),
     (["turn.files.hunk.undo"], "_undo_turn_hunk"),
     (["skills.list", "skills.set", "skills.folder.open"], "_skills_command"),

@@ -20,6 +20,7 @@ from websockets.asyncio.client import connect as ws_connect
 from agent_workspace.core.events import Event
 from agent_workspace.core.models import MAX_IMAGE_BYTES, BinaryArtifact, Capability, ToolSpec
 
+from . import browser_live
 from .base import ToolArgumentError, ToolError, json_result, optional_int, require_string
 from .managed_browser import ManagedBrowser, ManagedBrowserError
 from .paths import StrPath, WorkspacePaths, is_sensitive_workspace_path
@@ -453,6 +454,30 @@ class BrowserTool:
         side_effect="network",
         capability=Capability.NETWORK_READ,
     )
+    # Offered where a window shows the agent's browser (browser_live.enable_viewer).
+    _HAND_OVER_SPEC = ToolSpec(
+        name=_SPEC.name,
+        description=(
+            _SPEC.description
+            + " hand_over shows the page to the user in the app and waits until they are done "
+            "(up to 15 minutes): for what only they may do (signing in, a verification code or "
+            "CAPTCHA, checking out); put in text what they should do there. Never ask for "
+            "passwords or codes in the conversation. The user can also watch the page while you "
+            "work and click on it."
+        ),
+        input_schema={
+            **_SPEC.input_schema,
+            "properties": {
+                **_SPEC.input_schema["properties"],
+                "action": {
+                    "type": "string",
+                    "enum": [*_SPEC.input_schema["properties"]["action"]["enum"], "hand_over"],
+                },
+            },
+        },
+        side_effect=_SPEC.side_effect,
+        capability=_SPEC.capability,
+    )
 
     def __init__(
         self,
@@ -469,10 +494,16 @@ class BrowserTool:
         self._cdp_url = cdp_url
         self._managed_browser: ManagedBrowser | None = None
         self._closed = False
+        # Browsers whose pages the app may show (browser_live), forgotten when this tool closes.
+        self._shown: set[str] = set()
 
     @property
     def spec(self) -> ToolSpec:
-        return self._SPEC
+        return self._HAND_OVER_SPEC if browser_live.viewer_enabled() else self._SPEC
+
+    def execution_timeout_seconds(self, arguments: dict[str, Any]) -> float:
+        """The user takes their time with a page handed to them (read by the runner)."""
+        return browser_live.HAND_OVER_SECONDS + 30 if arguments.get("action") == "hand_over" else 0
 
     async def execute(self, arguments: dict[str, Any]) -> str:
         return await self._execute(arguments, None)
@@ -481,8 +512,10 @@ class BrowserTool:
         self, arguments: dict[str, Any], context: ToolExecutionContext | None
     ) -> str:
         action = require_string(arguments, "action")
-        if action not in self._SPEC.input_schema["properties"]["action"]["enum"]:
+        if action not in self.spec.input_schema["properties"]["action"]["enum"]:
             raise ToolArgumentError(f"unsupported browser action: {action!r}")
+        if action == "hand_over" and context is None:
+            raise ToolArgumentError("hand_over needs a conversation")
         if self._closed:
             raise BrowserError("browser_closed: 浏览器工具已关闭。")
         uri = self._cdp_url if self._cdp_url is not None else os.environ.get(_CDP_URL_ENV)
@@ -500,8 +533,13 @@ class BrowserTool:
                 return await self._list_tabs(session)
             session.session_id = await self._attach_page(session, arguments)
             requested_target_id = arguments.get("target_id")
+            if context is not None and session.target_id is not None:
+                browser_live.note_page(context.session_id, session.uri, session.target_id)
+                self._shown.add(session.uri)
             if action != "navigate":
                 await self._refuse_open_page(session)
+            if action == "hand_over" and context is not None:
+                return await self._hand_over(session, arguments, context.session_id)
             result = await self._dispatch(session, arguments, context)
             if action in _READING_ACTIONS:
                 # A script or a click may have sent the page there while it was being read.
@@ -519,13 +557,51 @@ class BrowserTool:
 
     async def aclose(self) -> None:
         self._closed = True
+        self._forget_shown()
         if self._managed_browser is not None:
             await self._managed_browser.aclose()
 
     def close_sync(self) -> None:
         self._closed = True
+        self._forget_shown()
         if self._managed_browser is not None:
             self._managed_browser.close_sync()
+
+    def _forget_shown(self) -> None:
+        for uri in self._shown:
+            browser_live.forget_browser(uri)
+        self._shown.clear()
+
+    async def _hand_over(
+        self, session: CdpSession, arguments: dict[str, Any], session_id: str
+    ) -> str:
+        """Shows the page to the user (the app's browser panel) until they are done with it."""
+        reason = arguments.get("text")
+        if not isinstance(reason, str) or not reason.strip():
+            raise ToolArgumentError("hand_over needs text: what the user should do on this page")
+        browser_live.start_hand_over(session_id, reason.strip()[:300])
+        answer = "no answer"
+        try:
+            deadline = asyncio.get_running_loop().time() + browser_live.HAND_OVER_SECONDS
+            while asyncio.get_running_loop().time() < deadline:
+                await asyncio.sleep(0.4)
+                state = browser_live.hand_over_answer(session_id)
+                if state is not None:
+                    answer = state
+                    break
+        finally:
+            # Also when the task was stopped meanwhile: the window stops asking the user.
+            browser_live.end_hand_over(session_id)
+        title = await self._evaluate_value(session, "document.title")
+        url = await self._evaluate_value(session, "location.href")
+        return json_result(
+            {
+                "ok": True,
+                "user": answer,
+                "url": url if isinstance(url, str) else None,
+                "title": title if isinstance(title, str) else None,
+            }
+        )
 
     async def execute_with_context(
         self,

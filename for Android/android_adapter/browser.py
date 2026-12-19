@@ -38,10 +38,11 @@ _MAX_WAIT = 30
 _MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024
 _KEYS = ("Enter", "Escape", "Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight")
 
-# What the app's native side can do beyond the shared requests. The iOS app sets these
-# (for iOS/ios_adapter/adjustments.py): "desktop" asks sites for their computer version, "zoom"
-# photographs one element, "hand_over" shows the page to the user for a step that is theirs.
-FEATURES: frozenset[str] = frozenset()
+# What the app's native side can do beyond the shared requests: "hand_over" shows the page to
+# the user for a step that is theirs (AgentBrowserActivity on Android, BrowserSheet on iOS). The
+# iOS app adds (for iOS/ios_adapter/adjustments.py) "desktop", which asks sites for their computer
+# version, and "zoom", which photographs one element.
+FEATURES: frozenset[str] = frozenset({"hand_over"})
 _HAND_OVER_SECONDS = 900.0
 
 

@@ -609,6 +609,15 @@
   $("btnSaveTaskLimits").addEventListener("click", saveTaskLimits);
   elements.btnJumpLatest.addEventListener("click", () => scrollToBottom(true));
   elements.btnResumeTask.addEventListener("click", resumeTask);
+  $("btnWatchBrowser").addEventListener("click", () => {
+    // Android answers JSON text, iOS may answer the value itself.
+    let result = null;
+    try {
+      const raw = bridge.openAgentBrowser();
+      result = typeof raw === "string" ? JSON.parse(raw || "null") : raw;
+    } catch { result = { ok: false }; }
+    if (result && result.ok === false) notice(t("无法打开浏览器"));
+  });
   elements.btnRetryTask.addEventListener("click", () => { if (retryTask?.inputText) sendPrompt(retryTask.inputText, retryTask.attachments, retryTask.route); });
   elements.btnReconnect.addEventListener("click", async () => {
     if (!activeTask) return;
