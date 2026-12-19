@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import functools
 import os
 import sys
@@ -212,6 +213,43 @@ def adjust_task_store(module: ModuleType) -> None:
             return changed
 
         setattr(store, name, make(original))
+
+
+# A task the user leaves running: the steps, the time and the tokens open up, as for a computer left
+# working on one (LONG_TURN_LIMITS on the desktop). Each request sends the whole task so far, which
+# stays near the model's context window in a long task (the current turn is not compacted), and
+# every reply cut off when iOS stops the app is sent again in full and counted again: the default
+# 64M input tokens ran out after about 250 requests. What a task may cost stays limited: the
+# default USD 50 at list prices, and the user's own per-task limit (mobile_task_limits).
+LONG_TASK_LIMITS: dict[str, int | float] = {
+    "max_model_calls": 1000,
+    "max_provider_attempts": 1500,
+    "max_tool_calls": 1000,
+    # Time the app ran (AppClock), not the time iOS kept it stopped.
+    "max_turn_seconds": 6 * 3600.0,
+    "max_input_tokens": 4_000_000_000,
+    "max_output_tokens": 20_000_000,
+}
+
+
+def adjust_service(module: ModuleType) -> None:
+    """A task without a budget of its own gets LONG_TASK_LIMITS. Budgets that a task sets itself
+    (a step limit, hosted phone work, helpers) stay as they are."""
+    service = module.ApplicationService
+    original = service.default_budget
+    if getattr(original, "_ios_long_tasks", False):
+        return
+
+    @functools.wraps(original)
+    def default_budget(self: Any, model: str, reasoning_effort: str | None = None) -> Any:
+        budget = original(self, model, reasoning_effort)
+        return dataclasses.replace(
+            budget,
+            **{name: max(getattr(budget, name), value) for name, value in LONG_TASK_LIMITS.items()},
+        )
+
+    default_budget._ios_long_tasks = True  # type: ignore[attr-defined]
+    service.default_budget = default_budget
 
 
 def adjust_gateway(module: ModuleType) -> None:

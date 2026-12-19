@@ -2973,6 +2973,11 @@
       "达到单个任务上限（费用），任务已停下。可以在「模型与思考 → 单个任务上限」里调高，或在对话里让 AI 接着做。",
     "Task limit reached (tokens): the task stopped. Raise it under Model & reasoning → Per-task limit, or ask the AI to go on.":
       "达到单个任务上限（Token），任务已停下。可以在「模型与思考 → 单个任务上限」里调高，或在对话里让 AI 接着做。",
+    "input token budget exhausted": "这个任务发给模型的内容累计到了上限，任务已停下。可以在对话里让 AI 接着做。",
+    "output token budget exhausted": "这个任务模型写出的内容累计到了上限，任务已停下。可以在对话里让 AI 接着做。",
+    "model call budget exhausted": "这个任务请求模型的次数到了上限，任务已停下。可以在对话里让 AI 接着做。",
+    "provider attempt budget exhausted": "这个任务向模型服务发出的请求（含重试）到了上限，任务已停下。可以在对话里让 AI 接着做。",
+    "tool call budget exhausted": "这个任务使用工具的次数到了上限，任务已停下。可以在对话里让 AI 接着做。",
     "Android system bridge is not initialized; restart the engine": "系统操作还没准备好，请重启引擎",
     "Enable Agent Workspace in Android Accessibility settings": "请在系统无障碍设置里打开 Agent Workspace",
     "Android accessibility service is disconnected; enable it in Accessibility settings": "无障碍服务已断开，请在系统无障碍设置里重新打开",

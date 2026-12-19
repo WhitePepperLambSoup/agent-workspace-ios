@@ -711,6 +711,7 @@ ADJUSTMENTS: dict[str, Callable[[ModuleType], None]] = {
     "mobile_embedded": background.adjust_embedded,
     "mobile_gateway": lambda module: (background.adjust_gateway(module), cloud_sync.adjust_gateway(module)),
     "mobile_task_store": background.adjust_task_store,
+    "agent_workspace.application.service": background.adjust_service,
     # Nothing goes to a cloud AI service before the user agreed to it (ai_consent).
     **{name: ai_consent.adjust_provider_module for name in ai_consent.PROVIDER_MODULES},
 }
