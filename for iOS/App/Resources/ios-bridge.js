@@ -43,7 +43,8 @@
   // toolchain (an app cannot start programs), Android's battery settings and its GPU report. On
   // 记忆, what earlier phone tasks learned about other apps; on 可复用流程, recorded taps and the
   // steps and package names that go with them, which leaves the saved instructions. On 本地模型, the
-  // speech model: here the system recognizes speech.
+  // speech model: here the system recognizes speech, and on 语音输入 the note that Android's system
+  // recognizer decides when listening ends (here the app does, by the pause setting).
   var hidden = document.createElement("style");
   hidden.textContent = [
     "label[for=\"schedulePhoneControl\"]", "label[for=\"schedulePhoneControl\"] + .setting-hint", "label[for=\"triggerPhone\"]",
@@ -51,7 +52,7 @@
     "label[for=\"liveScreenToggle\"]", "label[for=\"liveScreenToggle\"] + .setting-hint", "label[for=\"systemPaused\"]",
     "#blockedAppsSection", "#hostedLimitsSection", ".page-toolbar:has(#btnTakeover)", "#systemObservation",
     ".management-section:has(> #toolchainStatus)", ".management-section:has(> #btnBatterySettings)", "#gpuReportSection",
-    "#appNotesSection", "#speechSection", "#shortcutsSection > :not(#shareFingerprint)", "#shortcutsSection:has(> #shareFingerprint[hidden])",
+    "#appNotesSection", "#speechSection", "#voicePauseSystemHint", "#shortcutsSection > :not(#shareFingerprint)", "#shortcutsSection:has(> #shareFingerprint[hidden])",
     "label[for=\"workflowMode\"]", "#workflowMode", "label[for=\"workflowPackage\"]", "#workflowPackage",
     "label[for=\"workflowExpectedPackage\"]", "#workflowExpectedPackage", "label[for=\"workflowExpectedText\"]",
     "#workflowExpectedText", "details:has(> #workflowImportForm)"

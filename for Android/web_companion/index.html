@@ -386,7 +386,7 @@
         <p class="setting-hint">每行一个词，例如函数名、类名、项目名。总被听错的词写成“听错的 -> 正确的”。</p>
         <label for="voicePauseSelector">停顿多久算说完</label>
         <select id="voicePauseSelector"><option value="short">约 2 秒</option><option value="long">约 4 秒</option><option value="manual">点“完成”才结束，最长 5 分钟</option></select>
-        <p class="setting-hint">使用手机自带的系统语音识别时，由系统决定何时结束。</p>
+        <p class="setting-hint" id="voicePauseSystemHint">使用手机自带的系统语音识别时，由系统决定何时结束。</p>
         <label class="toggle-row" for="voiceTidyToggle"><span>说完后整理口述</span><input id="voiceTidyToggle" type="checkbox"></label>
         <p class="setting-hint">用当前的云端模型去掉口头语，改口时只保留最后的说法，并纠正听错的词；不添加内容，也不回答。使用手机上的模型时不整理。整理后可以在输入框上方恢复原话。</p>
         <p id="voiceSettingsStatus" class="page-status" role="status"></p>
