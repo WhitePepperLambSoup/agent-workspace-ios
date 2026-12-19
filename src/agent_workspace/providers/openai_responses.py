@@ -20,6 +20,7 @@ from agent_workspace.core.models import (
 )
 from agent_workspace.providers.base import (
     ProviderError,
+    gateway_headers,
     provider_request_error,
     provider_stream_error,
     response_http_error,
@@ -125,6 +126,7 @@ class OpenAIResponsesAdapter:
         headers = {"Accept": "text/event-stream", "Accept-Encoding": "identity"}
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
+        headers.update(gateway_headers(self._endpoint))
         status_code: int | None = None
         state = _StreamState()
         terminal: dict[str, Any] | None = None

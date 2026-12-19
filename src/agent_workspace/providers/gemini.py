@@ -20,6 +20,7 @@ from agent_workspace.core.models import (
 from agent_workspace.providers.base import (
     ProviderError,
     encode_json_request,
+    gateway_headers,
     provider_http_client,
     provider_request_error,
     provider_stream_error,
@@ -102,6 +103,7 @@ class GeminiProvider:
         headers = {"Accept": "text/event-stream", "Accept-Encoding": "identity"}
         if self._api_key:
             headers["x-goog-api-key"] = self._api_key
+        headers.update(gateway_headers(self._base_url))
 
         encoded_model = quote(request.model, safe="")
         endpoint = f"{self._base_url}/models/{encoded_model}:streamGenerateContent?alt=sse"

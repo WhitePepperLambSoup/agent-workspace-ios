@@ -1,7 +1,12 @@
 """Model provider adapters."""
 
 from agent_workspace.providers.anthropic import AnthropicProvider
-from agent_workspace.providers.base import ProviderError, ProviderHTTPError
+from agent_workspace.providers.base import (
+    ProviderError,
+    ProviderHTTPError,
+    gateway_headers,
+    provider_conversation,
+)
 from agent_workspace.providers.factory import create_provider
 from agent_workspace.providers.gemini import GeminiProvider
 from agent_workspace.providers.health import (
@@ -23,6 +28,8 @@ __all__ = [
     "ProviderHTTPError",
     "ProviderHealthResult",
     "create_provider",
+    "gateway_headers",
     "provider_capabilities",
+    "provider_conversation",
     "provider_health_check",
 ]

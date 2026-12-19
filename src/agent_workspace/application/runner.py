@@ -63,7 +63,7 @@ from agent_workspace.core.session import Session
 from agent_workspace.core.turn_profiler import TurnProfiler
 from agent_workspace.optimizations import ModelRequestOptimizer, PreparedTurn
 from agent_workspace.policy import ApprovalRequiredError, ProviderEgressDeniedError
-from agent_workspace.providers import ProviderError, ProviderHTTPError
+from agent_workspace.providers import ProviderError, ProviderHTTPError, provider_conversation
 from agent_workspace.tools import ToolArgumentError, ToolError
 from agent_workspace.tools.base import validate_tool_arguments
 from agent_workspace.tools.paths import is_sensitive_workspace_path
@@ -351,28 +351,30 @@ class AgentRunner:
         their correlation id (turns a host kept on the device).
         """
         lock = self._store.session_lock(session.id)
-        async with lock:
-            return await self._run_locked(
-                session,
-                user_input,
-                model,
-                budget=budget,
-                system_suffix=system_suffix,
-                supplemental_messages=supplemental_messages,
-                allowed_tools=allowed_tools,
-                extra_egress_categories=extra_egress_categories,
-                agent_id=agent_id,
-                continuation_prompt=continuation_prompt,
-                continuation_trust=continuation_trust,
-                images=images,
-                summarize_history=summarize_history,
-                exclude_image_digests=exclude_image_digests,
-                reasoning_effort=reasoning_effort,
-                prefix_stable=prefix_stable,
-                context_notes=context_notes,
-                summary_model=summary_model,
-                exclude_correlations=exclude_correlations,
-            )
+        # A gateway that routes by conversation (OpenCode Go) is told which one.
+        with provider_conversation(session.id):
+            async with lock:
+                return await self._run_locked(
+                    session,
+                    user_input,
+                    model,
+                    budget=budget,
+                    system_suffix=system_suffix,
+                    supplemental_messages=supplemental_messages,
+                    allowed_tools=allowed_tools,
+                    extra_egress_categories=extra_egress_categories,
+                    agent_id=agent_id,
+                    continuation_prompt=continuation_prompt,
+                    continuation_trust=continuation_trust,
+                    images=images,
+                    summarize_history=summarize_history,
+                    exclude_image_digests=exclude_image_digests,
+                    reasoning_effort=reasoning_effort,
+                    prefix_stable=prefix_stable,
+                    context_notes=context_notes,
+                    summary_model=summary_model,
+                    exclude_correlations=exclude_correlations,
+                )
 
     async def _run_locked(
         self,

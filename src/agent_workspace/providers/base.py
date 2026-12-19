@@ -1,16 +1,21 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import ssl
 import threading
-from collections.abc import AsyncIterator, Awaitable, Callable
+import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import replace
 from typing import cast
 
 import httpx
 
-from agent_workspace.config import is_loopback_endpoint
+from agent_workspace import __version__
+from agent_workspace.config import is_loopback_endpoint, provider_origin
 from agent_workspace.core.models import DeltaKind, ProviderDelta, Usage
 from agent_workspace.core.recovery import parse_retry_after
 
@@ -75,6 +80,48 @@ _PERMANENT_INLINE_ERROR_MARKERS = (
 )
 _TLS_CONTEXTS: dict[bool, ssl.SSLContext] = {}
 _TLS_CONTEXTS_LOCK = threading.Lock()
+
+
+# OpenCode's Go plan (https://opencode.ai/docs/console/go/) asks a client to name itself in its
+# User-Agent and to send one stable session ID per conversation in x-opencode-session, for its
+# routing and prompt caching; it refuses requests without the header (HTTP 400, "Request is
+# missing x-opencode-session").
+_CONVERSATION: ContextVar[str | None] = ContextVar("provider_conversation", default=None)
+# Requests outside a conversation (a title, a prompt to improve, a dictation to tidy).
+_PROCESS_CONVERSATION = uuid.uuid4().hex
+
+
+@contextmanager
+def provider_conversation(session_id: str | None) -> Iterator[None]:
+    """Model requests made inside belong to this conversation (``gateway_headers``)."""
+    token = _CONVERSATION.set(session_id)
+    try:
+        yield
+    finally:
+        _CONVERSATION.reset(token)
+
+
+def _opencode(endpoint: str) -> bool:
+    try:
+        host = provider_origin(endpoint, check_transport=False)[1].casefold()
+    except ValueError:
+        return False
+    return host == "opencode.ai" or host.endswith(".opencode.ai")
+
+
+def gateway_headers(endpoint: str) -> dict[str, str]:
+    """Headers a provider's gateway asks for beyond the API key: none for most providers. For
+    opencode.ai, the app's name and the conversation's session ID (a digest of the app's own
+    conversation ID, which stays on the device)."""
+    if not _opencode(endpoint):
+        return {}
+    session = _CONVERSATION.get()
+    stable = (
+        hashlib.sha256(f"agent-workspace:{session}".encode()).hexdigest()[:32]
+        if session
+        else _PROCESS_CONVERSATION
+    )
+    return {"User-Agent": f"AgentWorkspace/{__version__}", "x-opencode-session": stable}
 
 
 def provider_http_client(base_url: str) -> httpx.AsyncClient:

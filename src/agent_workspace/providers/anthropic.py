@@ -22,6 +22,7 @@ from agent_workspace.core.models import (
 from agent_workspace.providers.base import (
     ProviderError,
     encode_json_request,
+    gateway_headers,
     provider_http_client,
     provider_request_error,
     provider_stream_error,
@@ -140,6 +141,7 @@ class AnthropicProvider:
         }
         if self._api_key:
             headers["x-api-key"] = self._api_key
+        headers.update(gateway_headers(self._endpoint))
 
         blocks: dict[int, _ContentBlockParts] = {}
         usage = _UsageParts()

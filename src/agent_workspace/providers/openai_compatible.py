@@ -25,6 +25,7 @@ from agent_workspace.providers.base import (
     ProviderError,
     ProviderHTTPError,
     encode_json_request,
+    gateway_headers,
     provider_http_client,
     provider_request_error,
     provider_stream_error,
@@ -171,6 +172,7 @@ class OpenAICompatibleProvider:
         headers = {"Accept": "text/event-stream", "Accept-Encoding": "identity"}
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
+        headers.update(gateway_headers(self._endpoint))
 
         tool_calls: dict[tuple[int, int], _ToolCallParts] = {}
         usage: Usage | None = None
