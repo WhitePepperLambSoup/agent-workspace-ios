@@ -95,7 +95,7 @@ class GatewayState:
     _team_grants: dict[str, set[str]]
     _team_distrusted: set[str]
     _async_workspace_switch: bool
-    _audio_transcriber: Callable[[ProviderConfig, str, bytes, str, str, str], str]
+    _audio_transcriber: Callable[[ProviderConfig, str, bytes, str, str, str, str], str]
     _autonomy: Autonomy
     _autonomy_apply_pending: bool
     _autonomy_switch_generation: int

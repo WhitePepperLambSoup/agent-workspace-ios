@@ -179,6 +179,9 @@ extension WebBridge {
     // MARK: Voice input and the calendar card
 
     private func registerVoiceMethods() {
+        // The language voice input listens in (picked in its sheet, else the app's or the system's):
+        // the page asks for Chinese coding words and the script to tidy into by it.
+        register("speechLanguage") { _ in SpeechLanguage.current() }
         register("requestVoiceInput") { [weak self] args in
             // The page may pass its options (phrases to expect, when listening ends) as JSON.
             let options = VoiceOptions.parse(args.optionalString(0))

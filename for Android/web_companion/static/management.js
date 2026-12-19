@@ -2691,12 +2691,19 @@
     row.hidden = false;
     toggle.checked = !!value.prefer_offline;
     toggle.disabled = !value.runtime_available;
+    // The language row: only where offline recognition can run, and only with an app that has it.
+    $("offlineVoiceLanguageRow").hidden = !value.runtime_available || typeof native?.setVoiceInputOfflineLanguage !== "function";
+    $("offlineVoiceLanguage").value = value.offline_language || "auto";
     status("offlineVoiceStatus", !value.runtime_available ? t("这台设备不支持离线语音识别（需要 64 位 ARM 处理器），麦克风按钮使用系统语音识别")
       : !value.model_installed ? t("下载下面的语音模型后，麦克风按钮即可离线识别")
       : value.uses_offline ? t("麦克风按钮使用离线识别") : t("麦克风按钮使用系统语音识别"));
   }
   $("offlineVoiceToggle").addEventListener("change", () => {
     try { voiceInputSettings(JSON.parse(native.setVoiceInputPreferOffline($("offlineVoiceToggle").checked))); }
+    catch (error) { status("offlineVoiceStatus", error.message || t("操作失败"), true); }
+  });
+  $("offlineVoiceLanguage").addEventListener("change", () => {
+    try { voiceInputSettings(JSON.parse(native.setVoiceInputOfflineLanguage($("offlineVoiceLanguage").value))); }
     catch (error) { status("offlineVoiceStatus", error.message || t("操作失败"), true); }
   });
   const pages = {

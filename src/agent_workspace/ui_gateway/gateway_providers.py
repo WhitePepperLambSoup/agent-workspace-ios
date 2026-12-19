@@ -475,21 +475,26 @@ class ProviderCommands(GatewayState):
         """Turn a composer recording into text with a saved OpenAI-compatible profile.
 
         Optional: ``words`` (the user's list, voice_text.parse_user_words), ``context`` (the
-        conversation's recent text) and ``tidy`` (ask the conversation's model to clean the
-        dictation up). The words to expect go to the endpoint as its prompt; the text that comes
-        back has the user's corrections and the vocabulary's spellings applied (voice_text).
+        conversation's recent text), ``tidy`` (ask the conversation's model to clean the
+        dictation up) and ``language`` (``zh-Hans``, ``zh-Hant`` or ``en``: what is spoken; left
+        out, the endpoint tells). The words to expect go to the endpoint as its prompt, written in
+        Chinese for Chinese speech; the text that comes back has the user's corrections and the
+        vocabulary's spellings applied (voice_text).
         """
         with self._lock:
             self._require_payload(
                 command,
                 {"providerId", "model", "mediaType", "data"},
-                optional={"words", "context", "tidy"},
+                optional={"words", "context", "tidy", "language"},
             )
             words_text = command.payload.get("words", "")
             context = command.payload.get("context", "")
             tidy = command.payload.get("tidy", False)
+            spoken = command.payload.get("language")
+            language = voice_text.speech_language(spoken)
             if (
-                not isinstance(words_text, str)
+                (spoken is not None and spoken not in {"zh-Hans", "zh-Hant", "en"})
+                or not isinstance(words_text, str)
                 or len(words_text) > 20_000
                 or not isinstance(context, str)
                 or len(context) > 2 * voice_text.MAX_CONTEXT_CHARS
@@ -521,17 +526,25 @@ class ProviderCommands(GatewayState):
             workspace: Path | None = self._open_folder()
         except GatewayError:
             workspace = None
-        terms = voice_text.vocabulary(user_words=words, context=context, workspace=workspace)
+        terms = voice_text.vocabulary(
+            user_words=words, context=context, workspace=workspace, language=language
+        )
         try:
             raw = self._audio_transcriber(
-                config, model.strip(), audio, filename, media_type, voice_text.whisper_prompt(terms)
+                config,
+                model.strip(),
+                audio,
+                filename,
+                media_type,
+                voice_text.whisper_prompt(terms, language=language),
+                {"zh-Hans": "zh", "zh-Hant": "zh", "en": "en"}.get(language or "", ""),
             )
         except Exception:
             raise GatewayError("transcription_failed") from None
         text = voice_text.polish(raw, terms, rules)
         result: dict[str, object] = {"epoch": self.epoch, "text": text, "raw": raw, "tidied": False}
         if tidy and text.strip():
-            tidied, problem = self._tidy_dictation(text, terms)
+            tidied, problem = self._tidy_dictation(text, terms, language)
             if tidied is not None:
                 result.update(text=tidied, tidied=tidied != text)
             else:
@@ -540,13 +553,15 @@ class ProviderCommands(GatewayState):
             result["epoch"] = self.epoch
             return self._reply("audio.transcribe.result", result, session_id=None)
 
-    def _tidy_dictation(self, text: str, terms: list[str]) -> tuple[str | None, str]:
+    def _tidy_dictation(
+        self, text: str, terms: list[str], language: str | None = None
+    ) -> tuple[str | None, str]:
         """The dictation cleaned up by the conversation's model, or None and why not."""
         try:
             config = self._quick_provider()
         except GatewayError as error:
             return None, str(error)
-        system, user = voice_text.tidy_messages(text, terms)
+        system, user = voice_text.tidy_messages(text, terms, language=language)
         try:
             answer = ask_model(
                 config,

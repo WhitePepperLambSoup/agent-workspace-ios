@@ -45,6 +45,15 @@
   let voiceExpectedUntil = 0;
   let voiceOriginal = null;
 
+  // The language spoken: on iOS the one its voice input listens in, else the page's. For Chinese,
+  // Chinese coding words join the hints and tidying keeps Simplified or Traditional characters
+  // (mobile_voice._language).
+  function voiceLanguage() {
+    let listening = "";
+    try { if (typeof bridge?.speechLanguage === "function") listening = String(bridge.speechLanguage() || ""); } catch { /* the page's then */ }
+    return listening.slice(0, 20) || i18n?.language || "zh";
+  }
+
   function conversationText() {
     return timelineMessages().slice(-12).map((message) => (message.content || "").slice(-4000)).join("\n\n").slice(-8000);
   }
@@ -55,7 +64,7 @@
     if (listening) voiceListening = true;
     let options = null;
     try {
-      options = await apiJson("/mobile/voice/hints", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context: conversationText() }) });
+      options = await apiJson("/mobile/voice/hints", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context: conversationText(), language: voiceLanguage() }) });
     } catch { /* The recognizer works without them. */ }
     if (disposed) return false;
     // A voice conversation goes on by itself: listening there always ends at a pause.
@@ -96,7 +105,7 @@
     const sessionId = currentSessionId;
     let fixed = null;
     try {
-      fixed = await apiJson("/mobile/voice/fix", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: raw, context: conversationText() }) });
+      fixed = await apiJson("/mobile/voice/fix", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: raw, context: conversationText(), language: voiceLanguage() }) });
     } catch { fixed = null; }
     if (disposed || currentSessionId !== sessionId) return;
     const text = typeof fixed?.text === "string" ? fixed.text.trim() : "";

@@ -82,9 +82,18 @@ def _context(payload: dict[str, Any]) -> str:
     return context[-voice_text.MAX_CONTEXT_CHARS :] if isinstance(context, str) else ""
 
 
+def _language(payload: dict[str, Any]) -> str | None:
+    """The page's language ("zh", "zh-Hant", "en", ...): for Chinese, Chinese coding words join
+    the hints and the tidy step keeps the script (voice_text.speech_language)."""
+    value = payload.get("language")
+    return voice_text.speech_language(value) if isinstance(value, str) and len(value) <= 20 else None
+
+
 def _terms(data: Path, workspace: Path | None, payload: dict[str, Any]) -> tuple[list[str], list[tuple[str, str]]]:
     words, rules = voice_text.parse_user_words(get_settings(data)["words"])
-    terms = voice_text.vocabulary(user_words=words, context=_context(payload), workspace=workspace)
+    terms = voice_text.vocabulary(
+        user_words=words, context=_context(payload), workspace=workspace, language=_language(payload)
+    )
     return terms, rules
 
 
@@ -93,7 +102,11 @@ def hints(data: Path, workspace: Path | None, payload: Any) -> dict[str, Any]:
     payload = payload if isinstance(payload, dict) else {}
     terms, _ = _terms(data, workspace, payload)
     settings = get_settings(data)
-    return {"hints": voice_text.recognizer_hints(terms), "pause": settings["pause"], "tidy": settings["tidy"]}
+    return {
+        "hints": voice_text.recognizer_hints(terms, language=_language(payload)),
+        "pause": settings["pause"],
+        "tidy": settings["tidy"],
+    }
 
 
 def _on_device(base_url: str) -> bool:
@@ -144,7 +157,7 @@ async def fix(data: Path, workspace: Path | None, payload: Any, *, ask: Any = No
     tidy = payload.get("tidy", get_settings(data)["tidy"])
     if tidy is not True:
         return result
-    system, user = voice_text.tidy_messages(text, terms)
+    system, user = voice_text.tidy_messages(text, terms, language=_language(payload))
     try:
         answer = await asyncio.wait_for(
             (ask or _ask)(system, user, voice_text.tidy_output_tokens(text)), _TIDY_SECONDS

@@ -54,9 +54,11 @@ def transcribe(
     filename: str,
     media_type: str,
     prompt: str = "",
+    language: str = "",
 ) -> str:
     """Post one recording to ``{base_url}/audio/transcriptions`` and return its text. A prompt
-    (the words to expect, voice_text.whisper_prompt) helps the model spell them."""
+    (the words to expect, voice_text.whisper_prompt) helps the model spell them; a language
+    (ISO 639-1, "zh" or "en") saves it guessing, which short Chinese clips get wrong."""
     endpoint = f"{config.base_url.rstrip('/')}/audio/transcriptions"
     headers = {"Authorization": f"Bearer {config.api_key}"} if config.api_key else {}
     try:
@@ -67,7 +69,11 @@ def transcribe(
                 endpoint,
                 headers=headers,
                 files={"file": (filename, audio, media_type)},
-                data={"model": model, "prompt": prompt} if prompt else {"model": model},
+                data={
+                    "model": model,
+                    **({"prompt": prompt} if prompt else {}),
+                    **({"language": language} if language else {}),
+                },
             )
     except httpx.HTTPError:
         raise TranscriptionError("transcription request failed") from None
