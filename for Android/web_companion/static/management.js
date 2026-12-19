@@ -2700,7 +2700,7 @@
     catch (error) { status("offlineVoiceStatus", error.message || t("操作失败"), true); }
   });
   const pages = {
-    About: ["about", about, "updateStatus"], Memory: ["memory", memory, "memoryStatus"], Knowledge: ["knowledge", knowledge, "knowledgeStatus"], Services: ["services", services, "servicesStatus"], GlobalEntry: ["globalEntry", globalEntry, "globalEntryStatus"], NotificationRules: ["notificationRules", notificationRules, "notificationRulesStatus"], Backup: ["backup", backup, "backupStatus"], Doctor: ["doctor", doctor, "doctorStatus"], Extensions: ["extensions", extensions, "extensionsStatus"], Skills: ["skills", skills, "skillsStatus"], Schedules: ["schedules", schedules, "schedulesStatus"], Connections: ["connections", connections, "connectionsStatus"], Outbox: ["outbox", outbox, "outboxStatus"], Workflows: ["workflows", workflows, "workflowsStatus"], Evaluations: ["evaluations", evaluations, "evaluationsStatus"], LocalModels: ["localModels", localModels, "localModelsStatus"],
+    About: ["about", about, "updateStatus"], Memory: ["memory", memory, "memoryStatus"], Knowledge: ["knowledge", knowledge, "knowledgeStatus"], Services: ["services", services, "servicesStatus"], GlobalEntry: ["globalEntry", globalEntry, "globalEntryStatus"], NotificationRules: ["notificationRules", notificationRules, "notificationRulesStatus"], Backup: ["backup", backup, "backupStatus"], Doctor: ["doctor", doctor, "doctorStatus"], Extensions: ["extensions", extensions, "extensionsStatus"], Skills: ["skills", skills, "skillsStatus"], Schedules: ["schedules", schedules, "schedulesStatus"], Connections: ["connections", connections, "connectionsStatus"], Outbox: ["outbox", outbox, "outboxStatus"], Workflows: ["workflows", workflows, "workflowsStatus"], Evaluations: ["evaluations", evaluations, "evaluationsStatus"], LocalModels: ["localModels", localModels, "localModelsStatus"], Voice: ["voice", voiceSettings, "voiceSettingsStatus"],
   };
   for (const [name, [route, loader, statusId]] of Object.entries(pages)) on(`btn${name}Page`, "click", () => page(route, loader, statusId), statusId);
 
@@ -3523,8 +3523,25 @@
   $("btnVoiceInput").hidden = typeof native?.requestVoiceInput !== "function";
   // The composer is outside the settings sheet, so voice errors go to the composer notice.
   $("btnVoiceInput").addEventListener("click", () => {
+    // Opened by the page: with the words to expect, and what is heard gets corrected (77-voice.js).
+    if (typeof ui.openVoiceInput === "function") { void ui.openVoiceInput(); return; }
     try { native?.requestVoiceInput?.(); }
     catch (error) { ui.notice?.(t("语音输入不可用: {0}", error.message)); }
   });
+  // ---- Voice input settings (mobile_voice): the words to expect, when listening ends, tidying ----
+  async function voiceSettings() {
+    const value = await ui.apiJson("/mobile/voice/settings");
+    $("voiceWordsInput").value = value.words || "";
+    $("voicePauseSelector").value = value.pause || "long";
+    $("voiceTidyToggle").checked = value.tidy !== false;
+    status("voiceSettingsStatus", "");
+  }
+  async function saveVoiceSettings(changes) {
+    try { await post("/mobile/voice/settings", changes); status("voiceSettingsStatus", t("已保存")); }
+    catch (error) { status("voiceSettingsStatus", error.message || t("操作失败"), true); }
+  }
+  $("voiceWordsInput").addEventListener("change", () => { void saveVoiceSettings({ words: $("voiceWordsInput").value }); });
+  $("voicePauseSelector").addEventListener("change", () => { void saveVoiceSettings({ pause: $("voicePauseSelector").value }); });
+  $("voiceTidyToggle").addEventListener("change", () => { void saveVoiceSettings({ tidy: $("voiceTidyToggle").checked }); });
   window.addEventListener("pagehide", () => { closed = true; generation += 1; stopPolls(); window.clearTimeout(devicePoll); });
 })();

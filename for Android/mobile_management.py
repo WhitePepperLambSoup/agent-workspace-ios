@@ -790,6 +790,10 @@ class MobileManagement:
 
             action = "take" if query.get("take", [""])[0] == "1" else "state"
             return 200, await asyncio.to_thread(mobile_shortcuts.demonstration, action)
+        if path == "/mobile/voice/settings":
+            import mobile_voice
+
+            return 200, await asyncio.to_thread(mobile_voice.get_settings, self.data)
         if path == "/mobile/speech/status":
             import json as _json
 
@@ -1149,6 +1153,18 @@ class MobileManagement:
             if path == "/mobile/notification-journal/clear":
                 return 200, journal.clear()
             return 404, {"error": "unknown notification journal route"}
+        if path.startswith("/mobile/voice/"):
+            # Voice input for coding (mobile_voice): the user's words, the recognizer's hints, and a
+            # dictation fixed and tidied before it goes into the composer.
+            import mobile_voice
+
+            if path == "/mobile/voice/settings":
+                return 200, await asyncio.to_thread(mobile_voice.set_settings, self.data, payload)
+            if path == "/mobile/voice/hints":
+                return 200, await asyncio.to_thread(mobile_voice.hints, self.data, self.workspace, payload)
+            if path == "/mobile/voice/fix":
+                return 200, await mobile_voice.fix(self.data, self.workspace, payload)
+            return 404, {"error": "unknown voice route"}
         if path in ("/mobile/speech/speak", "/mobile/speech/stop"):
             # Read a reply aloud with the phone's text-to-speech (the console's read-aloud button and
             # voice conversations); the same engine as the speak_text tool.

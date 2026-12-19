@@ -179,10 +179,12 @@ extension WebBridge {
     // MARK: Voice input and the calendar card
 
     private func registerVoiceMethods() {
-        register("requestVoiceInput") { [weak self] _ in
+        register("requestVoiceInput") { [weak self] args in
+            // The page may pass its options (phrases to expect, when listening ends) as JSON.
+            let options = VoiceOptions.parse(args.optionalString(0))
             DispatchQueue.main.async {
                 guard let main = self?.controller else { return }
-                VoiceInputController.present(from: main)
+                VoiceInputController.present(from: main, options: options)
             }
             return nil
         }

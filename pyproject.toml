@@ -69,6 +69,10 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 [tool.ruff.lint.per-file-ignores]
 # A Chinese web page fixture: full-width punctuation and long lines inside one string.
 "tests/test_extended_tools.py" = ["E501", "RUF001"]
+# Dictation in Chinese: full-width punctuation in the prompt, the patterns and the examples.
+"src/agent_workspace/voice_text.py" = ["RUF001"]
+"tests/test_voice_text.py" = ["E501", "RUF001"]
+"tests/test_ui_gateway_transcription.py" = ["RUF001"]
 
 [tool.mypy]
 python_version = "3.12"

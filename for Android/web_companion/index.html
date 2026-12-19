@@ -64,6 +64,7 @@
       <div id="backgroundNotice" class="link-clip background-notice" role="status" hidden><span data-icon="battery-medium"></span><span id="backgroundNoticeText"></span><button id="btnBackgroundFix" class="text-action" type="button">允许后台运行</button><button id="btnBackgroundDismiss" class="icon-button" type="button" title="关闭" aria-label="关闭"><span data-icon="x"></span></button></div>
       <div id="linkClipNotice" class="link-clip" role="status" hidden><span data-icon="link"></span><span id="linkClipText"></span><button id="btnLinkClipSave" class="text-action" type="button">存入知识库</button><button id="btnLinkClipSkills" class="text-action" type="button" hidden>导入技能包</button><button id="btnLinkClipDismiss" class="icon-button" type="button" title="关闭" aria-label="关闭"><span data-icon="x"></span></button></div>
       <div id="mentionPopup" class="mention-popup" role="listbox" aria-label="选择" hidden></div>
+      <div id="voiceNote" class="link-clip voice-note" role="status" hidden><span data-icon="mic"></span><span id="voiceNoteText"></span><button id="btnVoiceRestore" class="text-action" type="button">恢复原话</button><button id="btnVoiceNoteDismiss" class="icon-button" type="button" title="关闭" aria-label="关闭"><span data-icon="x"></span></button></div>
       <div class="composer">
         <div id="attachmentList" aria-live="polite"></div>
         <div id="attachmentSuggestions" class="attachment-suggestions" role="group" aria-label="对附件常做的事" hidden></div>
@@ -323,6 +324,7 @@
           <h3 id="menuSectionApp" class="menu-section-title">应用</h3>
           <div class="menu-group">
             <button id="btnAppearancePage" class="menu-row" type="button" data-keywords="主题 深色 浅色 字体 字号 语言 外观 快捷任务 theme dark font language"><span data-icon="palette"></span><span>界面偏好</span><span data-icon="chevron-right"></span></button>
+            <button id="btnVoicePage" class="menu-row" type="button" data-keywords="口述 听写 麦克风 常用词 纠错 整理 停顿 写代码 编程 voice dictation microphone words vocabulary coding"><span data-icon="mic"></span><span>语音输入<small>常用词、停顿、说完后整理</small></span><span data-icon="chevron-right"></span></button>
             <button id="btnElderPage" class="menu-row" type="button" data-keywords="老人 长辈 关怀 父母 大字 语音 读出来 elder senior parents large voice read aloud"><span data-icon="heart"></span><span>长辈模式<small>大按钮、说话提问、回答读出来</small></span><span data-icon="chevron-right"></span></button>
             <button id="btnGlobalEntryPage" class="menu-row" type="button" data-keywords="悬浮球 圈选 截屏 截图 提问 快捷设置 桌面快捷方式 floating bubble circle screenshot screen tile shortcut" hidden><span data-icon="sparkles"></span><span>全局入口<small>悬浮球、快捷设置开关、桌面图标快捷方式</small></span><span data-icon="chevron-right"></span></button>
             <button id="btnBackupPage" class="menu-row" type="button" data-keywords="导出 导入 迁移 换手机 backup restore" hidden><span data-icon="database-backup"></span><span>备份与恢复<small>换手机或重装前保存会话和设置</small></span><span data-icon="chevron-right"></span></button>
@@ -376,6 +378,18 @@
           <div class="page-toolbar"><button id="btnSaveProviderExtras" class="button-secondary" type="button"><span data-icon="save"></span>保存（会替换之前的设置）</button></div>
           <p id="providerExtrasStatus" class="page-status" role="status"></p>
         </div>
+      </div>
+      <div id="settingsVoice" class="settings-page" hidden>
+        <p class="setting-hint">用语音布置任务时，识别会优先认出常用词、工作区里的文件名和对话中出现过的代码名；识别后先按词表改正写法，再按下面的设置整理。</p>
+        <label for="voiceWordsInput">常用词</label>
+        <textarea id="voiceWordsInput" rows="5" maxlength="6000" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="handleJump&#10;PlayerController&#10;react native -> React Native"></textarea>
+        <p class="setting-hint">每行一个词，例如函数名、类名、项目名。总被听错的词写成“听错的 -> 正确的”。</p>
+        <label for="voicePauseSelector">停顿多久算说完</label>
+        <select id="voicePauseSelector"><option value="short">约 2 秒</option><option value="long">约 4 秒</option><option value="manual">点“完成”才结束，最长 5 分钟</option></select>
+        <p class="setting-hint">使用手机自带的系统语音识别时，由系统决定何时结束。</p>
+        <label class="toggle-row" for="voiceTidyToggle"><span>说完后整理口述</span><input id="voiceTidyToggle" type="checkbox"></label>
+        <p class="setting-hint">用当前的云端模型去掉口头语，改口时只保留最后的说法，并纠正听错的词；不添加内容，也不回答。使用手机上的模型时不整理。整理后可以在输入框上方恢复原话。</p>
+        <p id="voiceSettingsStatus" class="page-status" role="status"></p>
       </div>
       <div id="settingsAttachments" class="settings-page" hidden>
         <div class="page-toolbar"><button id="btnPickImportFiles" class="icon-button" type="button" title="选择多个文件" aria-label="选择多个文件"><span data-icon="paperclip"></span></button><strong>附件收件箱</strong><button id="btnRefreshImports" class="icon-button" type="button" title="刷新收件箱" aria-label="刷新收件箱"><span data-icon="refresh-cw"></span></button></div>

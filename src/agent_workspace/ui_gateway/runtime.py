@@ -385,7 +385,7 @@ class GatewayRuntime(
         provider_settings_store: ProviderSettingsStore | None = None,
         provider_tester: Callable[[ProviderConfig], None] = _default_provider_test,
         provider_health_checker: Callable[[ProviderConfig], ProviderHealthResult] | None = None,
-        audio_transcriber: Callable[[ProviderConfig, str, bytes, str, str], str] = transcribe,
+        audio_transcriber: Callable[[ProviderConfig, str, bytes, str, str, str], str] = transcribe,
         clock: Callable[[], float] = time.monotonic,
         sleeper: Callable[[float], None] = time.sleep,
         async_workspace_switch: bool | None = None,

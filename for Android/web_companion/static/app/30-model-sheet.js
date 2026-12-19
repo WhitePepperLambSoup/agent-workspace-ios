@@ -507,6 +507,8 @@
     if (!currentSessionId || isLoadingSession || isPreparingSubmission || !historyReady) return false;
     // Said on the 长辈模式 screen: it goes out from there (90-elder.js).
     if (elderHeard(text)) return true;
+    // Said into a voice input opened from the composer: corrected and tidied below (77-voice.js).
+    const dictated = takeDictation();
     const nextText = elements.promptInput.value
       ? `${elements.promptInput.value}\n\n${text}` : text;
     const draft = {
@@ -527,7 +529,9 @@
     // again); text shared from another app meanwhile stays in the composer.
     const said = voiceListening;
     voiceListening = false;
-    if (voiceConversation && said && !activeTask) { voiceTurnPending = true; window.setTimeout(() => { void sendPrompt(); }, 0); }
+    const sendAfter = voiceConversation && said && !activeTask;
+    if (dictated) void polishDictation(text, nextText, sendAfter);
+    else if (sendAfter) { voiceTurnPending = true; window.setTimeout(() => { void sendPrompt(); }, 0); }
     return true;
   }
 
@@ -564,7 +568,7 @@
         elements.promptInput.value = text;
         elements.promptInput.dispatchEvent(new Event("input", { bubbles: true }));
       }
-      if (mode === "voice" && typeof bridge?.requestVoiceInput === "function") bridge.requestVoiceInput();
+      if (mode === "voice" && typeof bridge?.requestVoiceInput === "function") void openVoiceInput();
       else if (mode === "camera" && typeof bridge?.captureShareInboxPhoto === "function") $("btnAttachCamera").click();
       else elements.promptInput.focus();
       if (quickShareBatch) refreshShareInbox();

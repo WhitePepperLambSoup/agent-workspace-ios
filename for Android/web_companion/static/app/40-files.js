@@ -49,7 +49,7 @@
     return false;
   }
 
-  window.AgentMobileUi = { openMenu, closeMenu, handleBack, notice, reloadForLanguage: () => window.location.reload(), receiveSharedText, openSession, quickAsk, apiJson, setSettingsPage, adoptTask,
+  window.AgentMobileUi = { openMenu, closeMenu, handleBack, notice, reloadForLanguage: () => window.location.reload(), receiveSharedText, openSession, quickAsk, apiJson, setSettingsPage, adoptTask, openVoiceInput,
     // openSession is false both while a switch starts and when it was refused: this tells them apart.
     sessionOpening: () => sessionOpening,
     readLocalContextDraft, setLocalContextDraft, useExpertTeam,

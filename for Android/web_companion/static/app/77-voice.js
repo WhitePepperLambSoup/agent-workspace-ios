@@ -37,9 +37,95 @@
     if (!disposed) then?.();
   }
 
+  // ---- Voice input for coding (mobile_voice) ---------------------------------------------------
+  // Opened from here, the app's voice input gets the words to expect (the user's list, names from
+  // this conversation and the workspace) and when to stop listening. What it hears comes back as
+  // shared text and is corrected, then tidied when the user chose that, before it stays in the
+  // composer; the note above the composer offers what was heard.
+  let voiceExpectedUntil = 0;
+  let voiceOriginal = null;
+
+  function conversationText() {
+    return timelineMessages().slice(-12).map((message) => (message.content || "").slice(-4000)).join("\n\n").slice(-8000);
+  }
+
+  async function openVoiceInput({ listening = false } = {}) {
+    if (disposed || typeof bridge?.requestVoiceInput !== "function") return false;
+    voiceExpectedUntil = Date.now() + 6 * 60 * 1000;
+    if (listening) voiceListening = true;
+    let options = null;
+    try {
+      options = await apiJson("/mobile/voice/hints", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context: conversationText() }) });
+    } catch { /* The recognizer works without them. */ }
+    if (disposed) return false;
+    // A voice conversation goes on by itself: listening there always ends at a pause.
+    const pause = options?.pause === "manual" && voiceConversation ? "long" : options?.pause;
+    const request = options ? JSON.stringify({ hints: Array.isArray(options.hints) ? options.hints.slice(0, 100) : [], pause }) : "";
+    try { if (request) bridge.requestVoiceInput(request); else bridge.requestVoiceInput(); }
+    catch { bridge.requestVoiceInput(); }  // an app without the options
+    return true;
+  }
+
+  /** Text arriving now is what was said into a voice input opened here. */
+  function takeDictation() {
+    const expected = Date.now() < voiceExpectedUntil;
+    voiceExpectedUntil = 0;
+    return expected;
+  }
+
+  function hideVoiceNote() {
+    voiceOriginal = null;
+    $("voiceNote").hidden = true;
+  }
+
+  function showVoiceNote(message, restore = null) {
+    $("voiceNoteText").textContent = message;
+    $("btnVoiceRestore").hidden = !restore;
+    voiceOriginal = restore;
+    $("voiceNote").hidden = false;
+  }
+
+  function setComposerText(text) {
+    elements.promptInput.value = text;
+    elements.promptInput.dispatchEvent(new window.Event("input", { bubbles: true }));
+  }
+
+  // The dictation [raw] ended the composer's text [draft]: put the corrected text in its place
+  // while the composer still holds exactly that; then send it when a voice conversation said so.
+  async function polishDictation(raw, draft, sendAfter) {
+    const sessionId = currentSessionId;
+    let fixed = null;
+    try {
+      fixed = await apiJson("/mobile/voice/fix", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: raw, context: conversationText() }) });
+    } catch { fixed = null; }
+    if (disposed || currentSessionId !== sessionId) return;
+    const text = typeof fixed?.text === "string" ? fixed.text.trim() : "";
+    if (text && text !== raw.trim() && elements.promptInput.value === draft) {
+      const before = draft.slice(0, draft.length - raw.length);
+      setComposerText(before + text);
+      showVoiceNote(fixed.tidied ? t("已整理口述") : t("已改正词语写法"), { draft: before + text, text: draft });
+    } else if (fixed?.tidy_error && fixed.tidy_error !== "on_device" && elements.promptInput.value === draft) {
+      showVoiceNote(t("整理没有完成，这里是识别出的原文"));
+    }
+    if (sendAfter && voiceConversation && !activeTask) { voiceTurnPending = true; void sendPrompt(); }
+  }
+
+  $("btnVoiceRestore").addEventListener("click", () => {
+    const original = voiceOriginal;
+    hideVoiceNote();
+    if (original && elements.promptInput.value === original.draft) setComposerText(original.text);
+    elements.promptInput.focus();
+  });
+  $("btnVoiceNoteDismiss").addEventListener("click", hideVoiceNote);
+  // Typing or sending makes the note out of date.
+  elements.promptInput.addEventListener("input", () => {
+    if (voiceOriginal && elements.promptInput.value !== voiceOriginal.draft) hideVoiceNote();
+    else if (!voiceOriginal && !$("voiceNote").hidden && !elements.promptInput.value.trim()) hideVoiceNote();
+  });
+
   function listenAgain() {
     if (!voiceConversation || disposed || activeTask) return;
-    if (typeof bridge?.requestVoiceInput === "function") { voiceListening = true; bridge.requestVoiceInput(); }
+    if (typeof bridge?.requestVoiceInput === "function") void openVoiceInput({ listening: true });
     else voiceConversation = false;
   }
 

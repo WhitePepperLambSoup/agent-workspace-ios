@@ -7,6 +7,8 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
+from agent_workspace import voice_text
+from agent_workspace.coding.model_call import ModelCallError, ask_model
 from agent_workspace.config import (
     ProviderConfig,
     ProviderProtocol,
@@ -470,9 +472,30 @@ class ProviderCommands(GatewayState):
             )
 
     def _transcribe_audio(self, command: CommandEnvelope) -> GatewayReply:
-        """Turn a composer recording into text with a saved OpenAI-compatible profile."""
+        """Turn a composer recording into text with a saved OpenAI-compatible profile.
+
+        Optional: ``words`` (the user's list, voice_text.parse_user_words), ``context`` (the
+        conversation's recent text) and ``tidy`` (ask the conversation's model to clean the
+        dictation up). The words to expect go to the endpoint as its prompt; the text that comes
+        back has the user's corrections and the vocabulary's spellings applied (voice_text).
+        """
         with self._lock:
-            self._require_payload(command, {"providerId", "model", "mediaType", "data"})
+            self._require_payload(
+                command,
+                {"providerId", "model", "mediaType", "data"},
+                optional={"words", "context", "tidy"},
+            )
+            words_text = command.payload.get("words", "")
+            context = command.payload.get("context", "")
+            tidy = command.payload.get("tidy", False)
+            if (
+                not isinstance(words_text, str)
+                or len(words_text) > 20_000
+                or not isinstance(context, str)
+                or len(context) > 2 * voice_text.MAX_CONTEXT_CHARS
+                or type(tidy) is not bool
+            ):
+                raise GatewayError("invalid_payload")
             provider_id = self._provider_id(command.payload.get("providerId"))
             model = command.payload.get("model")
             if not isinstance(model, str) or not model.strip() or len(model) > 200:
@@ -493,16 +516,51 @@ class ProviderCommands(GatewayState):
             )
         except ValueError:
             raise GatewayError("invalid_recording") from None
+        words, rules = voice_text.parse_user_words(words_text)
         try:
-            text = self._audio_transcriber(config, model.strip(), audio, filename, media_type)
+            workspace: Path | None = self._open_folder()
+        except GatewayError:
+            workspace = None
+        terms = voice_text.vocabulary(user_words=words, context=context, workspace=workspace)
+        try:
+            raw = self._audio_transcriber(
+                config, model.strip(), audio, filename, media_type, voice_text.whisper_prompt(terms)
+            )
         except Exception:
             raise GatewayError("transcription_failed") from None
+        text = voice_text.polish(raw, terms, rules)
+        result: dict[str, object] = {"epoch": self.epoch, "text": text, "raw": raw, "tidied": False}
+        if tidy and text.strip():
+            tidied, problem = self._tidy_dictation(text, terms)
+            if tidied is not None:
+                result.update(text=tidied, tidied=tidied != text)
+            else:
+                result["tidyError"] = problem
         with self._lock:
-            return self._reply(
-                "audio.transcribe.result",
-                {"epoch": self.epoch, "text": text},
-                session_id=None,
+            result["epoch"] = self.epoch
+            return self._reply("audio.transcribe.result", result, session_id=None)
+
+    def _tidy_dictation(self, text: str, terms: list[str]) -> tuple[str | None, str]:
+        """The dictation cleaned up by the conversation's model, or None and why not."""
+        try:
+            config = self._quick_provider()
+        except GatewayError as error:
+            return None, str(error)
+        system, user = voice_text.tidy_messages(text, terms)
+        try:
+            answer = ask_model(
+                config,
+                system,
+                user,
+                max_output_tokens=voice_text.tidy_output_tokens(text),
+                seconds=25.0,
+                temperature=0.0,
+                error_prefix="tidy",
             )
+        except ModelCallError as error:
+            return None, str(error)
+        accepted = voice_text.accept_tidied(text, answer)
+        return (accepted, "") if accepted is not None else (None, "tidy_rejected")
 
     def _load_provider_settings(self) -> ProviderSettings:
         try:

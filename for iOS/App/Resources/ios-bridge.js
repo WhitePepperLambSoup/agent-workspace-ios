@@ -574,6 +574,8 @@
     "apple model": ["Apple 端侧模型", "Apple 裝置端模型", "Apple on-device model", "Apple のデバイス上モデル", "Apple 기기 내 모델"],
     health: ["读取健康数据", "讀取健康資料", "Reading Health data", "ヘルスケアデータの読み取り", "건강 데이터 읽기"],
     "apple watch": ["Apple Watch 应用", "Apple Watch App", "Apple Watch app", "Apple Watch アプリ", "Apple Watch 앱"],
+    "speech language": ["语音识别的语言", "語音辨識的語言", "Speech recognition language", "音声認識の言語", "음성 인식 언어"],
+    "voice options": ["语音输入设置（常用词、停顿）", "語音輸入設定（常用詞、停頓）", "Voice input options (your words, pauses)", "音声入力の設定（よく使う語、間）", "음성 입력 설정(자주 쓰는 단어, 멈춤)"],
     "store readiness": ["上架检查（备份、隐私清单）", "上架檢查（備份、隱私清單）", "Store readiness (backups, privacy manifests)", "ストア公開の確認（バックアップ、プライバシーマニフェスト）", "스토어 출시 점검(백업, 개인정보 매니페스트)"],
     "background run": ["离开应用后继续任务", "離開應用後繼續任務", "Tasks going on after you leave the app", "アプリを離れた後のタスクの継続", "앱을 벗어난 뒤 작업 계속"],
     "requests without the app": ["应用停止后由系统接收模型回复", "應用停止後由系統接收模型回覆", "Model replies received by the system while the app is stopped", "アプリ停止中のモデル応答の受信（システム）", "앱이 멈춘 동안 시스템이 모델 답변 받기"]

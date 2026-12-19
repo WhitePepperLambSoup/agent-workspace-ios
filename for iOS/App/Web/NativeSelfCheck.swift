@@ -18,7 +18,7 @@ enum NativeSelfCheck {
         "pairing code from a picture", "files for a computer", "computers nearby", "share inbox", "device link notice",
         "schedule notices", "widgets", "system alarms", "trigger from an automation", "local models", "python sandbox",
         "python packages from the network", "python network", "apple model", "apple watch", "health", "speech language",
-        "store readiness",
+        "voice options", "store readiness",
         "background run", "requests without the app",
     ]
 
@@ -512,6 +512,7 @@ enum NativeSelfCheck {
         // Workouts and the rest from the Health app (HealthReader): how many records, not what they say.
         record("health") { try HealthReader.check() }
         record("speech language") { try speechLanguage() }
+        record("voice options") { try voiceOptions() }
         record("store readiness") { try storeReadiness() }
         // Whether the system lets a task go on after the user leaves the app (BackgroundRun), and
         // whether the next launch could tell how this run ended (RunRecord).
@@ -716,6 +717,26 @@ enum NativeSelfCheck {
         guard english.hasPrefix("en") else { throw Failure("an English reply would be read as \(english)") }
         return ["listens_in": SpeechLanguage.current(), "tried": SpeechLanguage.candidates(),
                 "offered": SpeechLanguage.choices(), "chinese_voice": chinese, "english_voice": english]
+    }
+
+    /// What the page opens voice input with (VoiceOptions): phrases to expect and when listening
+    /// ends; reads a sample, opens nothing.
+    private static func voiceOptions() throws -> [String: Any] {
+        let long = String(repeating: "x", count: 61)
+        let sample = #"{"hints":["handleJump"," useEffect ","handleJump","","\#(long)"],"pause":"manual"}"#
+        let options = VoiceOptions.parse(sample)
+        guard options.hints == ["handleJump", "useEffect"] else { throw Failure("hints read as \(options.hints)") }
+        guard options.endSilence == nil, options.longest == 300 else { throw Failure("manual pause read as \(options.pause)") }
+        let plain = VoiceOptions.parse(nil)
+        guard plain.endSilence == 1.8, plain.longest == 60, VoiceOptions.parse("not json") == plain else {
+            throw Failure("voice input without options does not listen as before")
+        }
+        guard VoiceOptions.parse(#"{"pause":"long"}"#).endSilence == 4 else { throw Failure("long pause is not 4 s") }
+        let many = (1...150).map { "\"w\($0)\"" }.joined(separator: ",")
+        guard VoiceOptions.parse("{\"hints\":[\(many)]}").hints.count == 100 else { throw Failure("more than 100 hints kept") }
+        let joined = [VoiceOptions.joined("把 handleJump", "改成三段跳"), VoiceOptions.joined("rename it", "to jumpTwice")]
+        guard joined == ["把 handleJump改成三段跳", "rename it to jumpTwice"] else { throw Failure("joined as \(joined)") }
+        return ["hints": options.hints.count, "pause": options.pause, "joined": joined]
     }
 
     private static func storeReadiness() throws -> [String: Any] {

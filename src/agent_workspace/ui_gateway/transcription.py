@@ -48,9 +48,15 @@ def decode_recording(media_type: object, data: object) -> tuple[bytes, str, str]
 
 
 def transcribe(
-    config: ProviderConfig, model: str, audio: bytes, filename: str, media_type: str
+    config: ProviderConfig,
+    model: str,
+    audio: bytes,
+    filename: str,
+    media_type: str,
+    prompt: str = "",
 ) -> str:
-    """Post one recording to ``{base_url}/audio/transcriptions`` and return its text."""
+    """Post one recording to ``{base_url}/audio/transcriptions`` and return its text. A prompt
+    (the words to expect, voice_text.whisper_prompt) helps the model spell them."""
     endpoint = f"{config.base_url.rstrip('/')}/audio/transcriptions"
     headers = {"Authorization": f"Bearer {config.api_key}"} if config.api_key else {}
     try:
@@ -61,7 +67,7 @@ def transcribe(
                 endpoint,
                 headers=headers,
                 files={"file": (filename, audio, media_type)},
-                data={"model": model},
+                data={"model": model, "prompt": prompt} if prompt else {"model": model},
             )
     except httpx.HTTPError:
         raise TranscriptionError("transcription request failed") from None
