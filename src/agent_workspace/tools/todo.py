@@ -21,6 +21,15 @@ _STATUS_ALIASES = {
     "not_started": TodoStatus.PENDING,
 }
 _ID_ACTIONS = ("update", "complete", "delete")
+# A todo item that says how the result is checked (application/runner.py holds the final answer
+# while one added in the turn is open).
+CHECK_MARK = "[check]"
+
+
+def is_open_check(todo: TodoItem) -> bool:
+    return todo.status is not TodoStatus.COMPLETED and todo.content.lstrip().lower().startswith(
+        CHECK_MARK
+    )
 
 
 def _action_is(action: str) -> dict[str, Any]:
@@ -38,7 +47,12 @@ class TodoTool:
             "Manage durable Todo items for the current session. Actions: list; add requires "
             "content (optional zero-based position; a new item always starts pending); update "
             "requires id (the todo_id add returned) and at least one of content, status "
-            "(pending, in_progress, completed), or position; complete and delete require id."
+            "(pending, in_progress, completed), or position; complete and delete require id. "
+            f"For work that produces a result (files, code, data, changes), first add how you "
+            f"will know it is done as items whose content starts with {CHECK_MARK} (for example "
+            f"'{CHECK_MARK} the tests pass', '{CHECK_MARK} the totals match the source table'); "
+            "before the final answer verify each with tools and complete it. The task does not "
+            "end while a check added in the turn is open."
         ),
         input_schema={
             "type": "object",

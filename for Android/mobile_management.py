@@ -876,7 +876,38 @@ class MobileManagement:
 
             output = live_output(query.get("attempt_id", [""])[0])
             return 200, output or {"active": False, "text": "", "bytes": 0}
+        if path == "/mobile/github":
+            # Settings > GitHub: whether a token is set and whose it is, as last checked; no token.
+            from agent_workspace.tools import github
+
+            return 200, {"github": await asyncio.to_thread(github.account_status)}
         return None
+
+    async def _github_post(self, path, payload):
+        """Settings > GitHub: the token goes from the page into the credential store and is never
+        sent back; GitHub is asked whose it is (off the event loop)."""
+        from agent_workspace.tools import github
+
+        try:
+            if path == "/mobile/github/token":
+                token = github.clean_token(payload.get("token"))
+                try:
+                    account = await asyncio.to_thread(github.save_token, token)
+                except ValueError:
+                    return 400, {"error": "GitHub did not accept this token", "code": "rejected"}
+            elif path == "/mobile/github/check":
+                account = await asyncio.to_thread(github.check_account)
+            elif path == "/mobile/github/remove":
+                account = await asyncio.to_thread(github.remove_token)
+            else:
+                return 404, {"error": "unknown GitHub route"}
+        except ValueError:
+            return 400, {"error": "GitHub token is missing or has characters a token does not have",
+                         "code": "invalid"}
+        except (OSError, github.GitHubError):
+            message = "The GitHub token could not be kept in this device's credential store"
+            return 500, {"error": message}
+        return 200, {"github": account}
 
     def notification_rules(self):
         from mobile_notification_rules import get_notification_rules
@@ -1133,6 +1164,8 @@ class MobileManagement:
             return await self._triggers_post(path, payload)
         if path.startswith("/mobile/shortcuts"):
             return await self._shortcuts_post(path, payload)
+        if path.startswith("/mobile/github/"):
+            return await self._github_post(path, payload)
         if path == "/mobile/hosted-limits":
             import mobile_hosted_limits
 

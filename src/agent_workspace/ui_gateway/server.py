@@ -34,6 +34,7 @@ from agent_workspace.ui_gateway.gateway_git import (
     GIT_MODEL_COMMANDS,
     GIT_QUERY_COMMANDS,
 )
+from agent_workspace.ui_gateway.gateway_github import GITHUB_NETWORK_COMMANDS
 from agent_workspace.ui_gateway.gateway_latex import LATEX_LONG_COMMANDS
 from agent_workspace.ui_gateway.gateway_project import PROJECT_COMMANDS, PROJECT_LONG_COMMANDS
 from agent_workspace.ui_gateway.gateway_science import SCIENCE_LONG_COMMANDS
@@ -259,6 +260,8 @@ class GatewayServer:
         if command.type in GIT_QUERY_COMMANDS and concurrent_commands:
             return self._schedule_query(command, request_id, session_id)
         if command.type in GIT_GITHUB_COMMANDS and concurrent_commands:
+            return self._schedule_github(command, request_id, session_id)
+        if command.type in GITHUB_NETWORK_COMMANDS and concurrent_commands:
             return self._schedule_github(command, request_id, session_id)
         if command.type in BROWSER_LIVE_COMMANDS and concurrent_commands:
             return self._schedule_browser(command, request_id, session_id)

@@ -92,7 +92,7 @@ def _loopback_endpoint(base_url: str) -> bool:
 
 # What a plan-first turn may use: tools that only read, and the to-do list for the plan.
 _PLAN_EFFECTS = frozenset({"", "none", "read", "read_state", "session_state"})
-_PLAN_LOOKUP_TOOLS = frozenset({"web_search", "web_fetch"})
+_PLAN_LOOKUP_TOOLS = frozenset({"web_search", "web_fetch", "github"})
 _PLAN_FIRST = (
     "Plan first: for this request, look into it with the tools you have (they only read) and "
     "reply with a short numbered plan: what you will change, in which files, and how you will "

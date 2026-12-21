@@ -356,10 +356,33 @@ def _listed_count(items: list[object]) -> int:
     return len(items)
 
 
+def _github_push_plan(arguments: Mapping[str, object]) -> tuple[list[dict[str, str]], int] | None:
+    """The files a GitHub push sends, as the tool listed them for its approval."""
+    listing = arguments.get("files_to_push")
+    if arguments.get("action") != "push" or not isinstance(listing, Mapping):
+        return None
+    plan: list[dict[str, str]] = []
+    for kind, action in (
+        ("added", "github_add"),
+        ("changed", "github_change"),
+        ("deleted", "github_delete"),
+    ):
+        paths = listing.get(kind)
+        for path in paths if isinstance(paths, list) else []:
+            text = _plan_text(path)
+            if text is not None and len(plan) < _APPROVAL_PLAN_ITEMS:
+                plan.append({"action": action, "path": text})
+    total = listing.get("total")
+    count = total if isinstance(total, int) and not isinstance(total, bool) else len(plan)
+    return (plan, max(count, len(plan))) if plan else None
+
+
 def _approval_plan(data: Mapping[str, object]) -> tuple[list[dict[str, str]], int] | None:
     """Every change of a file batch, for the user to read before approving it."""
     tool = data.get("tool") or data.get("toolName") or data.get("name")
     arguments = data.get("arguments")
+    if tool == "github_write" and isinstance(arguments, Mapping):
+        return _github_push_plan(arguments)
     if tool != "organize_files" or not isinstance(arguments, Mapping):
         return None
     operations = arguments.get("operations")
@@ -411,6 +434,48 @@ def _approval_extension(data: Mapping[str, object]) -> dict[str, object] | None:
     }
 
 
+_GITHUB_WRITE_ACTIONS = {
+    "create_branch": "create a branch",
+    "create_pull": "open a pull request",
+    "comment": "comment",
+    "create_issue": "open an issue",
+    "dispatch_workflow": "start a workflow",
+    "rerun": "re-run failed jobs",
+    "cancel_run": "cancel a run",
+}
+
+
+def _github_write_summary(args: Mapping[str, object]) -> str | None:
+    action = args.get("action")
+    if action == "push":
+        target = _approval_display_text(args.get("push_target"))
+        listing = args.get("files_to_push")
+        total = listing.get("total") if isinstance(listing, Mapping) else None
+        files = f" ({total} file{'' if total == 1 else 's'})" if isinstance(total, int) else ""
+        text = f"GitHub: push to {target}{files}" if target else None
+        return _approval_display_text(text) or "GitHub: push files"
+    label = _GITHUB_WRITE_ACTIONS.get(action) if isinstance(action, str) else None
+    if label is None:
+        return None
+    repository = _approval_display_text(args.get("repository"))
+    detail = ""
+    if action == "create_pull":
+        head = _approval_display_text(args.get("head"))
+        detail = f" from {head}" if head else ""
+    elif action == "create_branch":
+        branch = _approval_display_text(args.get("branch"))
+        detail = f" {branch}" if branch else ""
+    elif action == "comment" and isinstance(args.get("number"), int):
+        detail = f" on #{args['number']}"
+    elif action in {"rerun", "cancel_run"} and isinstance(args.get("run_id"), int):
+        detail = f" {args['run_id']}"
+    elif action == "dispatch_workflow":
+        workflow = _approval_display_text(args.get("workflow"))
+        detail = f" {workflow}" if workflow else ""
+    text = f"GitHub: {label}{detail}" + (f" in {repository}" if repository else "")
+    return _approval_display_text(text) or f"GitHub: {label}"
+
+
 def _approval_summary(data: Mapping[str, object]) -> str | None:
     raw_tool = data.get("tool") or data.get("toolName") or data.get("name")
     tool = raw_tool if isinstance(raw_tool, str) else ""
@@ -459,6 +524,15 @@ def _approval_summary(data: Mapping[str, object]) -> str | None:
             line = " ".join(task.split())
             text = f"Ask the phone: {line[:120]}{'...' if len(line) > 120 else ''}"
             return _approval_display_text(text) or "Ask the phone to do something"
+    if tool == "github_write":
+        return _github_write_summary(args)
+    if tool == "github_download":
+        repository = _approval_display_text(args.get("repository"))
+        folder = _approval_display_text(args.get("folder"))
+        if repository and folder:
+            what = "artifact" if args.get("artifact_id") is not None else "repository"
+            text = f"GitHub: download the {what} of {repository} into {folder}"
+            return _approval_display_text(text) or f"GitHub: download into {folder}"
     if tool == "move_path":
         source = _approval_display_text(args.get("source"))
         destination = _approval_display_text(args.get("destination"))

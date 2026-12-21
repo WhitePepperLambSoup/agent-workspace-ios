@@ -683,6 +683,51 @@
     $("btnExtensionsRestart").disabled = ui.context().activeTask || typeof native?.restartEngine !== "function";
     status("extensionsStatus", value.restart_required ? t("配置已保存，等待重启引擎") : value.extensions?.length ? "" : t("没有配置扩展"));
   }
+  // ---- GitHub: the token the AI's GitHub tools use. It goes from this field to the device's
+  // credential store and is never sent back; the engine says whose it is. ----
+  function gitHubCheckText(check) {
+    if (check === "rejected") return t("GitHub 不再接受这个令牌，请换用新令牌。");
+    if (check === "offline") return t("暂时连不上 GitHub，令牌尚未确认。");
+    if (check === "error") return t("GitHub 暂时无法确认这个令牌，请稍后再检查。");
+    return "";
+  }
+  function showGitHub(value) {
+    const account = value?.github && typeof value.github === "object" ? value.github : {};
+    $("gitHubAccount").textContent = account.unavailable ? t("无法读取本机的凭据存储")
+      : !account.configured ? t("未设置令牌")
+        : account.login ? t("已登录为 {0}", account.login) : t("已设置令牌，账号尚未确认");
+    $("gitHubDetail").textContent = account.configured && account.expiresAt ? t("令牌到期：{0}", account.expiresAt) : "";
+    $("btnGitHubCheck").hidden = $("btnGitHubRemove").hidden = !account.configured;
+    $("gitHubTokenLabel").textContent = account.configured ? t("换用新令牌") : t("令牌");
+    return account;
+  }
+  async function gitHub(isCurrent = () => true) {
+    const value = await ui.apiJson("/mobile/github");
+    if (!isCurrent()) return;
+    showGitHub(value);
+    status("gitHubStatus", "");
+  }
+  on("gitHubForm", "submit", async () => {
+    const token = $("gitHubToken").value.trim();
+    if (!token) throw new Error(t("请先填写令牌"));
+    status("gitHubStatus", t("正在向 GitHub 确认..."));
+    let value;
+    // The field is emptied whatever the answer: the token stays in the page no longer than needed.
+    try { value = await post("/mobile/github/token", { token }); }
+    finally { $("gitHubToken").value = ""; }
+    const account = showGitHub(value);
+    status("gitHubStatus", gitHubCheckText(account.check) || t("已保存"), account.check === "error");
+  }, "gitHubStatus");
+  on("btnGitHubCheck", "click", async () => {
+    status("gitHubStatus", t("正在向 GitHub 确认..."));
+    const account = showGitHub(await post("/mobile/github/check", {}));
+    status("gitHubStatus", gitHubCheckText(account.check) || t("GitHub 已确认这个令牌。"), ["rejected", "error"].includes(account.check));
+  }, "gitHubStatus");
+  on("btnGitHubRemove", "click", async () => {
+    if (!window.confirm(t("移除 GitHub 令牌？移除后 AI 无法再访问 GitHub。"))) return;
+    showGitHub(await post("/mobile/github/remove", {}));
+    status("gitHubStatus", t("已移除令牌"));
+  }, "gitHubStatus");
   // ---- Memory: short notes about the user shared by every conversation ----
   let memoryEditing = null;
   let memoryLimits = { max_items: 30, max_chars: 200, prompt_budget_chars: 2000, auto_saves_per_task: 3 };
@@ -2707,7 +2752,7 @@
     catch (error) { status("offlineVoiceStatus", error.message || t("操作失败"), true); }
   });
   const pages = {
-    About: ["about", about, "updateStatus"], Memory: ["memory", memory, "memoryStatus"], Knowledge: ["knowledge", knowledge, "knowledgeStatus"], Services: ["services", services, "servicesStatus"], GlobalEntry: ["globalEntry", globalEntry, "globalEntryStatus"], NotificationRules: ["notificationRules", notificationRules, "notificationRulesStatus"], Backup: ["backup", backup, "backupStatus"], Doctor: ["doctor", doctor, "doctorStatus"], Extensions: ["extensions", extensions, "extensionsStatus"], Skills: ["skills", skills, "skillsStatus"], Schedules: ["schedules", schedules, "schedulesStatus"], Connections: ["connections", connections, "connectionsStatus"], Outbox: ["outbox", outbox, "outboxStatus"], Workflows: ["workflows", workflows, "workflowsStatus"], Evaluations: ["evaluations", evaluations, "evaluationsStatus"], LocalModels: ["localModels", localModels, "localModelsStatus"], Voice: ["voice", voiceSettings, "voiceSettingsStatus"],
+    About: ["about", about, "updateStatus"], Memory: ["memory", memory, "memoryStatus"], Knowledge: ["knowledge", knowledge, "knowledgeStatus"], Services: ["services", services, "servicesStatus"], GlobalEntry: ["globalEntry", globalEntry, "globalEntryStatus"], NotificationRules: ["notificationRules", notificationRules, "notificationRulesStatus"], Backup: ["backup", backup, "backupStatus"], Doctor: ["doctor", doctor, "doctorStatus"], Extensions: ["extensions", extensions, "extensionsStatus"], Skills: ["skills", skills, "skillsStatus"], Schedules: ["schedules", schedules, "schedulesStatus"], Connections: ["connections", connections, "connectionsStatus"], Outbox: ["outbox", outbox, "outboxStatus"], Workflows: ["workflows", workflows, "workflowsStatus"], Evaluations: ["evaluations", evaluations, "evaluationsStatus"], LocalModels: ["localModels", localModels, "localModelsStatus"], Voice: ["voice", voiceSettings, "voiceSettingsStatus"], GitHub: ["gitHub", gitHub, "gitHubStatus"],
   };
   for (const [name, [route, loader, statusId]] of Object.entries(pages)) on(`btn${name}Page`, "click", () => page(route, loader, statusId), statusId);
 

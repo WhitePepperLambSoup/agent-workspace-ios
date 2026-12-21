@@ -70,6 +70,10 @@ _INTENTS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         ),
         ("web_search", "web_fetch"),
     ),
+    (
+        re.compile(r"github|pull request|拉取请求|合并请求", re.IGNORECASE),
+        ("github", "github_download", "github_write"),
+    ),
     # The browser schema alone is ~300 tokens; searches read pages with web_fetch.
     (re.compile(r"浏览器|打开网页|网页上|https?://|\bbrowse", re.IGNORECASE), ("browser",)),
     (

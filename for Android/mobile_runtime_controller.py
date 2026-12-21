@@ -227,8 +227,9 @@ _PLAN_NOTE = (
 )
 
 
-# Reading the web is looking too, though its effect is "network" (each fetch still asks).
-_LOOKUP_TOOLS = frozenset({"web_search", "web_fetch"})
+# Reading the web is looking too, though its effect is "network" (each fetch still asks); so is
+# reading GitHub (the github tool only reads).
+_LOOKUP_TOOLS = frozenset({"web_search", "web_fetch", "github"})
 
 
 def _readonly_tools(registry: Any) -> frozenset[str]:

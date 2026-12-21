@@ -125,6 +125,7 @@ from agent_workspace.ui_gateway.gateway_debug import DEBUG_COMMANDS, DebugComman
 from agent_workspace.ui_gateway.gateway_devices import DeviceCommands
 from agent_workspace.ui_gateway.gateway_exports import EXPORT_COMMANDS, ExportCommands
 from agent_workspace.ui_gateway.gateway_git import GIT_COMMANDS, GitCommands
+from agent_workspace.ui_gateway.gateway_github import GITHUB_COMMANDS, GitHubCommands
 from agent_workspace.ui_gateway.gateway_knowledge import KnowledgeCommands
 from agent_workspace.ui_gateway.gateway_latex import LATEX_COMMANDS, LatexCommands
 from agent_workspace.ui_gateway.gateway_office import OFFICE_COMMANDS, OfficeCommands
@@ -239,6 +240,7 @@ _UNLOCKED_HANDLERS: Final = _handler_table(
     (PROJECT_COMMANDS, "_project_command"),
     (SHELL_COMMANDS, "_shell_command"),
     (GIT_COMMANDS, "_git_command"),
+    (GITHUB_COMMANDS, "_github_command"),
     (SPEC_COMMANDS, "_spec_command"),
     (DEBUG_COMMANDS, "_debug_command"),
     (TOUR_COMMANDS, "_tour_command"),
@@ -356,6 +358,7 @@ class GatewayRuntime(
     ProjectCommands,
     ShellCommands,
     GitCommands,
+    GitHubCommands,
     SpecCommands,
     DebugCommands,
     TourCommands,

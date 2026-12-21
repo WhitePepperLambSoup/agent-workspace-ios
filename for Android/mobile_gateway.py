@@ -1038,6 +1038,8 @@ class _Handler(BaseHTTPRequestHandler):
                 "/mobile/notification-rules",
                 # Skills become instructions to the agent.
                 "/mobile/skills/",
+                # The GitHub token the agent pushes and opens pull requests with.
+                "/mobile/github/",
                 # A provider trusted is sent to without asking.
                 "/mobile/approvals/trust-provider",
                 "/mobile/approvals/distrust-provider",

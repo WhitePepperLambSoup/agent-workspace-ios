@@ -402,6 +402,7 @@
     attach_image: t("查看图片"), query_table: t("读取表格"), search_files: t("搜索文件内容"), code_map: t("查看代码结构"),
     git_status: t("查看 Git 状态"), git_diff: t("查看 Git 改动"), git_log: t("查看 Git 记录"), git_blame: t("查看 Git 逐行记录"),
     git_commit: t("提交到 Git"), discover_executables: t("查看可用程序"),
+    github: t("读取 GitHub"), github_download: t("从 GitHub 下载"), github_write: t("写入 GitHub"),
     todo: t("更新任务清单"), session_history: t("查阅本对话记录"), recent_notifications: t("查看最近通知"),
   };
   // What each tool call was asked to do (from its proposal), for a step label in plain words.

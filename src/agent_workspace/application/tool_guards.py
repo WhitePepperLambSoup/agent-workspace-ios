@@ -162,6 +162,7 @@ _OUTSIDE_TOOLS = frozenset(
         "background_job_logs",
         "browser",
         "check_page",
+        "github",
         "http_request",
         "paper_lookup",
         "paper_search",
@@ -219,7 +220,7 @@ def _brings_outside_content(name: str, arguments: Mapping[str, Any]) -> bool:
         return True
     if name not in _OUTSIDE_TOOLS:
         return False
-    if name == "read_file":
+    if name == "read_file" or (name == "github" and arguments.get("action") == "read_file"):
         path = arguments.get("path")
         if isinstance(path, str):
             return PurePosixPath(path.replace("\\", "/")).suffix.casefold() not in _CODE_SUFFIXES

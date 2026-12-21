@@ -49,6 +49,7 @@ from agent_workspace.core.models import (
     ProviderEgressRequest,
     ProviderRequest,
     Role,
+    TodoItem,
     ToolAttemptState,
     ToolCall,
     ToolSpec,
@@ -68,6 +69,7 @@ from agent_workspace.tools import ToolArgumentError, ToolError
 from agent_workspace.tools.base import validate_tool_arguments
 from agent_workspace.tools.paths import is_sensitive_workspace_path
 from agent_workspace.tools.process_worker import ToolWorkerPreconditionError
+from agent_workspace.tools.todo import is_open_check
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,6 +147,23 @@ _EMPTY_OUTPUT_CONTINUATION_PROMPT = (
     "The previous model response contained no final answer. Continue the task from the "
     "durable history, use tools or provide the concrete result, and do not stop early."
 )
+# The model ended while checks it added in the turn (todo items marked tools.todo.CHECK_MARK) were
+# open: it is asked to verify them, at most this many times, and then the answer stands.
+_OPEN_CHECKS_PROMPT = "Before the final answer, these checks are still open in the todo list:"
+_MAX_CHECK_REMINDERS = 2
+
+
+def _open_checks_prompt(checks: list[TodoItem]) -> str:
+    listed = "\n".join(f"- {todo.content.strip()[:300]} (id {todo.id})" for todo in checks[:20])
+    return (
+        f"{_OPEN_CHECKS_PROMPT}\n{listed}\n"
+        "Verify each one with tools (run the tests, open or read what you made, compare the "
+        "figures with the source), fix what fails, and complete each check with the todo tool. "
+        "A check that cannot be done here: complete it and say in the final answer that it was "
+        "not verified, and why."
+    )
+
+
 _MAX_OUTPUT_LIMIT_CONTINUATIONS = 32
 # How far a turn widens a call's output window when thinking alone uses it up; the window that
 # providers.openai_compatible gives official DeepSeek for the same reason.
@@ -473,6 +492,9 @@ class AgentRunner:
         output_allowance_widened = False
         turn_fold_bytes = _turn_fold_bytes()
         empty_output_continuations = 0
+        check_reminders = 0
+        # Checks of earlier turns that are still open do not hold this turn's answer.
+        earlier_checks = {todo.id for todo in self._open_checks(session.id)}
         stream_recoveries = 0
         recovery_delays = _stream_recovery_delays()
         recovery_limit = len(recovery_delays) or _MAX_STREAM_RECOVERIES
@@ -1748,6 +1770,29 @@ class AgentRunner:
                             ChatMessage(
                                 role=Role.USER,
                                 content=_EMPTY_OUTPUT_CONTINUATION_PROMPT,
+                                trust=ContentTrust.DERIVED,
+                            )
+                        )
+                        continue
+                    open_checks = (
+                        [
+                            todo
+                            for todo in self._open_checks(session.id)
+                            if todo.id not in earlier_checks
+                        ]
+                        if check_reminders < _MAX_CHECK_REMINDERS and not budget_exhausted
+                        else []
+                    )
+                    if open_checks:
+                        check_reminders += 1
+                        if answer_segments:
+                            await record_answer_end(assistant)
+                        else:
+                            await record_assistant(assistant)
+                        messages.append(
+                            ChatMessage(
+                                role=Role.USER,
+                                content=_open_checks_prompt(open_checks),
                                 trust=ContentTrust.DERIVED,
                             )
                         )
@@ -3203,6 +3248,17 @@ class AgentRunner:
             return self._tools.get(name).spec.sensitive_result
         except KeyError:
             return False
+
+    def _open_checks(self, session_id: str) -> list[TodoItem]:
+        """The session's todo items that say how a result is checked and are not completed."""
+        try:
+            self._tools.get("todo")
+        except KeyError:
+            return []
+        try:
+            return [todo for todo in self._store.list_todos(session_id) if is_open_check(todo)]
+        except Exception:
+            return []
 
     def _load_messages(
         self, session_id: str, *, exclude_correlations: frozenset[str] = frozenset()

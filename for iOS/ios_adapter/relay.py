@@ -62,6 +62,7 @@ _REPAIRS = (
     "The previous tool call was ",
     "The previous response hit the output limit",
     "The previous model response contained no final answer.",
+    "Before the final answer, these checks are still open in the todo list:",
 )
 # How it goes on with a task that was cut off (mobile_runtime_controller.py).
 _RESUMES = "Resume the interrupted Android task from its durable history."

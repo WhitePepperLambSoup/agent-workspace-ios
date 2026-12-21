@@ -27,6 +27,8 @@
     // The plan's bar and the activity show only while a running task's line is up (renderProgress
     // and renderActivity in 70-tasks.js).
     $("taskProgress").hidden = true;
+    $("btnTaskPlan").hidden = true;
+    $("taskPlan").hidden = true;
     $("taskActivity").hidden = true;
     // Terminal states say so explicitly; the label text is translated and must not drive logic.
     elements.taskStatusBar.dataset.busy = String(!!text && !resume && !retry && !reconnect && !idle);

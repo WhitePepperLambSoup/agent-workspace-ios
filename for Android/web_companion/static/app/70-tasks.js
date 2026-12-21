@@ -86,6 +86,26 @@
         lines.push(t("打开：{0}", appCheckActionName(argumentsValue.page)));
         return lines.join("\n");
       }
+      // A push to GitHub: the repository and branch, and each file as the engine listed it.
+      const listing = argumentsValue.files_to_push;
+      if (details.tool === "github_write" && argumentsValue.action === "push" && listing && typeof listing === "object") {
+        lines.push(t("推送到：{0}", plain(argumentsValue.push_target ?? argumentsValue.branch ?? "")));
+        if (argumentsValue.message) lines.push(t("提交说明：{0}", plain(argumentsValue.message)));
+        const counts = listing.counts || {};
+        lines.push(t("新增 {0} 个、修改 {1} 个、删除 {2} 个文件", counts.added ?? 0, counts.changed ?? 0, counts.deleted ?? 0));
+        let shown = 0;
+        const fileLine = { added: (path) => t("新增：{0}", path), changed: (path) => t("修改：{0}", path), deleted: (path) => t("删除：{0}", path) };
+        for (const [kind, line] of Object.entries(fileLine)) {
+          for (const path of Array.isArray(listing[kind]) ? listing[kind] : []) {
+            if (typeof path === "string") { lines.push(line(path)); shown += 1; }
+          }
+        }
+        const total = Number(listing.total) || shown;
+        if (total > shown) lines.push(t("另有 {0} 个文件未列出", total - shown));
+        const skipped = (Array.isArray(listing.not_pushed) ? listing.not_pushed : []).filter((item) => typeof item === "string");
+        if (skipped.length) lines.push(t("不推送：{0}", skipped.join(t("、"))));
+        return lines.join("\n");
+      }
       const change = argumentsValue._confirm_change;
       if (change && confirmChangeLines[change.kind]) lines.push(confirmChangeLines[change.kind](String(change.text ?? "")));
       for (const [name, value] of Object.entries(argumentsValue)) {
@@ -257,7 +277,7 @@
     if (typeof id !== "string" || !id) return;
     task.plan = task.plan || new Map();
     if (type === "runtime.todo.deleted") task.plan.delete(id);
-    else task.plan.set(id, { status: String(payload.status || "pending"), position: Number(payload.position) || 0 });
+    else task.plan.set(id, { status: String(payload.status || "pending"), position: Number(payload.position) || 0, content: String(payload.content || "") });
   }
 
   async function loadEstimate(task, tool) {
@@ -275,9 +295,8 @@
   }
 
   function progressText(task) {
+    // The step count is a button of its own (renderPlan), which opens the list of steps.
     const parts = [];
-    const { total, done } = planSteps(task);
-    if (total >= 2) parts.push(t("第 {0}/{1} 步", Math.min(done + 1, total), total));
     task.startedAt = task.startedAt || Date.now();
     // A short task says nothing of its time.
     const seconds = Math.max(0, Math.round((Date.now() - task.startedAt) / 1000));
@@ -305,6 +324,62 @@
       bar.setAttribute("aria-valuemax", String(total));
     }
   }
+
+  // ---- The steps --------------------------------------------------------------------------------------
+  // "第 x/y 步" is a button: it opens the plan's steps under the status line, each with its state. The
+  // list stays open from task to task until it is closed again. A step that says how the result is
+  // checked (the engine's "[check]" items, tools/todo.py) shows as 验收.
+  let planOpen = false;
+  const checkMark = /^\s*\[check\]\s*/i;
+
+  function orderedSteps(task) {
+    return task.plan ? [...task.plan.values()].sort((a, b) => a.position - b.position) : [];
+  }
+
+  function renderPlan(task, shown) {
+    const button = $("btnTaskPlan"), list = $("taskPlan");
+    const steps = orderedSteps(task);
+    const { total, done } = planSteps(task);
+    button.hidden = !shown || total < 2;
+    list.hidden = button.hidden || !planOpen;
+    button.setAttribute("aria-expanded", String(!list.hidden));
+    if (button.hidden) return;
+    const count = document.createElement("span");
+    count.textContent = t("第 {0}/{1} 步", Math.min(done + 1, total), total);
+    button.replaceChildren(count);
+    button.insertAdjacentHTML("beforeend", icon("chevron-right"));
+    button.title = planOpen ? t("收起步骤") : t("查看每一步");
+    if (list.hidden) return;
+    const current = steps.find((step) => step.status === "in_progress") || steps.find((step) => step.status !== "completed");
+    list.replaceChildren(...steps.map((step) => {
+      const item = document.createElement("li");
+      const state = step.status === "completed" ? "done" : step === current ? "current" : "pending";
+      item.className = `task-plan-step is-${state}`;
+      const mark = document.createElement("span");
+      mark.className = "task-plan-mark";
+      mark.innerHTML = state === "done" ? icon("check") : "";
+      const text = document.createElement("span");
+      text.className = "task-plan-text";
+      const check = checkMark.test(step.content);
+      if (check) {
+        const tag = document.createElement("span");
+        tag.className = "task-plan-tag";
+        tag.textContent = t("验收");
+        text.append(tag);
+      }
+      text.append(document.createTextNode(step.content.replace(checkMark, "") || t("（没有说明）")));
+      item.append(mark, text);
+      item.setAttribute("aria-label", `${state === "done" ? t("已完成") : state === "current" ? t("进行中") : t("未开始")} · ${text.textContent}`);
+      return item;
+    }));
+  }
+
+  function togglePlan() {
+    planOpen = !planOpen;
+    if (activeTask) renderPlan(activeTask, true);
+  }
+  $("btnTaskPlan").addEventListener("click", togglePlan);
+  $("taskProgress").addEventListener("click", () => { if (!$("btnTaskPlan").hidden) togglePlan(); });
 
   // ---- Activity -------------------------------------------------------------------------------------
   // What the agent is doing while a task runs: the step at work, the files it read this turn, and
@@ -410,6 +485,7 @@
         updateTaskStatus(task.stopping ? t("正在停止任务...") : (state === "waiting_approval" ? t("等待审批")
           : (state === "queued" ? (task.waitingNetwork ? t("没有网络：联网后自动开始") : local || t("任务排队中")) : local || t("任务执行中") + progressText(task) + context)));
         renderProgress(task, state === "running" && !task.stopping);
+        renderPlan(task, ["running", "waiting_approval"].includes(state) && !task.stopping);
         renderActivity(task, ["running", "waiting_approval"].includes(state) && !task.stopping);
         if (["failed", "cancelled", "interrupted"].includes(state)) {
           task.error = state === "failed" ? (localizeError(snapshot.task.reason) || t("任务失败")) : null;

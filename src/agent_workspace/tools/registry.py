@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
@@ -22,6 +23,7 @@ from .document import ReadDocumentTool
 from .download import DownloadFileTool
 from .filesystem import ListFilesTool, ReadFileTool, WriteFileTool
 from .git import GitBlameTool, GitCommitTool, GitDiffTool, GitLogTool, GitStatusTool
+from .github import GitHubDownloadTool, GitHubTool, GitHubWriteTool
 from .host_staged_sandbox import HostStagedSandboxBackend
 from .http_request import HttpRequestTool
 from .image import AttachImageTool
@@ -136,9 +138,15 @@ class ToolRegistry:
             WebSearchTool(),
             DownloadFileTool(paths),
             HttpRequestTool(),
+            # GitHub over its API, also where there is no git (the phone apps).
+            GitHubTool(),
+            GitHubDownloadTool(paths),
+            GitHubWriteTool(paths),
             BrowserTool(paths),
-            RunTerminalTool(paths),
-            SpeakTool(),
+            # The terminal runs on Windows' ConPTY and speech on Windows' voices: on macOS the
+            # agent runs commands with run_process (kind "sh") and has no speech. The phone apps
+            # put their own versions in place of these (android_adapter).
+            *(() if sys.platform == "darwin" else (RunTerminalTool(paths), SpeakTool())),
             TranscribeTool(paths),
         ]
         if allow_host_process:
