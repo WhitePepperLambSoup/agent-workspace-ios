@@ -191,25 +191,8 @@ final class WatchLink: NSObject, WCSessionDelegate {
     // queue only
     private func answer(_ task: String, sequence: Int64) -> String? {
         if let known = answers[task] { return known.isEmpty ? nil : known }
-        guard let id = task.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))),
-              let reply = try? HTTP.engine("GET", "/mobile/tasks/\(id)/events?after=\(max(0, sequence - 60))", timeout: 5),
-              reply.0 == 200, let events = reply.1["events"] as? [[String: Any]]
-        else { return nil }
-        var text = ""
-        for event in events.reversed() {
-            let envelope = event["payload"] as? [String: Any] ?? [:]
-            let payload = envelope["data"] as? [String: Any] ?? envelope
-            if event["event_type"] as? String == "task.completed", let found = payload["text"] as? String, !found.isEmpty {
-                text = found
-                break
-            }
-            if event["event_type"] as? String == "runtime.message.created", payload["role"] as? String == "assistant",
-               let found = payload["content"] as? String, !found.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                text = found
-                break
-            }
-        }
-        let start = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.answerLength))
+        guard let text = TaskReply.text(task, sequence: sequence) else { return nil }
+        let start = String(text.prefix(Self.answerLength))
         answers[task] = start
         return start.isEmpty ? nil : start
     }

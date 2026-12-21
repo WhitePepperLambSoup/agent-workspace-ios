@@ -191,5 +191,8 @@ struct AgentShortcuts: AppShortcutsProvider {
                     shortTitle: "拍照提问", systemImageName: "camera")
         AppShortcut(intent: VoiceNoteIntent(), phrases: ["用\(.applicationName)录音速记", "Start a voice note in \(.applicationName)"],
                     shortTitle: "录音速记", systemImageName: "waveform")
+        // Siri asks what to do, then waits for the reply; the app stays closed.
+        AppShortcut(intent: RunAgentTaskIntent(), phrases: ["让\(.applicationName)做一件事", "Have \(.applicationName) do a task"],
+                    shortTitle: "让 Agent 完成任务", systemImageName: "checklist")
     }
 }

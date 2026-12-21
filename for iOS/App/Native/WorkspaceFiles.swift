@@ -301,6 +301,32 @@ extension WorkspaceFiles: QLPreviewControllerDataSource, QLPreviewControllerDele
         previewClosed()
     }
 
+    // Markup: the system's pen tools, Apple Pencil included, on pictures and PDFs. The marked-up
+    // copy goes to the share inbox, from where it is added to a conversation like a shared file (the
+    // AI sees ink on a PDF when it looks at the page: PDFKit draws annotations); the workspace file
+    // stays as it was.
+    static let markable: Set<String> = ["pdf", "png", "jpg", "jpeg", "heic", "heif", "gif", "tif", "tiff", "bmp"]
+
+    func previewController(_ controller: QLPreviewController, editingModeFor previewItem: QLPreviewItem) -> QLPreviewItemEditingMode {
+        guard let url = previewItem.previewItemURL, Self.markable.contains(url.pathExtension.lowercased()) else { return .disabled }
+        return .createCopy
+    }
+
+    func previewController(_ controller: QLPreviewController, didSaveEditedCopyOf previewItem: QLPreviewItem, at modifiedContentsURL: URL) {
+        guard let original = previewItem.previewItemURL else { return }
+        let ext = modifiedContentsURL.pathExtension.isEmpty ? original.pathExtension : modifiedContentsURL.pathExtension
+        let stem = original.deletingPathExtension().lastPathComponent
+        let name = Self.safeFilename("\(stem)\(UiText.of("（批注）", " (marked up)")).\(ext)")
+        // The share inbox moves the file in; Quick Look keeps its own copy.
+        let kept = FileManager.default.temporaryDirectory.appendingPathComponent("markup-\(UUID().uuidString).\(ext)")
+        do {
+            try FileManager.default.copyItem(at: modifiedContentsURL, to: kept)
+            ShareInbox.shared.capture([ShareInbox.Incoming(url: kept, name: name)])
+        } catch {
+            NSLog("markup copy: %@", error.localizedDescription)
+        }
+    }
+
     fileprivate func previewClosed() {
         guard let current = preview else { return }
         preview = nil

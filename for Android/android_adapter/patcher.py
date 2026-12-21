@@ -98,3 +98,10 @@ def apply_android_patches() -> None:
     from .provider_transport import patch_providers
 
     patch_providers()
+
+    # 7. No caps of the app's own on a task; limits the user sets stay (long_tasks.py).
+    from agent_workspace.application import service as service_mod
+
+    from .long_tasks import remove_task_caps
+
+    remove_task_caps(service_mod.ApplicationService)

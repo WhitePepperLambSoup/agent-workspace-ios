@@ -31,7 +31,7 @@
 | --- | --- |
 | 内嵌 Python 引擎、本机界面、云端模型对话 | 已完成，模拟器启动检查通过，待真机验证 |
 | 模型设置、服务商配置切换、密钥保存 | 已完成，待真机验证 |
-| 工作区文件（预览、分享、另存）、导入照片和文件 | 已完成，待真机验证 |
+| 工作区文件（预览、分享、另存）、导入照片和文件；预览图片和 PDF 时可以用标记工具或 Apple Pencil 批注，批注后的副本进附件收件箱，可以发给 AI | 已完成，待真机验证 |
 | 在「文件」App 里的工作区（「我的 iPhone › Agent Workspace」下新建，或选 iCloud 云盘等处的文件夹），从工作区页直接打开「文件」App | 已完成，待真机验证 |
 | 附件收件箱：从其他应用或「文件」用 Agent Workspace 打开文件、拍照和选照片（HEIC 和大图自动转换）、录音速记（在手机上转写并整理纪要） | 已完成，待真机验证 |
 | 任务通知（等待批准、失败、完成；可直接回复）、日历、闹钟和计时（iOS 26 起为系统闹钟） | 已完成，待真机验证 |
@@ -40,7 +40,7 @@
 | 「健康」数据（只读）：体能训练、步数、距离、活动圆环、心率、睡眠，包括 Apple Watch 记录的；默认关闭，可以只允许手机上的模型读取，在 设备与工具 → 健康数据 里打开。自己签名安装的版本没有这项权限 | 已完成，待真机验证 |
 | 备份与恢复（可加口令，与安卓版的备份互通） | 已完成，加密格式在云端检查通过，待真机验证 |
 | 完整模型设置窗口、导出诊断日志、设备自检、检查更新、分享码签名（与安卓版互认） | 已完成，待真机验证 |
-| 快捷指令和 Siri、长按应用图标的菜单（新对话、语音提问、拍照提问、录音速记） | 已完成，待真机验证 |
+| 快捷指令和 Siri、长按应用图标的菜单（新对话、语音提问、拍照提问、录音速记）；「让 Agent 完成任务」不打开应用就在后台做，做完由 Siri 说出回复，没做完的完成后发通知 | 已完成，待真机验证 |
 | 后台继续任务（iOS 26 起离开应用后任务继续，系统显示进度；系统暂停或结束应用后，模型的回复由系统接收，任务每收到一次回复执行一步；回到应用后任务接着执行） | 已完成，待真机验证 |
 | 定时任务（到时间发通知，打开应用即运行；用快捷指令的「特定时间」自动化可以不打开应用准时开始）、自动触发（应用在前台时直接响应充电、Wi‑Fi、电量、耳机；其他时候由快捷指令的自动化触发；日程触发照常） | 已完成，待真机验证 |
 | 小组件（问 Agent、快捷任务；「任务」和「AI 卡片」需要含小组件数据的安装包）、控制中心按钮、锁屏和灵动岛上的任务进度（可以直接停止）；需要 iOS 18 | 已完成，待真机验证 |
@@ -129,7 +129,7 @@ Once installed, Menu → Device & tools → Run self-check tests whether documen
 | --- | --- |
 | Embedded Python engine, on-device interface, chat with cloud models | Done, passes the Simulator start check, not yet checked on a device |
 | Model settings, provider profiles, key storage | Done, not yet checked on a device |
-| Workspace files (preview, share, save), importing photos and files | Done, not yet checked on a device |
+| Workspace files (preview, share, save), importing photos and files; pictures and PDFs can be marked up in the preview with the markup tools or Apple Pencil, and the marked-up copy goes to the attachment inbox to send to the AI | Done, not yet checked on a device |
 | Workspaces in the Files app (created under On My iPhone › Agent Workspace, or a folder you pick, iCloud Drive included), opened in Files from the workspace page | Done, not yet checked on a device |
 | Attachment inbox: files opened in Agent Workspace from other apps or Files, camera and photo picks (HEIC and large pictures converted), voice notes (transcribed on the device and turned into minutes) | Done, not yet checked on a device |
 | Task notifications (waiting for approval, failed, finished; reply from the notification), calendar, alarms and timers (system alarms from iOS 26) | Done, not yet checked on a device |
@@ -138,7 +138,7 @@ Once installed, Menu → Device & tools → Run self-check tests whether documen
 | Health data (read only): workouts, steps, distances, activity rings, heart rate and sleep, including what Apple Watch recorded; off by default, turned on under Device & tools → Health data. Copies you sign yourself do not have this permission | Done, not yet checked on a device |
 | Backup and restore (optionally locked with a passphrase, interchangeable with Android backups) | Done, the encryption format passes the CI check, not yet checked on a device |
 | Full model settings, exporting diagnostics, a self-check of the device, checking for updates, signed share codes (accepted by the Android app) | Done, not yet checked on a device |
-| Shortcuts and Siri, the app icon's long-press menu (new chat, ask by voice, ask about a photo, voice note) | Done, not yet checked on a device |
+| Shortcuts and Siri, the app icon's long-press menu (new chat, ask by voice, ask about a photo, voice note); Have Agent do a task runs in the background without opening the app, Siri says the reply when it is done in time, and a notice follows when it takes longer | Done, not yet checked on a device |
 | Tasks that go on after you leave the app (iOS 26 and later, with the system showing progress; once the system has paused or ended the app, the system receives the model's replies and the task takes a step with each one; it goes on at once when you open the app) | Done, not yet checked on a device |
 | Schedules (a notification at the due time, the task runs when you open the app; a Time of Day automation in Shortcuts starts it on time without opening the app), automatic triggers (charging, Wi‑Fi, battery and headphones while the app is in front; Shortcuts automations at other times; calendar triggers as before) | Done, not yet checked on a device |
 | Widgets (Ask Agent, quick tasks; Tasks and AI card need the IPA with widget data), Control Center buttons, the running task on the Lock Screen and in the Dynamic Island (with a stop button); iOS 18 | Done, not yet checked on a device |

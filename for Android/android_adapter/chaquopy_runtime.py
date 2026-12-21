@@ -446,3 +446,10 @@ def install_android_runtime() -> None:
     from .provider_transport import patch_providers
 
     patch_providers()
+
+    # No caps of the app's own on a task; limits the user sets stay (long_tasks.py).
+    from agent_workspace.application.service import ApplicationService
+
+    from .long_tasks import remove_task_caps
+
+    remove_task_caps(ApplicationService)

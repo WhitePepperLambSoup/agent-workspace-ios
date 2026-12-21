@@ -8,6 +8,11 @@
 "在 Agent Workspace 里开一个新对话并打开相机。" = "Opens a new conversation in Agent Workspace and the camera.";
 "录音速记" = "Voice note";
 "开始录音；录完在手机上转写并整理成纪要。" = "Starts recording; when you finish, it is transcribed on the phone and written up as notes.";
+"让 Agent 完成任务" = "Have Agent do a task";
+"在后台新开一个对话，把任务交给 Agent，不用打开应用。在等待时间内做完就给出回复，回复也可以交给快捷指令的下一个操作；没做完的任务继续进行，完成或需要你批准时会发通知。" = "Gives the task to Agent in a new conversation, in the background, without opening the app. A reply that comes within the wait is shown and can go to the shortcut's next action; a task that takes longer goes on, and a notice says when it is done or needs your approval.";
+"要 Agent 做什么？" = "What should Agent do?";
+"最多等待（秒）" = "Wait up to (seconds)";
+"0 到 600 秒。Siri 等得太久会先结束对话，用 Siri 时不要超过 25 秒；任务没做完会继续，完成后发通知。" = "0 to 600 seconds. Siri ends the conversation if it waits too long, so keep it at 25 or less with Siri; an unfinished task goes on and a notice says when it is done.";
 
 "事件" = "Event";
 "开始充电" = "Charging starts";
