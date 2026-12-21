@@ -46,6 +46,8 @@ class MobileManagement:
             path, self.connections, self.outbox, workspace=root, data=data, runtime=runtime,
             controller=controller, notify=self._link_notice, knowledge=self.knowledge,
             discover=self._discover_computers,
+            # The gateway that serves the page, for conversations kept the same through a computer.
+            gateway=lambda: getattr(self, "api", None),
         )
         # Tasks that go on on a paired computer when the user leaves the app (the user's setting).
         self.away = AwayHandoff(path, self.link, controller, notify=self._link_notice)
@@ -173,6 +175,8 @@ class MobileManagement:
             return 200, await link.set_jobs(host_id, payload.get("jobs"))
         if action == "kb-pairs":
             return 200, link.set_pairs(host_id, payload.get("pairs"))
+        if action == "conversation-sync":
+            return 200, link.set_conversation_sync(host_id, payload.get("enabled"))
         if action == "kb-sync":
             return 202, link.start(host_id, action, lambda: link.sync_knowledge(host_id))
         if action == "read-runs":
@@ -694,6 +698,8 @@ class MobileManagement:
             action = path.removeprefix("/mobile/link/")
             if action == "computer":
                 return 200, self.link.computer(host_id)
+            if action == "conversation-sync":
+                return 200, self.link.conversation_sync_status()
             if action == "operation":
                 return 200, self.link.operation(query.get("id", [""])[0])
             if action == "files":

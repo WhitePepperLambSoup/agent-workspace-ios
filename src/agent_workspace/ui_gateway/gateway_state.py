@@ -51,6 +51,7 @@ from agent_workspace.storage.lock import ProcessWriteLockGroup
 from agent_workspace.tools.file_batches import (
     FileBatchStore,
 )
+from agent_workspace.ui_gateway.conversation_hub import ConversationHub
 from agent_workspace.ui_gateway.device_hub import DeviceHub
 from agent_workspace.ui_gateway.device_link import (
     DeviceLink,
@@ -117,6 +118,7 @@ class GatewayState:
     _device_hosted_sessions: dict[str, float]
     _device_hub: DeviceHub
     _device_link: DeviceLink
+    _conversation_hub: ConversationHub
     _device_turn_origins: dict[str, list[tuple[str, dict[str, object], str, str]]]
     _device_turn_owners: dict[str, str]
     _durable_cutoffs: dict[str, int]

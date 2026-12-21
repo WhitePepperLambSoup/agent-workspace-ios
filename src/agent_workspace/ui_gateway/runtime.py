@@ -63,6 +63,7 @@ from agent_workspace.tools.file_batches import (
 from agent_workspace.tools.filesystem import _open_identity_checked
 from agent_workspace.tools.paths import WorkspacePaths
 from agent_workspace.ui_gateway.backups import backup_due
+from agent_workspace.ui_gateway.conversation_hub import ConversationHub
 from agent_workspace.ui_gateway.device_hub import DeviceHub
 from agent_workspace.ui_gateway.device_link import (
     DeviceLink,
@@ -161,13 +162,13 @@ from agent_workspace.ui_gateway.research import ResearchTools
 from agent_workspace.ui_gateway.schedules import (
     ScheduleBook,
 )
-from agent_workspace.ui_gateway.task_queue import HostState, QueueBook
 from agent_workspace.ui_gateway.science_desk import ScienceDesk, refresh_science_helpers
 from agent_workspace.ui_gateway.skills import (
     SkillLibrary,
     UseSkillTool,
     bundled_skills_directory,
 )
+from agent_workspace.ui_gateway.task_queue import HostState, QueueBook
 from agent_workspace.ui_gateway.transcription import transcribe
 from agent_workspace.ui_gateway.turn_files import (
     TURN_FILES_EVENT,
@@ -616,6 +617,11 @@ class GatewayRuntime(
         self._settle_task_queue_after_restart()
         with suppress(Exception):  # a busy port is reported in the status, never at startup
             self._device_link.start_if_enabled()
+        # Conversations kept the same with the paired phones, this desktop as the hub (off
+        # until the user turns it on).
+        self._conversation_hub = ConversationHub(self)
+        with suppress(Exception):
+            self._conversation_hub.apply()
 
     def _apply_autonomy_in_background(
         self,
@@ -1310,6 +1316,9 @@ class GatewayRuntime(
     def close(self) -> None:
         # Outside the gateway lock: a phone request in flight may be waiting for it.
         self._device_link.stop()
+        hub = getattr(self, "_conversation_hub", None)
+        if hub is not None:
+            hub.stop()
         with self._lock:
             self._begin_close()
             self._stop_run_hosts()

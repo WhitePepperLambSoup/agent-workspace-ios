@@ -301,6 +301,7 @@ class SessionCommands(GatewayState):
                     summary.pop("workspace", None)  # The enclosing folder owns this path.
                     summary["title"] = _bounded_text(session.title, 256)
                     session_documents.append(summary)
+                self._with_sync_origins(session_documents)
                 prefix = hashlib.sha256(str(workspace).encode("utf-8")).hexdigest() + ":"
                 presentations = {}
                 for session in visible:
@@ -977,7 +978,18 @@ class SessionCommands(GatewayState):
             )
         except (OSError, ValueError):
             raise GatewayError("storage_unavailable") from None
-        return [self._session_document(session) for session in sessions]
+        return self._with_sync_origins([self._session_document(item) for item in sessions])
+
+    def _with_sync_origins(self, documents: list[dict[str, object]]) -> list[dict[str, object]]:
+        """Conversations that came from a paired phone, marked with its name."""
+        hub = getattr(self, "_conversation_hub", None)
+        origins = hub.origins() if hub is not None else {}
+        if origins:
+            for document in documents:
+                device = origins.get(cast(str, document["id"]))
+                if device:
+                    document["syncedFrom"] = _bounded_text(device, 60)
+        return documents
 
     def _stored_session(self, session_id: str) -> Session | None:
         if not self._database.is_file():

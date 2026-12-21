@@ -86,7 +86,7 @@ class DeviceCommands(GatewayState):
                 self._require_payload(command, set())
                 document = link.status()
             elif command.type == "devices.configure":
-                switches = ("enabled", "secure", "wake", "clipboard")
+                switches = ("enabled", "secure", "wake", "clipboard", "syncConversations")
                 self._require_payload(command, set(), optional={"port", *switches})
                 values: dict[str, bool] = {}
                 for key in switches:
@@ -94,11 +94,15 @@ class DeviceCommands(GatewayState):
                     if value is not None and type(value) is not bool:
                         raise GatewayError("invalid_command")
                     if value is not None:
-                        values[key] = value
+                        name = "sync_conversations" if key == "syncConversations" else key
+                        values[name] = value
                 port = command.payload.get("port")
                 if port is not None and type(port) is not int:
                     raise GatewayError("invalid_command")
                 document = link.configure(port=port, **values)
+                hub = getattr(self, "_conversation_hub", None)
+                if hub is not None:
+                    hub.apply()
             elif command.type == "devices.update":
                 self._require_payload(command, {"deviceId"}, optional={"scopes", "notifyTurns"})
                 notify = command.payload.get("notifyTurns")
@@ -532,6 +536,19 @@ class DeviceCommands(GatewayState):
 
     def device_unpair(self, device: PairedDevice) -> None:
         self._device_call(self._device_hub.unpair, device)
+
+    # Conversations kept the same through this desktop (conversation_hub.py).
+
+    def device_sync_list(self, device: PairedDevice, known: str) -> dict[str, object]:
+        return self._device_call(self._conversation_hub.listing, device, known)
+
+    def device_sync_fetch(self, device: PairedDevice, payload: dict[str, Any]) -> dict[str, object]:
+        return self._device_call(self._conversation_hub.fetch, device, payload)
+
+    def device_sync_upload(
+        self, device: PairedDevice, payload: dict[str, Any]
+    ) -> dict[str, object]:
+        return self._device_call(self._conversation_hub.upload, device, payload)
 
     def _session_title(self, session: Session) -> str:
         """A conversation's title as the window shows it (the user's own name for it first)."""

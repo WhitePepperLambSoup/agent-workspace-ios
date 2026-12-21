@@ -2011,7 +2011,7 @@
   async function renderComputer(isCurrent, first) {
     const host = selectedHost;
     const linked = host.api === "mobile";
-    for (const id of ["computerApprovals", "computerJobs", "computerFiles", "computerText", "computerKnowledge", "computerRunning", "computerCode"]) if (!linked) $(id).hidden = true;
+    for (const id of ["computerApprovals", "computerJobs", "computerFiles", "computerText", "computerKnowledge", "computerConversations", "computerRunning", "computerCode"]) if (!linked) $(id).hidden = true;
     $("computerInbox").hidden = !linked;
     if (!linked) {
       renderSummary({ host, online: null });
@@ -2268,6 +2268,23 @@
         : "";
       if (!knowledgeLists) void loadKnowledgeLists();
     }
+    // Conversations kept the same through this computer (mobile_conversation_sync.py).
+    const conversations = has(host, "conversation_sync");
+    $("computerConversations").hidden = !conversations;
+    if (conversations) {
+      const sync = value.conversation_sync || {};
+      $("computerConversationSync").checked = sync.enabled === true;
+      $("computerConversationResult").textContent = conversationSyncText(sync);
+    }
+  }
+
+  function conversationSyncText(sync) {
+    const result = sync.result;
+    if (sync.enabled !== true || !result) return "";
+    if (result.state === "off_on_computer") return t("电脑上还没打开“与配对的手机同步对话”。");
+    if (result.state === "failed") return t("上次同步没有完成：{0}", localizeError(result.error || ""));
+    return t("上次同步：{0}，收到 {1} 个对话的改动，发出 {2} 个文件", when(result.at),
+      (Number(result.imported) || 0) + (Number(result.updated) || 0) + (Number(result.deleted) || 0), Number(result.uploaded) || 0);
   }
 
   async function loadKnowledgeLists() {
@@ -3541,6 +3558,13 @@
     }
     await post("/mobile/link/settings", { host_id: host.host_id, jobs: choice });
     status("computerStatus", { ask: t("电脑交来的任务每次都会先问你"), auto: t("电脑交来的任务会自动开始"), off: t("不再接受电脑交来的任务") }[choice]);
+  }, "computerStatus");
+  on("computerConversationSync", "change", async () => {
+    const host = selectedHost; const box = $("computerConversationSync"); const enabled = box.checked;
+    try { await post("/mobile/link/conversation-sync", { host_id: host.host_id, enabled }); }
+    catch (error) { box.checked = !enabled; throw error; }
+    status("computerStatus", enabled ? t("对话会通过这台电脑同步") : t("不再通过这台电脑同步对话"));
+    if (enabled) window.dispatchEvent(new CustomEvent("agent-conversation-sync-on"));
   }, "computerStatus");
   for (const [id, kind] of [["btnComputerPickFiles", "files"], ["btnComputerPickPhotos", "photos"], ["btnComputerCamera", "camera"]]) {
     on(id, "click", () => { nativeResult("pickForComputer", kind); }, "computerStatus");

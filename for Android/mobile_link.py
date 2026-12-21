@@ -51,6 +51,8 @@ _REFIND_SECONDS = 600.0
 _RUNTIME_SECONDS = 600.0
 _KNOWLEDGE_SECONDS = 6 * 3600.0
 _KNOWLEDGE_SYNC_SECONDS = 3600.0
+# One round of conversations kept the same through a computer (a first one may bring many).
+_CONVERSATION_SYNC_SECONDS = 900.0
 _WAKE_SECONDS = 120.0
 _ASK_SECONDS = 1800.0
 _ASK_POLL_SECONDS = 5.0
@@ -151,6 +153,8 @@ class MobileLink:
         knowledge: Callable[[], Any] | None = None,
         discover: Callable[[float], list[dict[str, Any]]] | None = None,
         clock: Callable[[], float] = time.time,
+        gateway: Callable[[], Any] | None = None,
+        sync_data: Path | None = None,
     ):
         self.path = path
         self.connections = connections
@@ -175,6 +179,12 @@ class MobileLink:
         # The periodic knowledge sync of each computer, beside the rounds (one at a time).
         self._knowledge_syncs: dict[str, asyncio.Task] = {}
         self._knowledge_locks: dict[str, asyncio.Lock] = {}
+        # Conversations kept the same through each computer (通过电脑同步对话), beside the rounds:
+        # the gateway that serves the page, the engine side of the merge, one sync per computer.
+        self.gateway = gateway or (lambda: None)
+        self._sync_data = Path(sync_data) if sync_data is not None else None
+        self._conversation_engine: Any = None
+        self._conversation_syncs: dict[str, asyncio.Task] = {}
         # Names in the received-files folder taken by downloads still under way: a push from
         # another computer or the user's own download must not pick the same one.
         self._claimed: set[Path] = set()
@@ -214,6 +224,10 @@ class MobileLink:
                 "title TEXT NOT NULL, prompt TEXT NOT NULL, operate_phone INTEGER NOT NULL, state TEXT NOT NULL, "
                 "task_id TEXT, session_id TEXT, result TEXT, error TEXT, reported TEXT, "
                 "created_at REAL NOT NULL, updated_at REAL NOT NULL, PRIMARY KEY (host_id, job_id))"
+            )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS link_conversation_sync (host_id TEXT PRIMARY KEY, "
+                "enabled INTEGER NOT NULL DEFAULT 0, result TEXT)"
             )
 
     # ---- small records ---------------------------------------------------------------------------
@@ -310,8 +324,15 @@ class MobileLink:
             with contextlib.suppress(Exception):
                 self.notify({"action": "cancel", "tag": tag})
         with self._db() as db:
-            for table in ("link_seen", "link_activity", "link_settings", "link_state", "link_received", "link_jobs"):
+            for table in (
+                "link_seen", "link_activity", "link_settings", "link_state", "link_received",
+                "link_jobs", "link_conversation_sync",
+            ):
                 db.execute(f"DELETE FROM {table} WHERE host_id=?", (host_id,))
+        running = self._conversation_syncs.pop(host_id, None)
+        if running is not None and not running.done():
+            running.cancel()
+        self._forget_conversation_copy(host_id)
         self._next.pop(host_id, None)
         self._failures.pop(host_id, None)
         self._refound.pop(host_id, None)
@@ -402,6 +423,7 @@ class MobileLink:
                 await self._handle(host, inbox)
                 await self._drive_jobs(host)
                 self._knowledge_due(host)
+                self._conversations_due(host)
             except (httpx.HTTPError, ValueError, KeyError, sqlite3.Error) as error:
                 if isinstance(error, KeyError):
                     return {"ok": False}
@@ -1018,6 +1040,7 @@ class MobileLink:
             "received": [dict(row) for row in received],
             "jobs": self.jobs(host_id),
             "settings": {key: settings[key] for key in ("jobs", "kb_pairs", "kb_synced_at", "kb_result")},
+            "conversation_sync": self.conversation_sync(host_id),
             "activity": [dict(row) for row in activity],
         }
 
@@ -1562,6 +1585,126 @@ class MobileLink:
                          "phone": _checked_id(pair.get("phone"), "knowledge base")})
         self._set(host_id, kb_pairs=json.dumps(kept))
         return self.settings(host_id)
+
+    # ---- conversations kept the same through a computer (mobile_conversation_sync.py) -----------
+
+    def conversation_sync(self, host_id: str) -> dict[str, Any]:
+        """通过电脑同步对话 for one computer: whether it is on, and how its last round went."""
+        with self._db() as db:
+            row = db.execute(
+                "SELECT enabled, result FROM link_conversation_sync WHERE host_id=?", (host_id,)
+            ).fetchone()
+        result = None
+        if row is not None and row["result"]:
+            with contextlib.suppress(ValueError):
+                result = json.loads(row["result"])
+        return {"enabled": bool(row["enabled"]) if row is not None else False, "result": result}
+
+    def set_conversation_sync(self, host_id: object, enabled: object) -> dict[str, Any]:
+        host = self._host(host_id)
+        if type(enabled) is not bool:
+            raise ValueError("enabled must be true or false")
+        if enabled:
+            self._needs(host, "conversation_sync")
+        with self._db() as db:
+            db.execute(
+                "INSERT INTO link_conversation_sync (host_id, enabled) VALUES (?,?) "
+                "ON CONFLICT(host_id) DO UPDATE SET enabled=excluded.enabled",
+                (host["host_id"], int(enabled)),
+            )
+        if enabled:
+            self.poll_soon(host["host_id"])
+        return self.conversation_sync(host["host_id"])
+
+    def conversation_sync_status(self) -> dict[str, Any]:
+        """For the page: whether any computer syncs, what the merge changed (it reads those again)
+        and which conversations came from another device."""
+        with self._db() as db:
+            on = db.execute(
+                "SELECT 1 FROM link_conversation_sync WHERE enabled=1 LIMIT 1"
+            ).fetchone()
+        from mobile_conversation_sync import changes
+
+        engine = self._conversation_sync_engine()
+        origins: dict[str, str] = {}
+        if engine is not None:
+            with contextlib.suppress(Exception):
+                origins = engine.origins()
+        return {"on": on is not None, **changes(), "origins": origins}
+
+    def _conversation_sync_engine(self) -> Any:
+        """The engine side of the merge (one for every computer), once the gateway is there."""
+        if self._conversation_engine is None:
+            gateway = self.gateway()
+            if gateway is None:
+                return None
+            from mobile_conversation_sync import MobileConversationSync, data_dir
+
+            self._conversation_engine = MobileConversationSync(
+                gateway, self._sync_data or data_dir(gateway)
+            )
+        return self._conversation_engine
+
+    def _forget_conversation_copy(self, host_id: str) -> None:
+        engine = self._conversation_sync_engine()
+        if engine is None:
+            return
+        from mobile_conversation_sync import HubSync
+
+        with contextlib.suppress(Exception):
+            HubSync(engine, host_id, self._sync_request(host_id)).forget()
+
+    def _sync_request(self, host_id: str) -> Callable[..., Any]:
+        async def request(method: str, path: str, payload: Any = None, **options: Any) -> Any:
+            return await self.connections.request(host_id, method, path, payload, **options)
+
+        return request
+
+    def _conversations_due(self, host: dict[str, Any]) -> None:
+        """A round of a computer with 通过电脑同步对话 on starts a sync beside it (one at a time):
+        the other devices' changes come in, this phone's go out."""
+        host_id = host["host_id"]
+        if "conversation_sync" not in host["features"]:
+            return
+        if not self.conversation_sync(host_id)["enabled"]:
+            return
+        running = self._conversation_syncs.get(host_id)
+        if (running is not None and not running.done()) or self._conversation_sync_engine() is None:
+            return
+        self._conversation_syncs[host_id] = asyncio.get_running_loop().create_task(
+            self._sync_conversations_in_background(host_id), name=f"link-conversations-{host_id}")
+
+    async def sync_conversations(self, host_id: str) -> dict[str, Any]:
+        """One round through this computer; raises what went wrong."""
+        engine = self._conversation_sync_engine()
+        if engine is None:
+            raise ValueError("the conversations are not available yet")
+        from mobile_conversation_sync import HubSync
+
+        return await HubSync(engine, host_id, self._sync_request(host_id)).run()
+
+    async def _sync_conversations_in_background(self, host_id: str) -> None:
+        try:
+            result = await asyncio.wait_for(
+                self.sync_conversations(host_id), timeout=_CONVERSATION_SYNC_SECONDS
+            )
+        except asyncio.CancelledError:
+            raise
+        except RemoteHTTPError as error:
+            # The computer has 与配对的手机同步对话 off: said on the page, tried again each round.
+            state = "off_on_computer" if error.code == "sync_off" else "failed"
+            result = {"state": state, "at": self.clock(), "error": str(error)[:300]}
+        except Exception as error:
+            reason = unavailable_reason(error) if isinstance(error, httpx.HTTPError) else str(error)
+            reason = (reason or type(error).__name__)[:300]
+            result = {"state": "failed", "at": self.clock(), "error": reason}
+        if isinstance(result.get("devices"), list):
+            result["devices"] = result["devices"][:20]
+        with contextlib.suppress(sqlite3.Error), self._db() as db:
+            db.execute(
+                "UPDATE link_conversation_sync SET result=? WHERE host_id=?",
+                (json.dumps(result, ensure_ascii=False), host_id),
+            )
 
     def _knowledge_due(self, host: dict[str, Any]) -> None:
         """Starts the periodic sync beside the rounds. Run inside a round, a long first sync was cut

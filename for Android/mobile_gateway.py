@@ -2062,6 +2062,11 @@ class MobileGateway:
             if callable(close_released):
                 close_released(closers)
         gone = set(session_ids)
+        with contextlib.suppress(Exception):
+            # When the user deleted it: the other devices are told so (conversation sync).
+            from agent_workspace.conversation_sync import note_deleted
+
+            note_deleted(session_ids)
         for session_id, runtime in runtimes.items():
             with contextlib.suppress(Exception):
                 forget_session_presentation(runtime, [session_id])

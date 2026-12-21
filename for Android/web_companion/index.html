@@ -1180,6 +1180,12 @@
           <div class="page-toolbar"><button id="btnComputerKbAdd" class="button-secondary" type="button"><span data-icon="link"></span>对应起来</button><button id="btnComputerKbSync" class="button-primary" type="button"><span data-icon="refresh-cw"></span>现在同步</button></div>
           <p id="computerKbResult" class="page-status"></p>
         </section>
+        <section id="computerConversations" class="management-form" hidden>
+          <strong class="form-title">对话同步</strong>
+          <label class="toggle-row" for="computerConversationSync"><span>通过电脑同步对话</span><input id="computerConversationSync" type="checkbox"></label>
+          <p class="setting-hint">同步的是对话里的文字。工具步骤、图片和工作区里的文件留在原来的设备上，由手机上的模型回答的内容不上传。对话存在这台电脑上，经它和你配对的其他手机、平板保持一致，开发者收不到。在一台设备上删除对话，其他设备上也会删除。电脑上也要打开“与配对的手机同步对话”。只在应用运行时同步。</p>
+          <p id="computerConversationResult" class="page-status"></p>
+        </section>
         <section id="computerDevice" class="management-form">
           <strong class="form-title">设备</strong>
           <dl id="computerFacts" class="usage-summary"></dl>

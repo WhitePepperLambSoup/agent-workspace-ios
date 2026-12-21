@@ -66,12 +66,17 @@ FEATURES = (
     "device",
     "code_review",
     "expert_team",
+    # Conversations kept the same on the paired devices, with this desktop as the hub
+    # (conversation_hub.py; answered while the user has it on).
+    "conversation_sync",
 )
 DEFAULT_PORT = 8765
 _MAX_BODY_BYTES = 512 * 1024
 MAX_FILE_BYTES = 100 * 1024 * 1024
 MAX_KNOWLEDGE_BYTES = 32 * 1024 * 1024
 MAX_CONVERSATION_BYTES = 1024 * 1024
+# A phone's conversation files sent to the hub in one request (conversation_hub.py).
+MAX_SYNC_UPLOAD_BYTES = 16 * 1024 * 1024
 _MAX_ALT_ADDRESSES = 3
 _MAX_DEVICES = 32
 _MAX_NAME_CHARS = 100
@@ -743,6 +748,17 @@ class DeviceLinkBackend(Protocol):
         self, device: PairedDevice, comment_id: str, payload: dict[str, Any]
     ) -> dict[str, object]: ...
 
+    # Conversations kept the same through this desktop (conversation_hub.py).
+    def device_sync_list(self, device: PairedDevice, known: str) -> dict[str, object]: ...
+
+    def device_sync_fetch(
+        self, device: PairedDevice, payload: dict[str, Any]
+    ) -> dict[str, object]: ...
+
+    def device_sync_upload(
+        self, device: PairedDevice, payload: dict[str, Any]
+    ) -> dict[str, object]: ...
+
 
 @dataclass(frozen=True, slots=True)
 class TaskOptions:
@@ -1006,6 +1022,10 @@ class _Handler(BaseHTTPRequestHandler):
             elif len(parts) == 3 and parts[:2] == ["mobile", "reviews"]:
                 device = self._device("read")
                 self._reply(200, backend.device_review(device, parts[2]))
+            elif parts == ["mobile", "sync"] and hasattr(backend, "device_sync_list"):
+                device = self._device("read")
+                known = (self._query().get("known") or [""])[0][:128]
+                self._reply(200, backend.device_sync_list(device, known))
             elif parts == ["sessions"]:
                 self._device("read")
                 self._reply(200, {"sessions": backend.device_sessions()})
@@ -1139,6 +1159,17 @@ class _Handler(BaseHTTPRequestHandler):
                 self._body()
                 self.link.backend.device_unpair(device)
                 self._reply(200, {"ok": True})
+            elif parts == ["mobile", "sync", "fetch"] and hasattr(
+                self.link.backend, "device_sync_fetch"
+            ):
+                device = self._device("read")
+                self._reply(200, self.link.backend.device_sync_fetch(device, self._body()))
+            elif parts == ["mobile", "sync", "upload"] and hasattr(
+                self.link.backend, "device_sync_upload"
+            ):
+                device = self._device("read")
+                payload = self._body(MAX_SYNC_UPLOAD_BYTES)
+                self._reply(200, self.link.backend.device_sync_upload(device, payload))
             elif len(parts) == 3 and parts[:2] == ["mobile", "approvals"]:
                 device = self._device("approvals")
                 decision = self._body().get("decision")
@@ -1450,6 +1481,8 @@ class DeviceLink:
             "desktop_id": desktop_id if isinstance(desktop_id, str) and desktop_id else None,
             "wake": document.get("wake") is True,
             "clipboard": document.get("clipboard") is not False,
+            # Conversations kept the same with the paired phones (off until the user turns it on).
+            "sync_conversations": document.get("sync_conversations") is True,
         }
         if settings["desktop_id"] is None:
             settings["desktop_id"] = uuid4().hex
@@ -1479,6 +1512,7 @@ class DeviceLink:
         secure: bool | None = None,
         wake: bool | None = None,
         clipboard: bool | None = None,
+        sync_conversations: bool | None = None,
     ) -> dict[str, object]:
         with self._lock:
             settings = self.settings()
@@ -1496,6 +1530,8 @@ class DeviceLink:
                 self._wake_cache = None
             if clipboard is not None:
                 settings["clipboard"] = clipboard
+            if sync_conversations is not None:
+                settings["sync_conversations"] = sync_conversations
             self._save_settings(settings)
             if restart:
                 self._restart(settings)
@@ -1726,6 +1762,7 @@ class DeviceLink:
                 "secure": settings["secure"],
                 "wake": settings["wake"],
                 "clipboard": settings["clipboard"],
+                "syncConversations": settings["sync_conversations"],
                 "desktopId": settings["desktop_id"],
                 "running": self._server is not None,
                 "error": self._error,

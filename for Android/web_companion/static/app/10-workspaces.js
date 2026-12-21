@@ -203,6 +203,9 @@
     const meta = document.createElement("small");
     const running = [...backgroundTasks.values()].some(task => task.sessionId === session.id && !task.done);
     meta.textContent = running ? t("任务进行中") : session.archived ? t("已归档") : relativeTime(session.updated_at);
+    // A conversation another device started (conversations kept the same, 79-conversation-sync.js).
+    const origin = typeof conversationOrigin === "function" ? conversationOrigin(session.id) : "";
+    if (origin && !running) meta.textContent += ` · ${t("来自 {0}", origin)}`;
     if (running) row.dataset.running = "true";
     row.append(title, meta);
     // Its tags, small, under the title.
