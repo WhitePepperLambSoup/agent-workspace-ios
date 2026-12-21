@@ -34,6 +34,9 @@ class SubagentTask:
     isolation: Isolation = "shared"
     # On an expert team's turn: the expert (id) who does the task.
     expert: str | None = None
+    # Only looks things up, reads, searches or summarizes: may run on a cheaper model of the
+    # same provider (application/model_tiers.py).
+    light: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +48,9 @@ class SubagentOutcome:
     answer: str
     branch: str | None = None
     reason: str | None = None
+    # The model the task ran on ("" when it is not known), and whether it was marked light.
+    model: str = ""
+    light: bool = False
 
 
 class SubagentLaunchError(ToolError):
@@ -82,12 +88,16 @@ def parse_tasks(arguments: dict[str, Any]) -> list[SubagentTask]:
         if shared:
             goal = f"{goal}\n\nBackground from the conversation:\n{shared}"
         expert = raw.get("expert")
+        light = raw.get("light", False)
+        if not isinstance(light, bool):
+            raise ToolArgumentError("'light' must be true or false")
         tasks.append(
             SubagentTask(
                 _text(raw.get("title"), "title", _MAX_TITLE),
                 goal,
                 isolation,
                 _text(expert, "expert", _MAX_EXPERT) if expert is not None else None,
+                light,
             )
         )
     if len({task.title.casefold() for task in tasks}) != len(tasks):
@@ -113,6 +123,9 @@ class DelegateTasksTool:
             "gives a task its own copy on a separate branch, named in the result, which you then "
             "merge or report. The call waits until every task has finished. The user sees the "
             "sub-agents on the Agent runs page and answers their approvals in this conversation. "
+            "Set 'light': true on a task that only looks things up, reads, searches or "
+            "summarizes: it may run on a cheaper model of the same provider. Leave it out for a "
+            "task that writes code, changes files or makes decisions. "
             "When you lead an expert team, 'expert' names the expert (by id) who does a task."
         ),
         input_schema={
@@ -129,6 +142,7 @@ class DelegateTasksTool:
                             "goal": {"type": "string", "minLength": 1, "maxLength": _MAX_GOAL},
                             "isolation": {"type": "string", "enum": ["shared", "worktree"]},
                             "expert": {"type": "string", "minLength": 1, "maxLength": _MAX_EXPERT},
+                            "light": {"type": "boolean"},
                         },
                         "required": ["title", "goal"],
                         "additionalProperties": False,
@@ -170,6 +184,8 @@ class DelegateTasksTool:
                         "state": outcome.state,
                         "answer": outcome.answer,
                         "run_id": outcome.run_id,
+                        **({"model": outcome.model} if outcome.model else {}),
+                        **({"light": True} if outcome.light else {}),
                         **({"branch": outcome.branch} if outcome.branch else {}),
                         **({"reason": outcome.reason} if outcome.reason else {}),
                     }

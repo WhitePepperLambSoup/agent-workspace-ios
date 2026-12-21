@@ -16,7 +16,7 @@ import threading
 from collections.abc import Awaitable, Mapping, Sequence
 from concurrent.futures import Future
 from contextlib import suppress
-from dataclasses import asdict, is_dataclass
+from dataclasses import asdict, is_dataclass, replace
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
@@ -111,6 +111,15 @@ def _expert_fields(delegation: _Delegation) -> dict[str, object]:
     if delegation.expert is None:
         return {}
     return {"expert": delegation.expert, "phase": delegation.phase or "work"}
+
+
+def _run_fields(delegation: _Delegation) -> dict[str, object]:
+    """The expert fields, and the model a sub-agent runs on (a light part's cheaper one)."""
+    return {
+        **_expert_fields(delegation),
+        **({"model": delegation.model} if delegation.model else {}),
+        **({"light": True} if delegation.light else {}),
+    }
 
 
 class RunCommands(GatewayState):
@@ -664,6 +673,7 @@ class RunCommands(GatewayState):
                 "delegating_effort": (
                     self._turn_efforts.get(delegation.parent_session_id) if delegation else None
                 ),
+                "light": delegation is not None and delegation.light,
             },
             name=f"agent-run-prepare-{run_id[:8]}",
             daemon=True,
@@ -691,17 +701,28 @@ class RunCommands(GatewayState):
         *,
         delegated: bool = False,
         delegating_effort: str | None = None,
+        light: bool = False,
     ) -> None:
         """Set up a run's checkout and session and start its host. A conversation's sub-agent runs
-        on the model and effort chosen for sub-agents."""
+        on the model and effort chosen for sub-agents; a part marked light on the light model
+        (with the sub-agents' model to fall back on)."""
         run: AgentRun | None = None
         try:
             run = service.get_run(run_id)
             if run is None:
                 raise AgentControlError("unknown_run")
             effort: str | None = None
+            fallback: str | None = None
             if delegated:
                 provider, effort = self._subagent_provider(provider, delegating_effort)
+                if light:
+                    provider, effort, fallback = self._light_subagent_provider(
+                        provider, effort, delegating_effort
+                    )
+                with self._lock:
+                    delegation = self._delegations.get(run_id)
+                    if delegation is not None:
+                        self._delegations[run_id] = replace(delegation, model=provider.model)
             checkout = workspace
             branch: str | None = None
             base_sha: str | None = None
@@ -775,6 +796,8 @@ class RunCommands(GatewayState):
                         tool_guards=True,
                         long_turns=True,
                         mcp_credentials=self._mcp_credentials,
+                        fallback_model=fallback,
+                        summary_model=self._housekeeping_summary(provider),
                     )
                 )
                 entry = _RunHostEntry(
@@ -1076,7 +1099,7 @@ class RunCommands(GatewayState):
         if delegation is not None and delegation.parent_session_id == session_id:
             # A delegated run not started yet (waiting for a free slot) is still reported under
             # its conversation: the window shows the sub-agent as about to start.
-            data.update(title=delegation.title, delegated=True, **_expert_fields(delegation))
+            data.update(title=delegation.title, delegated=True, **_run_fields(delegation))
         self._pending_host_events.append(
             Event(session_id=session_id, type="agent.run.updated", data=data)
         )
@@ -1090,7 +1113,7 @@ class RunCommands(GatewayState):
                         "state": state,
                         "title": delegation.title,
                         "delegated": True,
-                        **_expert_fields(delegation),
+                        **_run_fields(delegation),
                     },
                 )
             )
@@ -1216,7 +1239,7 @@ class RunCommands(GatewayState):
                         "sessionId": delegation.parent_session_id,
                         "title": delegation.title,
                         "state": run.state.value,
-                        **_expert_fields(delegation),
+                        **_run_fields(delegation),
                     }
                 )
         return documents
@@ -1327,6 +1350,7 @@ class RunCommands(GatewayState):
                     task.title,
                     expert.id if expert is not None else None,
                     phase if expert is not None else None,
+                    light=task.light,
                 )
                 self._emit_run_update(run.id, run.session_id, run.state.value)
         return run_ids
@@ -1424,13 +1448,36 @@ class RunCommands(GatewayState):
         with self._lock:
             service = self._control_service()
             runs = [service.get_run(run_id) for run_id in run_ids]
+            started_on: dict[str, str] = {}
+            light_parts: set[str] = set()
             for run_id in run_ids:
-                self._delegations.pop(run_id, None)
+                delegation = self._delegations.pop(run_id, None)
+                if delegation is not None and delegation.model:
+                    started_on[run_id] = delegation.model
+                if delegation is not None and delegation.light:
+                    light_parts.add(run_id)
         outcomes: list[SubagentOutcome] = []
         for run_id, run in zip(run_ids, runs, strict=True):
             if run is None:
                 outcomes.append(SubagentOutcome(run_id, "", "failed", "", reason="run_missing"))
                 continue
+            # The model its turns last went to: the one it started on, or the main model a
+            # refused light one fell back to.
+            model = started_on.get(run_id, "")
+            with suppress(Exception):
+                requested = SQLiteEventStore.list_session_events_of_types_read_only(
+                    self._agent_run_database(run_id, self._database),
+                    run.session_id,
+                    frozenset({"model.requested"}),
+                )
+                model = next(
+                    (
+                        str(event.data["model"])
+                        for event in reversed(requested)
+                        if event.data.get("kind") is None and event.data.get("model")
+                    ),
+                    model,
+                )
             answer = ""
             with suppress(Exception):  # an unreadable run database leaves the answer empty
                 previews = SQLiteEventStore.list_message_previews_read_only(
@@ -1466,6 +1513,8 @@ class RunCommands(GatewayState):
                     answer=answer,
                     branch=run.branch if run.isolation is RunIsolation.WORKTREE else None,
                     reason="time_limit" if stopped else run.blocking_reason,
+                    model=model,
+                    light=run_id in light_parts,
                 )
             )
         return outcomes

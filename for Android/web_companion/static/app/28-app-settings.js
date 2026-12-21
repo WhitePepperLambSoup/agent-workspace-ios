@@ -61,7 +61,7 @@
     floating_ball: [t("悬浮球"), onOffLabels], task_notifications: [t("任务完成通知"), onOffLabels],
     offline_voice: [t("语音输入用离线识别"), onOffLabels], auto_update_check: [t("自动检查更新"), onOffLabels],
     expert_team: [t("专家团"), onOffLabels],
-    subagent_model: [t("子任务和专家的模型"), { main: t("跟主模型一样") }],
+    subagent_model: [t("子任务和专家的模型"), { main: t("跟主模型一样"), auto: t("自动（同一服务商更便宜的模型，推荐）") }],
     subagent_effort: [t("子任务和专家的思考强度"), { task: t("跟主任务一样"), ...effortLabels }],
   };
   function settingValueLabel(key, value) { return settingLabels[key]?.[1]?.[value] || value; }

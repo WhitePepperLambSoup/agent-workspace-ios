@@ -683,6 +683,7 @@ class DeviceCommands(GatewayState):
                     workspace_tools=self._folder_tools,
                     tool_hooks=self._coding.hooks,
                     mcp_credentials=self._mcp_credentials,
+                    summary_model=self._housekeeping_summary(provider),
                 )
             )
             host.start()

@@ -536,7 +536,7 @@
     if (toolName === "run_subagents") endHelpers();
     // The agent proposed a settings change or a page to open: the user applies it from here.
     if (outcome === "done" && toolName === "app_settings") showAppSettingsStep(card, toolArguments.get(data.tool_call_id));
-    // An expert team's step lists each expert's part and report instead of the raw result.
+    // An expert team's or helpers' step lists each part, its model and report instead of the raw result.
     if (outcome === "done" && toolName === "run_subagents" && showTeamResult(card, data.result)) return;
     const detail = outcome === "done" ? data.result : (data.error ?? data.reason ?? data.result);
     if (detail === undefined || detail === null || detail === "") return;

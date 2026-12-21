@@ -4,10 +4,12 @@ transcription with a saved profile.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
 from agent_workspace import voice_text
+from agent_workspace.application.model_tiers import known_unavailable, lighter_model, on_device
 from agent_workspace.coding.model_call import ModelCallError, ask_model
 from agent_workspace.config import (
     ProviderConfig,
@@ -38,6 +40,11 @@ from agent_workspace.ui_gateway.gateway_common import (
     GatewayReply,
 )
 from agent_workspace.ui_gateway.gateway_state import GatewayState
+from agent_workspace.ui_gateway.light_model import MODES as LIGHT_MODES
+from agent_workspace.ui_gateway.light_model import USES as LIGHT_USES
+from agent_workspace.ui_gateway.light_model import LightChoice, valid_model
+from agent_workspace.ui_gateway.light_model import load as load_light_model
+from agent_workspace.ui_gateway.light_model import save as save_light_model
 from agent_workspace.ui_gateway.protocol import (
     CommandEnvelope,
 )
@@ -727,6 +734,161 @@ class ProviderCommands(GatewayState):
                     provider = replace(provider, model=choice.model)
         efforts = self._supported_turn_reasoning_efforts(provider)
         return provider, subagent_effort_for(choice, delegating_effort, efforts)
+
+    # ---- the model for light steps (light_model.py, application/model_tiers.py) ----
+
+    def _light_model_path(self) -> Path:
+        return self._database.with_name("light-model.json")
+
+    def _light_model_for(
+        self, provider: ProviderConfig, choice: LightChoice, *, read_list: bool = True
+    ) -> tuple[str | None, str, list[str] | None]:
+        """The model a light step runs on (None: the main model), why it is the main model
+        ("" when it is not), and the provider's model list as far as it is known."""
+        if choice.mode == "main":
+            return None, "", self._model_lists.cached(provider)
+        if choice.mode == "model" and choice.model:
+            model = None if choice.model == provider.model else choice.model
+            return model, "", self._model_lists.cached(provider)
+        if on_device(provider.protocol.value, provider.base_url, provider.model):
+            return None, "on_device", None
+        listed = (
+            self._model_lists.current(provider) if read_list else self._model_lists.cached(provider)
+        )
+        found = lighter_model(provider.protocol.value, provider.base_url, provider.model, listed)
+        if found is not None:
+            return found, "", listed
+        if listed is None:
+            return None, "no_list", None
+        sibling = lighter_model(
+            provider.protocol.value,
+            provider.base_url,
+            provider.model,
+            listed,
+            skip_unavailable=False,
+        )
+        return None, "refused" if sibling is not None else "no_sibling", listed
+
+    def _light_subagent_provider(
+        self, provider: ProviderConfig, effort: str | None, delegating_effort: str | None
+    ) -> tuple[ProviderConfig, str | None, str | None]:
+        """A light part's provider, its effort, and the model to fall back on (None when the
+        part keeps the sub-agents' model). Reads the provider's model list when it is old."""
+        choice = load_light_model(self._light_model_path()).helpers
+        try:
+            light, _, _ = self._light_model_for(provider, choice)
+        except Exception:
+            light = None
+        if light is None or light == provider.model or known_unavailable(light):
+            return provider, effort, None
+        chosen = replace(provider, model=light)
+        efforts = self._supported_turn_reasoning_efforts(chosen)
+        sub = load_subagent_model(self._subagent_model_path())
+        return chosen, subagent_effort_for(sub, delegating_effort, efforts), provider.model
+
+    def _housekeeping_provider(self) -> tuple[ProviderConfig, str | None]:
+        """What a housekeeping call (a commit message drafted) goes to, and the main model to fall
+        back on (None when it is the main model)."""
+        main = self._quick_provider()
+        choice = load_light_model(self._light_model_path()).housekeeping
+        try:
+            light, _, _ = self._light_model_for(main, choice)
+        except Exception:
+            light = None
+        if light is None or light == main.model or known_unavailable(light):
+            return main, None
+        return replace(main, model=light), main.model
+
+    def _housekeeping_summary(self, provider: ProviderConfig) -> Callable[[str], str | None]:
+        """For a host on ``provider``: the model that summarizes dropped history of a turn on a
+        given model (housekeeping), asked each turn. Uses the model list as last read and never
+        waits for the provider; an old or missing list is read again in the background."""
+
+        def choose(model: str) -> str | None:
+            config = provider if model == provider.model else replace(provider, model=model)
+            choice = load_light_model(self._light_model_path()).housekeeping
+            if choice.mode == "auto":
+                self._model_lists.current_in_background(config)
+            light, _, _ = self._light_model_for(config, choice, read_list=False)
+            return None if light is None or known_unavailable(light) else light
+
+        return choose
+
+    def _light_conversation_provider(self) -> ProviderConfig | None:
+        with self._lock:
+            config = self._provider
+        if config is not None:
+            return config
+        try:
+            return self._quick_provider()
+        except GatewayError:
+            return None
+
+    def _light_model_document(self) -> dict[str, object]:
+        saved = load_light_model(self._light_model_path())
+        conversation = self._light_conversation_provider()
+        bases: dict[str, ProviderConfig | None] = {
+            "helpers": (
+                self._subagent_provider(conversation, None)[0] if conversation is not None else None
+            ),
+            "housekeeping": conversation,
+        }
+        document: dict[str, object] = {"epoch": self.epoch}
+        for use in LIGHT_USES:
+            choice = saved.choice(use)
+            base = bases[use]
+            entry: dict[str, object] = {"mode": choice.mode, "model": choice.model}
+            if base is None:
+                entry.update(mainModel=None, resolved=None, reason="no_provider", models=[])
+            else:
+                try:
+                    light, reason, listed = self._light_model_for(base, choice)
+                except Exception:
+                    light, reason, listed = None, "no_list", None
+                entry.update(
+                    mainModel=base.model,
+                    resolved=light,
+                    reason=reason,
+                    models=(listed or [])[:300],
+                )
+            document[use] = entry
+        return document
+
+    def _light_model_command(self, command: CommandEnvelope) -> GatewayReply:
+        """Read or set the model for light steps: "auto" (a cheaper model of the same provider),
+        "model" (one the user names) or "main", for sub-agent parts marked light and for
+        housekeeping calls. The answer says what each stands for now."""
+        if command.session_id is not None:
+            raise GatewayError("invalid_session")
+        if command.type == "models.light.get":
+            self._require_payload(command, set())
+            return self._reply(
+                "models.light.get.result", self._light_model_document(), session_id=None
+            )
+        self._require_payload(command, {"use", "mode", "model"})
+        use = command.payload.get("use")
+        mode = command.payload.get("mode")
+        model = command.payload.get("model")
+        if use not in LIGHT_USES or mode not in LIGHT_MODES:
+            raise GatewayError("invalid_payload")
+        if mode == "model":
+            if not valid_model(model):
+                raise GatewayError("invalid_model")
+        elif model is not None:
+            raise GatewayError("invalid_model")
+        path = self._light_model_path()
+        saved = load_light_model(path)
+        choice = LightChoice(str(mode), str(model) if mode == "model" else None)
+        saved = (
+            replace(saved, helpers=choice)
+            if use == "helpers"
+            else replace(saved, housekeeping=choice)
+        )
+        try:
+            save_light_model(path, saved)
+        except OSError:
+            raise GatewayError("storage_unavailable") from None
+        return self._reply("models.light.set.result", self._light_model_document(), session_id=None)
 
     @staticmethod
     def _supported_turn_reasoning_efforts(

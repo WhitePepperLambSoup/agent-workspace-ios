@@ -1408,7 +1408,9 @@ class MobileRuntimeController:
                         _EMBEDDED_BASE_URL if on_device is not None else self.base_url
                     )
                 }
-                summarizer = summary_model(local=local)
+                summarizer = summary_model(
+                    local=local, task_model=model, protocol=self.protocol, base_url=self.base_url
+                )
                 if summarizer and summarizer != model:
                     options["summary_model"] = summarizer
                 if not local:
@@ -1490,6 +1492,11 @@ class MobileRuntimeController:
                 # Helpers (run_subagents) and the per-task spending limit, both for this run only.
                 self._limits = limits_for_task(self._price_lookup())
                 helper_model = subagent_model(task_model=model, local=local)
+                # Parts the task marks light: a cheaper model of the same provider ("auto").
+                light_helper = subagent_model(
+                    task_model=model, local=local, light=True,
+                    protocol=self.protocol, base_url=self.base_url,
+                )
                 self._host = SubagentHost(
                     runtime=self.runtime,
                     session=session,
@@ -1500,6 +1507,11 @@ class MobileRuntimeController:
                         supported=self._supported_efforts(), local=local,
                     ),
                     summary_model=options.get("summary_model"),
+                    light_model=light_helper,
+                    light_effort=subagent_effort(
+                        task_effort=task.reasoning_effort, helper_model=light_helper,
+                        supported=self._supported_efforts(), local=local,
+                    ),
                     limits=self._limits,
                     team=team.team if team is not None else None,
                     knowledge=team.knowledge if team is not None else {},

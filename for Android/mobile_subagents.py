@@ -97,6 +97,10 @@ class SubagentHost:
     task_model: str = ""
     reasoning_effort: str | None = None
     summary_model: str | None = None
+    # The model and effort of parts the task marks light (looking up, reading, summarizing): a
+    # cheaper model of the same provider when the helper role is "auto"; "" for ``model``.
+    light_model: str = ""
+    light_effort: str | None = None
     # Spending checks of the parent task (mobile_task_limits); None when there is no limit.
     limits: Any | None = None
     started: list[str] = field(default_factory=list)
@@ -271,44 +275,59 @@ def _tell(host: SubagentHost, payload: dict[str, Any]) -> None:
             pass  # the expert list is shown from the tool's result as well
 
 
+def _part_model(host: SubagentHost, item: dict[str, Any]) -> tuple[str, str | None]:
+    """The model and thinking effort a part runs with: the light model for a light part."""
+    if item.get("light") and host.light_model:
+        return host.light_model, host.light_effort
+    return host.model, host.reasoning_effort
+
+
 async def _run_one(
     host: SubagentHost,
-    item: dict[str, str],
+    item: dict[str, Any],
     tools: frozenset[str],
     expert: Any = None,
     phase: str | None = None,
 ) -> dict[str, Any]:
     title = item["title"]
     who = {"expert": expert.id, "name": expert.name, "phase": phase} if expert is not None else {}
+    light = {"light": True} if item.get("light") else {}
     try:
         if host.limits is not None:
             host.limits.check()
         session = await asyncio.to_thread(_open_helper, host, title, expert.id if expert is not None else None)
     except Exception as exc:
-        return {"title": title, **who, "status": "failed", "error": " ".join(str(exc).split())[:300]}
+        error = " ".join(str(exc).split())[:300]
+        return {"title": title, **who, **light, "status": "failed", "error": error}
     host.started.append(session.id)
+    model, effort = _part_model(host, item)
     if expert is not None:
         # The model and effort they work with (the sub-task setting), for the studio's card.
         _tell(host, {"session_id": session.id, "title": title, **who, "state": "working",
-                     "model": host.model, "effort": host.reasoning_effort or "auto"})
+                     "model": model, "effort": effort or "auto"})
     outcome = await _helper_run(host, item, tools, session)
     if expert is not None:
-        _tell(host, {"session_id": session.id, "title": title, **who, "state": outcome["status"]})
-    return {"title": title, **who, **outcome}
+        _tell(host, {"session_id": session.id, "title": title, **who, "state": outcome["status"],
+                     "model": outcome.get("model") or model})
+    return {"title": title, **who, **light, **outcome}
 
 
 async def _helper_run(
-    host: SubagentHost, item: dict[str, str], tools: frozenset[str], session: Any
+    host: SubagentHost, item: dict[str, Any], tools: frozenset[str], session: Any
 ) -> dict[str, Any]:
     options: dict[str, Any] = {}
     if host.summary_model:
         options["summary_model"] = host.summary_model
+    model, effort = _part_model(host, item)
+    if host.task_model and model != host.task_model:
+        # A model the provider refuses (unknown, not allowed): the part goes on the task's own.
+        options["fallback_model"] = host.task_model
     try:
         result = await host.runtime.service.run(
             session,
             item["prompt"],
-            host.model,
-            reasoning_effort=host.reasoning_effort,
+            model,
+            reasoning_effort=effort,
             system_suffix=_note(),
             allowed_tools=tools,
             budget=TaskBudget(
@@ -326,6 +345,7 @@ async def _helper_run(
         return {
             "status": "failed",
             "session_id": session.id,
+            "model": model,
             "error": " ".join(str(exc).split())[:300] or type(exc).__name__,
         }
     report = str(getattr(result, "text", "") or "").strip()
@@ -333,11 +353,13 @@ async def _helper_run(
     return {
         "status": "done",
         "session_id": session.id,
+        # The model that did the part (the task's own when a light one was refused).
+        "model": str(getattr(result, "model", "") or model),
         "report": report[:MAX_REPORT_CHARS] + ("\n…(clipped)" if clipped else ""),
     }
 
 
-def _tasks(arguments: dict[str, Any]) -> list[dict[str, str]]:
+def _tasks(arguments: dict[str, Any]) -> list[dict[str, Any]]:
     raw = arguments.get("tasks")
     if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_TASKS:
         raise ToolArgumentError(f"'tasks' must list 1 to {MAX_TASKS} parts")
@@ -345,7 +367,7 @@ def _tasks(arguments: dict[str, Any]) -> list[dict[str, str]]:
     if context is not None and (not isinstance(context, str) or len(context) > MAX_CONTEXT_CHARS):
         raise ToolArgumentError(f"'context' must be text of at most {MAX_CONTEXT_CHARS} characters")
     shared = f"Shared facts:\n{context.strip()}\n\n" if context and context.strip() else ""
-    tasks: list[dict[str, str]] = []
+    tasks: list[dict[str, Any]] = []
     for index, item in enumerate(raw, 1):
         if not isinstance(item, dict):
             raise ToolArgumentError(f"part {index} must be an object with title and prompt")
@@ -367,10 +389,14 @@ def _tasks(arguments: dict[str, Any]) -> list[dict[str, str]]:
         if own is not None and (not isinstance(own, str) or len(own) > MAX_CONTEXT_CHARS):
             raise ToolArgumentError(f"part {index}: 'context' must be text of at most {MAX_CONTEXT_CHARS} characters")
         facts = f"Facts for this part:\n{own.strip()}\n\n" if own and own.strip() else ""
+        light = item.get("light", False)
+        if not isinstance(light, bool):
+            raise ToolArgumentError(f"part {index}: 'light' must be true or false")
         tasks.append({
             "title": " ".join(title.split()),
             "prompt": shared + facts + prompt.strip(),
             **({"expert": expert.strip()} if expert else {}),
+            **({"light": True} if light else {}),
         })
     return tasks
 
@@ -502,9 +528,12 @@ class RunSubagentsTool:
             "and the web; they cannot change files, run commands, operate the phone or ask the "
             "user. Each prompt must stand alone: state the goal, what to look at and what to "
             "report, because a helper does not see this conversation. Do the rest yourself with "
-            "their reports; check anything important before relying on it. On an expert team's "
-            "task, 'expert' names the expert who does a part ('goal' may stand for 'prompt', and "
-            "'context' holds facts every part shares)."
+            "their reports; check anything important before relying on it. Set 'light': true on "
+            "a part that only looks things up, reads, searches or summarizes: it may run on a "
+            "cheaper model of the same provider. Leave it out for a part that needs judgement, "
+            "such as weighing evidence, deciding or reviewing. On an expert team's task, 'expert' "
+            "names the expert who does a part ('goal' may stand for 'prompt', and 'context' holds "
+            "facts every part shares)."
         ),
         input_schema={
             "type": "object",
@@ -521,6 +550,7 @@ class RunSubagentsTool:
                             "goal": {"type": "string", "minLength": 1, "maxLength": MAX_PROMPT_CHARS},
                             "expert": {"type": "string", "minLength": 1, "maxLength": 60},
                             "context": {"type": "string", "maxLength": MAX_CONTEXT_CHARS},
+                            "light": {"type": "boolean"},
                         },
                         "additionalProperties": False,
                     },
@@ -576,7 +606,7 @@ class RunSubagentsTool:
             host.rounds += 1
         gate = asyncio.Semaphore(MAX_PARALLEL)
 
-        async def bounded(item: dict[str, str]) -> dict[str, Any]:
+        async def bounded(item: dict[str, Any]) -> dict[str, Any]:
             expert = find_expert(host.team, item.get("expert")) if host.team is not None else None
             if expert is not None:
                 item = {**item, "prompt": expert_goal(expert, item["prompt"])}

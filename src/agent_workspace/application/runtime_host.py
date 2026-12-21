@@ -135,6 +135,13 @@ def _system_note(note: Callable[[], str]) -> str:
         return ""
 
 
+def _summary_model(choose: Callable[[str], str | None], model: str) -> str | None:
+    try:
+        return choose(model)
+    except Exception:  # the turn's own model summarizes then
+        return None
+
+
 _TURN_FILES_EVENT = "turn.files.changed"
 
 
@@ -250,6 +257,12 @@ class RuntimeSettings:
     # Opens the app's credential store: MCP servers then get their `env` and the credentials
     # they name (.agent/mcp.toml). None starts them with the filtered environment only.
     mcp_credentials: Callable[[], CredentialStore] | None = None
+    # The main model when ``provider`` runs a light one (a sub-agent's light part): a turn the
+    # provider refuses for the model itself goes again on it (application/model_tiers.py).
+    fallback_model: str | None = None
+    # The model that summarizes dropped history for a turn on the given model (housekeeping: a
+    # cheaper one of the same provider), asked again each turn; None keeps the turn's model.
+    summary_model: Callable[[str], str | None] | None = None
 
 
 @dataclass(slots=True)
@@ -953,6 +966,16 @@ class RuntimeHost(threading.Thread):
                 )
             turn_model = model or self.settings.provider.model
             options: dict[str, Any] = {}
+            fallback = self.settings.fallback_model
+            if fallback and fallback != turn_model and turn_model == self.settings.provider.model:
+                options["fallback_model"] = fallback
+            if self.settings.summary_model is not None:
+                # Summaries of dropped history are housekeeping: the light model writes them.
+                light = await asyncio.to_thread(
+                    _summary_model, self.settings.summary_model, turn_model
+                )
+                if light and light != turn_model:
+                    options["summary_model"] = light
             if limits is not None or self.settings.long_turns:
                 budget = runtime.service.default_budget(turn_model, reasoning_effort)
                 if self.settings.long_turns:

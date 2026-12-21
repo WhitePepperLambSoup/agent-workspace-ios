@@ -47,6 +47,7 @@ from agent_workspace.providers.health import (
     ProviderHealthResult,
     provider_health_check,
 )
+from agent_workspace.providers.model_list import ModelListCache
 from agent_workspace.settings import (
     ProviderSettingsError,
     ProviderSettingsStore,
@@ -234,6 +235,7 @@ _UNLOCKED_HANDLERS: Final = _handler_table(
     (["skills.list", "skills.set", "skills.folder.open"], "_skills_command"),
     (["limits.get", "limits.set"], "_task_limits_command"),
     (["subagents.model.get", "subagents.model.set"], "_subagent_model_command"),
+    (["models.light.get", "models.light.set"], "_light_model_command"),
     (["cost.estimate"], "_estimate_cost"),
     (_DEVICE_COMMANDS, "_device_command"),
     (_KNOWLEDGE_COMMANDS, "_knowledge_command"),
@@ -480,6 +482,8 @@ class GatewayRuntime(
         except WorkspaceCatalogError:
             self._workspace_catalog = None
         self._agent_control: AgentControlService | None = None
+        # The provider model lists the light model is found in (read at most once a day).
+        self._model_lists = ModelListCache(self._database.with_name("provider-models.json"))
         self._runs_recovered_in: set[Path] = set()
         self._unlisted_event_types: set[str] = set()
         self._review_workflow: ReviewWorkflowService | None = None
@@ -3010,6 +3014,7 @@ class GatewayRuntime(
                 tool_guards=True,
                 long_turns=True,
                 mcp_credentials=self._mcp_credentials,
+                summary_model=self._housekeeping_summary(self._provider),
             )
         host: Host | None = None
         try:

@@ -227,14 +227,49 @@
   // Models by purpose: a cheaper model of the same provider for phone control and summaries, and how
   // hard sub-tasks and experts think. The last read, for the team page and the agent's app_settings.
   let modelRoles = null;
+  // The summary and sub-task roles: "auto" (a cheaper model of the same provider), a model, or "" (the main model).
+  const lightRoles = ["summary", "subagent"];
+  let lightModels = null;
+  function setRoleMode(role, value) {
+    const mode = value === "auto" ? "auto" : value ? "model" : "main";
+    $(`${role}ModelMode`).value = mode;
+    $(`${role}ModelInput`).value = mode === "model" ? value : "";
+    showRoleMode(role);
+  }
+  function roleValue(role) {
+    const mode = $(`${role}ModelMode`).value;
+    return mode === "auto" ? "auto" : mode === "model" ? $(`${role}ModelInput`).value.trim() : "";
+  }
+  /** The model box only for "a model", and what "auto" stands for now. */
+  function showRoleMode(role) {
+    const mode = $(`${role}ModelMode`).value;
+    $(`${role}ModelInput`).hidden = mode !== "model";
+    const line = $(`${role}ModelResolved`);
+    if (mode !== "auto" || !lightModels) { line.textContent = ""; return; }
+    const found = lightModels[role];
+    line.textContent = found ? t("现在是 {0}", found)
+      : lightModels.reason === "on_device" ? t("现在是主模型（本机模型没有更便宜的同系列模型）")
+      : lightModels.reason === "no_list" ? t("现在是主模型（还没有读取服务商的模型列表）")
+      : lightModels.reason === "refused" ? t("现在是主模型（服务商不接受更便宜的那个模型）")
+      : t("现在是主模型（服务商的模型列表里没有更便宜的同系列模型）");
+  }
+  function showLightModels(value) {
+    if (value?.light && typeof value.light === "object") lightModels = value.light;
+    lightRoles.forEach(showRoleMode);
+  }
+  /** After the provider's model list is read again: what "auto" stands for, the choices left as they are. */
+  async function refreshLightModels() {
+    try { showLightModels(await apiJson("/mobile/model-roles")); } catch { /* the lines stay */ }
+  }
   async function loadModelRoles() {
     const status = $("modelRolesStatus");
     try {
       const value = await apiJson("/mobile/model-roles");
       modelRoles = { roles: value.roles || {}, efforts: value.efforts || {} };
       $("phoneModelInput").value = modelRoles.roles.phone || "";
-      $("summaryModelInput").value = modelRoles.roles.summary || "";
-      $("subagentModelInput").value = modelRoles.roles.subagent || "";
+      showLightModels(value);
+      setRoleMode("summary", modelRoles.roles.summary || "");
+      setRoleMode("subagent", modelRoles.roles.subagent || "");
       fillSubagentEfforts(value.subagent_efforts, modelRoles.efforts.subagent || "");
       status.textContent = "";
     } catch (error) { status.textContent = t("读取失败：{0}", error.message); }
@@ -256,25 +291,33 @@
   function refreshSubagentEfforts() {
     window.clearTimeout(subagentEffortTimer);
     subagentEffortTimer = window.setTimeout(async () => {
-      const model = $("subagentModelInput").value.trim();
+      // "auto" and "" are checked against the main model.
+      const model = roleValue("subagent") === "auto" ? "" : roleValue("subagent");
       try {
         const value = await apiJson(`/mobile/model-roles?model=${encodeURIComponent(model)}`);
-        if ($("subagentModelInput").value.trim() === model) fillSubagentEfforts(value.subagent_efforts, $("subagentEffortSelector").value);
+        const now = roleValue("subagent") === "auto" ? "" : roleValue("subagent");
+        if (now === model) fillSubagentEfforts(value.subagent_efforts, $("subagentEffortSelector").value);
       } catch { /* the list stays; saving checks the choice */ }
     }, 400);
+  }
+  function changeRoleMode(role) {
+    showRoleMode(role);
+    if (role === "subagent") refreshSubagentEfforts();
+    if ($(`${role}ModelMode`).value === "model") $(`${role}ModelInput`).focus?.();
   }
   /** Saves part of the roles or efforts (the settings page sends all of them, the agent's card one). */
   async function saveModelRolesChange(change) {
     const value = await apiJson("/mobile/model-roles", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change) });
     modelRoles = { roles: value.roles || {}, efforts: value.efforts || {} };
+    showLightModels(value);
     return modelRoles;
   }
   async function saveModelRoles() {
     const status = $("modelRolesStatus");
     const roles = {
       phone: $("phoneModelInput").value.trim(),
-      summary: $("summaryModelInput").value.trim(),
-      subagent: $("subagentModelInput").value.trim(),
+      summary: roleValue("summary"),
+      subagent: roleValue("subagent"),
     };
     const efforts = { subagent: $("subagentEffortSelector").value };
     try {

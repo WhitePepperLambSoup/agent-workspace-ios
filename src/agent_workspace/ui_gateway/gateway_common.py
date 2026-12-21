@@ -859,6 +859,10 @@ class _Delegation:
     # or reviews the others' findings ("review").
     expert: str | None = None
     phase: str | None = None
+    # A part the conversation marked light (it may run on a cheaper model), and the model the
+    # run was started on ("" until it starts).
+    light: bool = False
+    model: str = ""
 
 
 @dataclass(slots=True)

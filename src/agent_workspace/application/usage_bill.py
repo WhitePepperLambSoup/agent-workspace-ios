@@ -78,11 +78,13 @@ def _calls(database: Path, start: datetime, end: datetime) -> list[tuple[str, st
     try:
         rows = connection.execute(
             """
-            SELECT COALESCE(json_extract(m.data_json, '$.model'), ''), u.created_at,
+            SELECT COALESCE(json_extract(u.data_json, '$.model'),
+                            json_extract(m.data_json, '$.model'), ''), u.created_at,
                    json_extract(u.data_json, '$.input_tokens'),
                    json_extract(u.data_json, '$.output_tokens'),
                    COALESCE(json_extract(u.data_json, '$.cached_tokens'), 0)
-            FROM events AS u LEFT JOIN events AS m ON m.id = u.causation_id
+            FROM events AS u LEFT JOIN events AS m
+              ON m.id = COALESCE(u.causation_id, json_extract(u.data_json, '$.model_request_id'))
             WHERE u.type = 'usage.updated'
               AND julianday(u.created_at) >= julianday(?)
               AND julianday(u.created_at) < julianday(?)

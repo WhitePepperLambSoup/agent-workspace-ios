@@ -230,6 +230,11 @@ def session_cost(
         usage = _usage_from_event(event)
         if usage is None:
             continue
+        # Newer usage events name the model the call went to (a light model, or the main
+        # model a refused light one fell back to).
+        called = event.data.get("model")
+        if model is None and isinstance(called, str) and called:
+            current = called
         model_calls += 1
         input_total += usage.input_tokens
         output_total += usage.output_tokens

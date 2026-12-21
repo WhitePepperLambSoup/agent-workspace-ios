@@ -102,6 +102,19 @@ class MobileManagement:
 
         return efforts
 
+    def _light_models(self):
+        """What "auto" stands for now by role (summary, subagent): the cheaper model of the same
+        provider from its model list, or "" for the main model."""
+        from mobile_model_roles import resolved
+
+        controller = self.controller
+        local = bool(getattr(controller, "_local_endpoint", lambda: False)())
+        try:
+            return resolved(task_model=controller.default_model or "", protocol=controller.protocol,
+                            base_url=controller.base_url, local=local)
+        except Exception:
+            return {"summary": "", "subagent": "", "reason": "no_list"}
+
     @staticmethod
     def _discover_computers(seconds):
         """Computers announcing the phone connection on this network (ComputerDiscovery, NSD)."""
@@ -808,11 +821,15 @@ class MobileManagement:
         if path == "/mobile/model-roles":
             from mobile_model_roles import get_efforts, get_roles
 
-            # The efforts the sub-task model offers (?model=, else the saved one, else the main model).
+            # The efforts the sub-task model offers (?model=, else the saved one, else the main model;
+            # "auto" is checked against the main model).
             roles = get_roles()
             model = (query.get("model") or [""])[0].strip()[:128] or roles["subagent"]
+            model = "" if model == "auto" else model
             return 200, {"roles": roles, "efforts": get_efforts(),
-                         "subagent_efforts": list(self._model_efforts()(model))}
+                         "subagent_efforts": list(self._model_efforts()(model)),
+                         "light": self._light_models(),
+                         "main_model": self.controller.default_model or ""}
         if path == "/mobile/task-limits":
             from mobile_task_limits import get_limits
 
@@ -1381,7 +1398,7 @@ class MobileManagement:
                                   supported=self._model_efforts())
             except ValueError as error:
                 return 400, {"error": str(error)}
-            return 200, {"roles": roles, "efforts": get_efforts()}
+            return 200, {"roles": roles, "efforts": get_efforts(), "light": self._light_models()}
         if path == "/mobile/task-limits":
             from mobile_task_limits import set_limits
 

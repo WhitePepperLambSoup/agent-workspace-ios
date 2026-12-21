@@ -60,6 +60,9 @@ _MODEL_CALL_COMMANDS = frozenset(
         "prompt.optimize",
         "audio.transcribe",
         "workspace.review.ai",
+        # May read the provider's model list first (models.light.*, a few seconds at most).
+        "models.light.get",
+        "models.light.set",
         *EDITOR_MODEL_COMMANDS,
         *GIT_MODEL_COMMANDS,
         *TOUR_MODEL_COMMANDS,

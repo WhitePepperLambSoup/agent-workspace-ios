@@ -42,6 +42,7 @@ from agent_workspace.knowledge.watch import FolderWatch
 from agent_workspace.providers.health import (
     ProviderHealthResult,
 )
+from agent_workspace.providers.model_list import ModelListCache
 from agent_workspace.settings import (
     ProviderSettingsStore,
 )
@@ -135,6 +136,8 @@ class GatewayState:
     _lifecycle_lock: threading.RLock
     _lock: threading.RLock
     _mode: Mode
+    # Provider model lists, for the light model (providers/model_list.py).
+    _model_lists: ModelListCache
     _month_cost: tuple[str, float, float] | None
     _next_wire_sequence: int
     _orchestration_runtime: object | None
@@ -255,6 +258,16 @@ class GatewayState:
         def _subagent_provider(
             self, conversation: ProviderConfig, delegating_effort: str | None
         ) -> tuple[ProviderConfig, str | None]: ...
+
+        def _light_subagent_provider(
+            self, provider: ProviderConfig, effort: str | None, delegating_effort: str | None
+        ) -> tuple[ProviderConfig, str | None, str | None]: ...
+
+        def _housekeeping_provider(self) -> tuple[ProviderConfig, str | None]: ...
+
+        def _housekeeping_summary(
+            self, provider: ProviderConfig
+        ) -> Callable[[str], str | None]: ...
 
         def _check_monthly_cap(self) -> None: ...
 

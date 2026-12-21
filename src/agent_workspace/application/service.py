@@ -170,6 +170,7 @@ class ApplicationService:
         context_notes: tuple[str, ...] = (),
         summary_model: str | None = None,
         exclude_correlations: frozenset[str] = frozenset(),
+        fallback_model: str | None = None,
     ) -> RunResult:
         task = self._begin_run()
         try:
@@ -200,6 +201,7 @@ class ApplicationService:
                     context_notes=context_notes,
                     summary_model=summary_model,
                     exclude_correlations=exclude_correlations,
+                    fallback_model=fallback_model,
                 )
         finally:
             self._active_runs.discard(task)
@@ -225,6 +227,7 @@ class ApplicationService:
         prefix_stable: bool = False,
         summary_model: str | None = None,
         exclude_correlations: frozenset[str] = frozenset(),
+        fallback_model: str | None = None,
     ) -> RunResult:
         task = self._begin_run()
         try:
@@ -255,6 +258,7 @@ class ApplicationService:
                     prefix_stable=prefix_stable,
                     summary_model=summary_model,
                     exclude_correlations=exclude_correlations,
+                    fallback_model=fallback_model,
                 )
         finally:
             self._active_runs.discard(task)

@@ -140,7 +140,8 @@
     try {
       const value = await apiJson("/mobile/model-roles");
       modelRoles = { roles: value.roles || {}, efforts: value.efforts || {} };
-      summary.textContent = t("专家的模型：{0} · 思考强度：{1}", modelRoles.roles.subagent || t("跟主模型一样"),
+      const helperModel = modelRoles.roles.subagent === "auto" ? t("自动") : modelRoles.roles.subagent;
+      summary.textContent = t("专家的模型：{0} · 思考强度：{1}", helperModel || t("跟主模型一样"),
         effortLabels[modelRoles.efforts.subagent] || t("跟主任务一样"));
     } catch (error) { summary.textContent = t("读取失败：{0}", error.message); }
   }
@@ -468,13 +469,17 @@
     return t("交给专家：{0}", tasks.map((item) => expertName(item.expert, item.title)).join(t("、")));
   }
 
-  /** Under a finished expert step: each expert's part, how it went, their report and their work. */
+  /** Under a finished expert or helper step: each part, how it went, the model that did it, the
+   * report and the work. Helpers' results from before they named their model keep the raw view. */
   function showTeamResult(card, detail) {
     let value = detail;
     try { if (typeof value === "string") value = JSON.parse(value); } catch { return false; }
-    const results = Array.isArray(value?.results) ? value.results.filter((item) => item && typeof item.expert === "string") : [];
+    const all = Array.isArray(value?.results) ? value.results.filter((item) => item && typeof item === "object") : [];
+    const team = all.some((item) => typeof item.expert === "string");
+    const results = team ? all.filter((item) => typeof item.expert === "string")
+      : all.filter((item) => typeof item.title === "string" && typeof item.model === "string");
     if (!results.length) return false;
-    for (const item of results) if (item.session_id) expertRuns.set(item.session_id, { ...(expertRuns.get(item.session_id) || {}), expert: item.expert, name: item.name, phase: item.phase, state: item.status, session_id: item.session_id });
+    if (team) for (const item of results) if (item.session_id) expertRuns.set(item.session_id, { ...(expertRuns.get(item.session_id) || {}), expert: item.expert, name: item.name, phase: item.phase, state: item.status, session_id: item.session_id });
     card.querySelector("pre")?.remove();
     card.querySelector(".tool-meta")?.remove();
     card.querySelector(".team-results")?.remove();
@@ -485,14 +490,19 @@
       row.className = "team-result";
       row.dataset.state = item.status === "done" ? "done" : "failed";
       const summary = document.createElement("summary");
-      const swatch = document.createElement("span");
-      swatch.className = "team-swatch";
-      swatch.style.setProperty("--swatch", lookFor(item.expert).shirt);
       const name = document.createElement("strong");
-      name.textContent = expertName(item.expert, item.name);
+      name.textContent = team ? expertName(item.expert, item.name) : item.title;
       const state = document.createElement("small");
-      state.textContent = `${phaseLabel(item.phase)} · ${item.status === "done" ? t("完成") : t("出错了")}`;
-      summary.append(swatch, name, state);
+      // Which model did the part: a cheaper one for a light part, else the task's.
+      const model = typeof item.model === "string" && item.model ? (item.light ? t("轻量 · {0}", item.model) : item.model) : "";
+      state.textContent = [team ? phaseLabel(item.phase) : "", item.status === "done" ? t("完成") : t("出错了"), model].filter(Boolean).join(" · ");
+      if (team) {
+        const swatch = document.createElement("span");
+        swatch.className = "team-swatch";
+        swatch.style.setProperty("--swatch", lookFor(item.expert).shirt);
+        summary.append(swatch);
+      }
+      summary.append(name, state);
       const body = document.createElement("div");
       body.className = "team-result-body";
       body.textContent = item.report || item.error || "";

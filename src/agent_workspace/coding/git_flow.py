@@ -398,8 +398,15 @@ class GitFlow:
         ]
 
     def write_message(
-        self, config: ProviderConfig, paths: Sequence[str], language: str = "en-US"
+        self,
+        config: ProviderConfig,
+        paths: Sequence[str],
+        language: str = "en-US",
+        *,
+        fallback_model: str | None = None,
     ) -> dict[str, str]:
+        """A commit message drafted by ``config``'s model (a light one may fall back to
+        ``fallback_model``, the main model)."""
         change = self.change_for_message(paths)
         subjects = self.recent_subjects()
         style = (
@@ -428,6 +435,7 @@ class GitFlow:
                 seconds=MESSAGE_SECONDS,
                 temperature=0.2,
                 error_prefix="message",
+                fallback_model=fallback_model,
             )
         except ModelCallError as error:
             raise GitFlowError(str(error)) from None

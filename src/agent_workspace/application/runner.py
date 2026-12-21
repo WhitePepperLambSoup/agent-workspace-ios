@@ -14,6 +14,11 @@ from typing import Any
 from uuid import uuid4
 
 from agent_workspace.application.event_bus import EventBus
+from agent_workspace.application.model_tiers import (
+    known_unavailable,
+    model_unavailable,
+    remember_unavailable,
+)
 from agent_workspace.application.ports import (
     ApprovalPreparedTool,
     ContextualTool,
@@ -78,6 +83,8 @@ class RunResult:
     text: str
     usage: Usage
     correlation_id: str = ""
+    # The model the turn ended on: the main model when a light one was refused (fallback_model).
+    model: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -356,6 +363,7 @@ class AgentRunner:
         context_notes: tuple[str, ...] = (),
         summary_model: str | None = None,
         exclude_correlations: frozenset[str] = frozenset(),
+        fallback_model: str | None = None,
     ) -> RunResult:
         """Run one turn.
 
@@ -365,9 +373,12 @@ class AgentRunner:
         have when the history is reloaded, and compaction moves in large deterministic steps.
         ``context_notes`` are trusted application notes stored with the user message.
         ``summary_model`` writes the summary of dropped history (a cheaper model of the same
-        provider); the turn's own model when it is not given.
+        provider); the turn's own model when it is not given, or when the provider refuses it.
         ``exclude_correlations`` leaves earlier turns out of the history this turn sends, by
         their correlation id (turns a host kept on the device).
+        ``fallback_model`` is the main model when ``model`` is a light one (model_tiers): a call
+        the provider refuses for the model itself (unknown, not found, not allowed) goes again on
+        it, and the light model is not tried again in this process.
         """
         lock = self._store.session_lock(session.id)
         # A gateway that routes by conversation (OpenCode Go) is told which one.
@@ -393,6 +404,7 @@ class AgentRunner:
                     context_notes=context_notes,
                     summary_model=summary_model,
                     exclude_correlations=exclude_correlations,
+                    fallback_model=fallback_model,
                 )
 
     async def _run_locked(
@@ -417,9 +429,17 @@ class AgentRunner:
         context_notes: tuple[str, ...] = (),
         summary_model: str | None = None,
         exclude_correlations: frozenset[str] = frozenset(),
+        fallback_model: str | None = None,
     ) -> RunResult:
         if user_input is None and images:
             raise ValueError("images can only accompany a user message")
+        # A light model the provider refused earlier in this process is not tried again.
+        if fallback_model == model or not fallback_model:
+            fallback_model = None
+        elif known_unavailable(model):
+            model, fallback_model = fallback_model, None
+        if summary_model not in (None, model) and known_unavailable(summary_model):
+            summary_model = None
         if any(not isinstance(note, str) or not note.strip() for note in context_notes) or (
             sum(len(note.encode("utf-8")) for note in context_notes) > _MAX_CONTEXT_NOTES_BYTES
         ):
@@ -507,6 +527,8 @@ class AgentRunner:
         current_model_request_id: str | None = None
         unrecorded_responses: list[ChatMessage] = []
         stable_summaries: dict[tuple[int, ...], Any] = {}
+        # The light model the next request replaces after the provider refused it.
+        fallback_from: str | None = None
         recorded_compaction: tuple[int, ...] | None = None
         # Cuts an earlier run already recorded with their summary are not recorded again.
         recorded_digests: set[str] = (
@@ -778,9 +800,14 @@ class AgentRunner:
                     if prefix_stable and compaction_key in stable_summaries:
                         summary_result = stable_summaries[compaction_key]
                     else:
+                        light_summary = (
+                            summary_model
+                            if summary_model and not known_unavailable(summary_model)
+                            else None
+                        )
                         summary_result = await self._summarize_dropped_context(
                             session,
-                            summary_model or model,
+                            light_summary or model,
                             compaction,
                             task_budget,
                             correlation_id=correlation_id,
@@ -788,6 +815,7 @@ class AgentRunner:
                             request_encoder=encode_with_reasoning,
                             on_usage=add_summary_usage,
                             lookup_limit=64 if prefix_stable else 8,
+                            fallback_model=model if light_summary else None,
                         )
                         if prefix_stable:
                             stable_summaries[compaction_key] = summary_result
@@ -976,16 +1004,20 @@ class AgentRunner:
                                 context_limit_bytes=task_budget.max_context_bytes,
                                 compacted_messages=compaction.dropped_messages if compaction else 0,
                             ),
+                            # The light model this request replaces (the provider refused it).
+                            **({"fallback_from": fallback_from} if fallback_from else {}),
                         },
                         causation_id=egress_event.id if egress_event is not None else None,
                         correlation_id=correlation_id,
                     )
                 )
+                fallback_from = None
                 current_model_request_id = model_requested.id
 
                 async def record_provider_attempt(
                     attempt: int,
                     requested_event: Event = model_requested,
+                    requested_model: str = model,
                 ) -> None:
                     task_budget.consume_provider_attempt()
                     await self._record(
@@ -994,7 +1026,7 @@ class AgentRunner:
                             type="model.attempted",
                             data={
                                 "provider": self._provider.id,
-                                "model": model,
+                                "model": requested_model,
                                 "call": task_budget.model_calls,
                                 "attempt": attempt,
                                 "provider_attempt": task_budget.provider_attempts,
@@ -1200,6 +1232,8 @@ class AgentRunner:
                                     "output_tokens": call_usage.output_tokens,
                                     "cached_tokens": call_usage.cached_tokens,
                                     "estimated": call_usage.estimated,
+                                    # Priced as the model the call went to.
+                                    "model": model,
                                 },
                                 causation_id=model_requested.id,
                                 correlation_id=correlation_id,
@@ -1215,6 +1249,20 @@ class AgentRunner:
                                 estimate_unlisted=self._estimate_unlisted_cost,
                             )
                         )
+                    # A light model the provider does not have or allow: this call goes again on
+                    # the main model, and later light steps in this process use it too.
+                    if (
+                        fallback_model is not None
+                        and not (text_parts or reasoning_parts or tool_calls)
+                        and not _is_image_rejection(exc)
+                        and model_unavailable(exc)
+                    ):
+                        remember_unavailable(model)
+                        logging.getLogger(__name__).info(
+                            "light model %s refused (%s); using %s", model, exc, fallback_model
+                        )
+                        fallback_from, model, fallback_model = model, fallback_model, None
+                        continue
                     # A provider that refuses an image would refuse every later request too, since
                     # the image stays in the history. Drop the newest image still being sent,
                     # record the rejection durably and retry; the last attempt drops them all.
@@ -1520,6 +1568,8 @@ class AgentRunner:
                             "output_tokens": call_usage.output_tokens,
                             "cached_tokens": call_usage.cached_tokens,
                             "estimated": call_usage.estimated,
+                            # Priced as the model the call went to.
+                            "model": model,
                         },
                         causation_id=model_requested.id,
                         correlation_id=correlation_id,
@@ -1975,7 +2025,7 @@ class AgentRunner:
                         correlation_id=correlation_id,
                     )
                 )
-            return RunResult(session.id, final_text, total_usage, correlation_id)
+            return RunResult(session.id, final_text, total_usage, correlation_id, model)
         except asyncio.CancelledError as cancelled:
             inputs.close()
             source = cancelled.args[0] if cancelled.args else "unknown"
@@ -2762,12 +2812,14 @@ class AgentRunner:
         request_encoder: Callable[[ProviderRequest], bytes] | None = None,
         on_usage: Callable[[Usage], None] | None = None,
         lookup_limit: int = 8,
+        fallback_model: str | None = None,
     ) -> tuple[ChatMessage, str, Usage, str] | None:
         """Summarize complete history in requests that fit the active capacity.
 
         Each fragment extends the previous running summary. Only a complete
         pass is reusable; failures fall back to the ordinary compaction notice.
-        Cancellation propagates to the caller.
+        Cancellation propagates to the caller. When ``model`` is a light model the
+        provider refuses, the summary is written again by ``fallback_model``.
         """
         if not summarize_history or not compaction.dropped:
             return None
@@ -2838,7 +2890,11 @@ class AgentRunner:
                         "estimated": usage.estimated,
                         "kind": "context_summary",
                         "model_request_id": model_request_id,
+                        # Priced as the model the summary went to (the usage bill joins on
+                        # the cause, and older readers use this name).
+                        "model": model,
                     },
+                    causation_id=model_request_id,
                     correlation_id=correlation_id,
                 )
             )
@@ -3042,6 +3098,25 @@ class AgentRunner:
             except BudgetExceededError:
                 return None
             summary_usage = _add_usage(summary_usage, chunk_usage)
+            if (
+                failure is not None
+                and fallback_model
+                and fallback_model != model
+                and model_unavailable(failure)
+            ):
+                # The light model is refused: the main model writes the summary.
+                remember_unavailable(model)
+                return await self._summarize_dropped_context(
+                    session,
+                    fallback_model,
+                    compaction,
+                    budget,
+                    correlation_id=correlation_id,
+                    summarize_history=summarize_history,
+                    request_encoder=request_encoder,
+                    on_usage=on_usage,
+                    lookup_limit=lookup_limit,
+                )
             if disposition != "complete":
                 return None
             summary = candidate_summary

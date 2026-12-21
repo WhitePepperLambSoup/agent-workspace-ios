@@ -606,6 +606,7 @@
   elements.noticeText.addEventListener("click", () => notice(""));
   $("btnSaveModelRoles").addEventListener("click", saveModelRoles);
   $("subagentModelInput").addEventListener("input", refreshSubagentEfforts);
+  lightRoles.forEach((role) => $(`${role}ModelMode`).addEventListener("change", () => changeRoleMode(role)));
   $("btnSaveTaskLimits").addEventListener("click", saveTaskLimits);
   elements.btnJumpLatest.addEventListener("click", () => scrollToBottom(true));
   elements.btnResumeTask.addEventListener("click", resumeTask);
@@ -819,7 +820,7 @@
   elements.settingsBackButton.addEventListener("click", () => setSettingsPage(subPageParents[settingsPage] || "home"));
   $("btnQuickTasksPage").addEventListener("click", () => setSettingsPage("quickTasks"));
   $("btnRefreshModels").addEventListener("click", () => {
-    void refreshProviderModels($("modelListStatus")).then((done) => { if (done) renderSettings(); });
+    void refreshProviderModels($("modelListStatus")).then((done) => { if (done) { renderSettings(); void refreshLightModels(); } });
   });
   $("btnSaveProfile").addEventListener("click", () => {
     const name = window.prompt(t("给这个配置起个名字"), settings.model);

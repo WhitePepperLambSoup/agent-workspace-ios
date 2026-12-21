@@ -33,7 +33,10 @@ SETTINGS: dict[str, dict[str, Any]] = {
     "reasoning_effort": {"title": "思考程度", "choices": {"auto": "自动", "none": "不思考", "low": "低", "medium": "中", "high": "高", "xhigh": "极高", "max": "最高"}, "page": "model"},
     # Sub-tasks (run_subagents) and the expert team's experts.
     "subagent_model": {"title": "子任务和专家的模型", "choices": None, "page": "model",
-                       "values": "a model name the provider offers, or main (the same as the main model)"},
+                       "values": "a model name the provider offers, "
+                                 "main (the same as the main model), "
+                                 "or auto (parts marked light run on a cheaper model "
+                                 "of the same provider)"},
     "subagent_effort": {"title": "子任务和专家的思考强度", "choices": {"task": "跟主任务一样", "auto": "自动", "none": "不思考", "low": "低", "medium": "中", "high": "高", "xhigh": "极高", "max": "最高"}, "page": "model"},
     "execution_mode": {
         "title": "执行模式",

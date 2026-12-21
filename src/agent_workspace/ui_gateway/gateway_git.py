@@ -77,7 +77,11 @@ class GitCommands(GatewayState):
             language = payload.get("language", "en-US")
             if not isinstance(paths, list) or not paths or not isinstance(language, str):
                 raise GatewayError("invalid_command")
-            return {"message": flow.write_message(self._quick_provider(), paths, language)}
+            # Housekeeping: on the light model when one is set (models.light.*).
+            config, fallback = self._housekeeping_provider()
+            return {
+                "message": flow.write_message(config, paths, language, fallback_model=fallback)
+            }
         if kind == "git.ci.runs":
             branch = payload.get("branch")
             if branch is not None and not isinstance(branch, str):
