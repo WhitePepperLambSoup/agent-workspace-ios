@@ -33,6 +33,18 @@ def _native(target: str, *arguments: object) -> object:
     return java_shim.call(target, *arguments)
 
 
+def _away(name: str) -> None:
+    """Tells mobile_away (loaded with the engine's management routes) the app was left or has time
+    again; before that there is nothing to hand over."""
+    away = sys.modules.get("mobile_away")
+    if away is None:
+        return
+    try:
+        getattr(away, name)()
+    except Exception as error:  # this thread also carries engine.stop: it must go on
+        print(f"[away] {name}: {type(error).__name__}: {error}", flush=True)
+
+
 def _watch_events(engine, finished: threading.Event) -> None:
     """Carries the app's requests (stop for a restart, a settings change) to the running engine."""
     while not finished.is_set():
@@ -52,6 +64,11 @@ def _watch_events(engine, finished: threading.Event) -> None:
             relay.hand_over()
         elif name == "engine.time":
             relay.time_again()
+            _away("time_again")
+        elif name == "engine.left":
+            # The user left the app (BackgroundRun.left): with the setting on, running tasks go on
+            # on the paired computer (mobile_away).
+            _away("app_left")
         elif name == "engine.cloud_sync":
             # iCloud brought files, or the switch changed (App/Native/CloudSync.swift).
             cloud_sync.nudge()

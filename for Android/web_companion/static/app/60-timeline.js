@@ -532,6 +532,8 @@
     }
     setToolState(card, outcome);
     endToolOutput(card);
+    // A step iOS cannot do: a paired computer can take the conversation (78-away.js).
+    if (outcome === "failed" || outcome === "rejected") offerComputerHandoff(card, toolName, data.error ?? data.reason ?? data.result);
     // Its sub-agents are done: in the studio they go out by the door.
     if (toolName === "run_subagents") endHelpers();
     // The agent proposed a settings change or a page to open: the user applies it from here.
@@ -587,10 +589,13 @@
     } else if (event.type === "message.assistant" || (event.type === "message.created" && payload.role === "assistant")) {
       // A step that only called tools has neither; its tool cards follow, as in the live view.
       if (!(payload.text || payload.content) && !payload.reasoning) return;
-      const card = appendMessageCard("assistant", "Agent", payload.text || payload.content || "", payload.reasoning);
+      // The answer of a task that went on on a paired computer (78-away.js) says where it came from.
+      const label = payload.handoff ? awayLabel(payload.handoff) : "Agent";
+      const card = appendMessageCard("assistant", label, payload.text || payload.content || "", payload.reasoning);
       historyAssistantCard = card;
       if (event.id) eventCards.set(event.id, card);
     } else if (event.type === "tool.proposed") rememberToolArguments(payload);
+    else if (event.type === "mobile.handoff") renderAwayMarker(payload);
     else if (event.type === "tool.started") renderTool(payload);
     else if (toolOutcomeEvents[event.type]) renderTool(payload, toolOutcomeEvents[event.type]);
     else if (event.type === "turn.completed" && payload.budget_exhausted === true) markBudgetExhausted(historyAssistantCard);

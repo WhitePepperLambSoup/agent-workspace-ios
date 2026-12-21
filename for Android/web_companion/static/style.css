@@ -754,6 +754,14 @@ strong { font-weight: 600; }
 .task-error > .button-secondary { margin-top: 8px; }
 /* A quiet line under a reply whose turn ended at its budget (60-timeline.js markBudgetExhausted). */
 .budget-note { margin: 4px 0 0; color: var(--text-3); font-size: 12px; }
+/* Where a task went on a paired computer, and the offer to hand over a step iOS cannot do (78-away.js). */
+.handoff-card, .handoff-offer {
+  display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin: 4px 0;
+  padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
+  color: var(--text-2); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere;
+}
+.handoff-card > span, .handoff-offer > span { flex: 1 1 200px; min-width: 0; }
+.handoff-card[data-handoff-state="held"], .handoff-card[data-handoff-state="failed"] { border-color: var(--danger-soft); }
 /* The composer's model chip when no model can answer yet: it opens the setup sheet. */
 #modelBar[data-setup="true"] { border-color: var(--accent); color: var(--accent); }
 /* It reaches 40px below the screen so the spring's overshoot never shows a gap under it. */

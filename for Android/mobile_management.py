@@ -11,6 +11,7 @@ from contextlib import suppress
 from pathlib import Path
 
 import httpx
+from mobile_away import AwayHandoff
 from mobile_connections import MobileConnections, unavailable_reason
 from mobile_delivery import MobileOutbox
 from mobile_evaluation import MobileEvaluations
@@ -46,6 +47,8 @@ class MobileManagement:
             controller=controller, notify=self._link_notice, knowledge=self.knowledge,
             discover=self._discover_computers,
         )
+        # Tasks that go on on a paired computer when the user leaves the app (the user's setting).
+        self.away = AwayHandoff(path, self.link, controller, notify=self._link_notice)
         self.workflows = MobileWorkflows(path)
         self.evaluations = MobileEvaluations(path)
         self.schedules = MobileScheduleManager.open(controller, data / "mobile-schedules.json")
@@ -57,6 +60,11 @@ class MobileManagement:
 
     def _handoff_finished(self, delivery):
         """A task handed to another device finished there: a quiet notification on the phone."""
+        # One that went on there when the user left the app: its answer goes into the phone
+        # conversation, and AwayHandoff says so itself.
+        away = getattr(self, "away", None)
+        if away is not None and away.finished(delivery):
+            return
         if os.getenv("AGENT_WORKSPACE_EMBEDDED_PYTHON") != "chaquopy":
             return
         import json
@@ -209,12 +217,13 @@ class MobileManagement:
             self.models.resume_interrupted()  # and a model download it cut off
         # The official skills shipped in this app version (first start, or newer than installed).
         threading.Thread(target=self._install_bundled_skills, name="bundled-skills", daemon=True).start()
+        self.away.bind(asyncio.get_running_loop())
         self._job = asyncio.create_task(self._run(), name="mobile-management")
 
     async def _run(self):
         await asyncio.gather(*(self._keep(loop) for loop in (
             self.schedules.run, self.outbox.run, self.link.run, self._mirror_loop, self._app_watch_loop,
-            self._calendar_loop,
+            self._calendar_loop, self.away.run,
         )))
 
     @staticmethod
@@ -265,6 +274,7 @@ class MobileManagement:
             await asyncio.gather(self._provider_change_timer, return_exceptions=True)
         if self._job:
             await asyncio.gather(self._job, return_exceptions=True)
+        await self.away.aclose()
         await self.workflows.aclose()
         await self.evaluations.aclose()
         await self.models.aclose()
@@ -708,6 +718,8 @@ class MobileManagement:
             )
         if path == "/mobile/outbox":
             return 200, {"deliveries": self.outbox.list(), "data_location": "phone"}
+        if path == "/mobile/handoff":
+            return 200, self.away.snapshot()
         if path == "/mobile/workflows":
             return 200, {"workflows": self.workflows.list(), "runs": self.workflows.runs()}
         if path == "/mobile/workflows/export":
@@ -1652,6 +1664,14 @@ class MobileManagement:
             return 200, await self.outbox.reconcile(payload.get("delivery_id"))
         if path == "/mobile/outbox/cancel":
             return 200, self.outbox.cancel(payload.get("delivery_id"))
+        if path == "/mobile/handoff/settings":
+            return 200, self.away.set_settings(payload)
+        if path == "/mobile/handoff/back":
+            return 200, await self.away.back()
+        if path == "/mobile/handoff/now":
+            host_id = payload.get("host_id")
+            return 202, self.link.start(host_id, "handoff", lambda: self.away.now(
+                host_id, payload.get("session_id"), payload.get("confirmed"), payload.get("words")))
         if path == "/mobile/workflows":
             return 201, self.workflows.save(payload)
         if path == "/mobile/workflows/delete":

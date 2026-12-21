@@ -1856,6 +1856,8 @@
     if (!quiet && pendingShare && hosts.length) status("connectionsStatus", t("选择要发给哪台电脑"));
     else if (!quiet) status("connectionsStatus", t("本机工作区：{0}", value.workspace || t("手机")));
     refreshRelay(hosts);
+    // The setting to hand running tasks to a computer on leaving the app (app/78-away.js).
+    window.dispatchEvent(new CustomEvent("agent-connections-listed", { detail: { quiet } }));
     watchConnections(hosts);
   }
 

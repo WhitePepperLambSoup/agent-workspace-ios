@@ -37,7 +37,7 @@ enum DeviceLinkNotices {
                 UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["agent-device-link:\(tag)"])
             }
             return JSON.ok()
-        case "notify", "approval", "turn", "run", "file", "text", "conversation", "job", "online", "moved":
+        case "notify", "approval", "turn", "run", "file", "text", "conversation", "job", "online", "moved", "handoff":
             return notify(action, request)
         case "queue":
             return queue(request)
@@ -101,6 +101,8 @@ enum DeviceLinkNotices {
         let fullText = field("text", 65536)
         let text = String(fullText.prefix(2000))
         let finished = request.bool("finished") ?? false
+        // A phone task that was to go on on the computer when the user left the app (mobile_away).
+        let handoff = field("state", 20)
         let link = request.bool("link") ?? false
         let name = field("name", 80)
         let address = field("url", 80)
@@ -124,6 +126,10 @@ enum DeviceLinkNotices {
         case "job": heading = UiText.of("\(host) 想在这台手机上做事", "\(host) asks to do something on this phone")
         case "online": heading = UiText.of("\(host) 已上线", "\(host) is back online")
         case "moved": heading = UiText.of("在 \(address) 找到了 \(host)", "Found \(host) at \(address)")
+        case "handoff":
+            heading = handoff == "held" ? UiText.of("任务没有交给电脑", "The task was not handed to your computer")
+                : handoff == "returned" ? UiText.of("电脑上的任务完成了", "The task finished on your computer")
+                : UiText.of("电脑上的任务没有完成", "The task did not finish on your computer")
         default:
             heading = finished ? UiText.of("\(place)上的任务完成了", "Task finished on \(host)")
                 : UiText.of("\(place)上的任务没有完成", "Task did not finish on \(host)")
@@ -137,6 +143,9 @@ enum DeviceLinkNotices {
         case "conversation": body = UiText.of("点开在手机上继续", "Tap to continue it on the phone")
         case "moved": body = UiText.of("点开选择是否换到这个地址", "Tap to choose whether to use this address")
         case "online": body = UiText.of("现在可以把任务交给它了", "You can hand tasks to it now")
+        case "handoff":
+            body = handoff == "held" ? UiText.of("需要你先在手机上确认", "Confirm it on the phone first")
+                : (text.isEmpty ? UiText.of("点开查看对话", "Tap to open the conversation") : text)
         default: body = text
         }
 
@@ -155,11 +164,12 @@ enum DeviceLinkNotices {
         content.sound = nil
         content.threadIdentifier = "agent-device-link"
         // Silent on purpose: none of it is urgent enough to ring.
-        content.interruptionLevel = action == "approval" || action == "job" ? .active : .passive
+        content.interruptionLevel = action == "approval" || action == "job" || (action == "handoff" && handoff == "held")
+            ? .active : .passive
         var info: [String: Any] = ["device_link": action, "host_id": hostId]
         switch action {
         case "notify": info["page"] = "btnOutboxPage"
-        case "conversation": info["session_id"] = field("session_id", 256)
+        case "conversation", "handoff": info["session_id"] = field("session_id", 256)
         case "approval": info["section"] = "approvals"
         case "job": info["section"] = "jobs"
         case "file", "text", "run", "turn": info["section"] = "inbox"

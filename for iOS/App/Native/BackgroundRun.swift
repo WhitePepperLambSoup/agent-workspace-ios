@@ -212,6 +212,8 @@ final class BackgroundRun: NSObject {
         // Also when no task is known: a message sent just before leaving may be on its way.
         holdTime()
         TaskMonitor.shared.lookNow()
+        // With the user's setting on, a running task goes on on the paired computer (mobile_away).
+        PythonEngine.postEvent("engine.left", payload: "null")
         // Nothing to do: the less memory the app holds, the longer iOS keeps it.
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
             guard let self, !self.inFront, !self.active, self.window == nil else { return }

@@ -1042,6 +1042,8 @@ class _Handler(BaseHTTPRequestHandler):
                 "/mobile/github/",
                 # The mailboxes the agent reads and sends mail with.
                 "/mobile/mail/",
+                # Conversations that go to a paired computer on their own when the user leaves.
+                "/mobile/handoff/settings",
                 # A provider trusted is sent to without asking.
                 "/mobile/approvals/trust-provider",
                 "/mobile/approvals/distrust-provider",

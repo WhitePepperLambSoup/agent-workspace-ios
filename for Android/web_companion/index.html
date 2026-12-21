@@ -1062,6 +1062,16 @@
       </div>
       <div id="settingsConnections" class="settings-page" hidden>
         <p id="connectionsStatus" class="page-status" role="status"></p><div id="connectionsList" class="management-list"></div>
+        <!-- Running tasks go on on a paired computer when the user leaves the app (static/app/78-away.js). -->
+        <div id="awayHandoff" class="management-form" hidden>
+          <strong class="form-title">离开应用时</strong>
+          <label class="toggle-row" for="awayHandoffToggle"><span>离开应用时，把进行中的任务交给电脑继续</span><input id="awayHandoffToggle" type="checkbox"></label>
+          <label for="awayHandoffComputer">交给哪台电脑</label><select id="awayHandoffComputer"></select>
+          <p id="awayHandoffHint" class="setting-hint"></p>
+          <strong id="awayHandoffRecordsTitle" class="form-title" hidden>最近的交接</strong>
+          <div id="awayHandoffRecords" class="management-list"></div>
+          <p id="awayHandoffStatus" class="page-status" role="status"></p>
+        </div>
         <div id="nearbyComputers" class="management-form" hidden>
           <strong class="form-title">附近的电脑</strong>
           <p class="setting-hint">列出同一网络里打开了「允许手机连接这台电脑」的电脑。点一台会填好地址，再输入电脑上显示的配对码。</p>

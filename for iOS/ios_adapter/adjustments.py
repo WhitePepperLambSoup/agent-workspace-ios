@@ -343,6 +343,56 @@ def _adjust_semantic(module: ModuleType) -> None:
 _NO_PROCESSES = "iOS apps cannot start other processes"
 
 
+def computer_hint() -> str:
+    """What a refused command or tool adds when a paired computer can take the conversation: the
+    model may suggest handing the task over (the page shows a Continue on computer button on the
+    tool's card, mobile_away). Empty without such a computer."""
+    link_module = sys.modules.get("mobile_link")
+    link = link_module.current() if link_module is not None else None
+    if link is None:
+        return ""
+    try:
+        names = [
+            str(host.get("name") or "")
+            for host in link.computers_for_tasks()
+            if "conversations" in (host.get("features") or ())
+        ]
+    except Exception:
+        return ""
+    if not names:
+        return ""
+    return (
+        f" A paired computer can do it: {', '.join(name for name in names if name) or 'paired'}."
+        " You may suggest that the user hands the task over with the Continue on computer button"
+        " on this step (the conversation goes on there and the result comes back here); do not"
+        " hand it over yourself."
+    )
+
+
+def _adjust_runner(module: ModuleType) -> None:
+    """A tool iOS does not have (a command, git) was called anyway: the model is told why instead of
+    "Unknown tool", and that a paired computer could do it (computer_hint)."""
+    original = module._tool_message
+    if getattr(original, "_ios_unknown", False):
+        return
+
+    def _tool_message(call: Any, content: str, **options: Any) -> Any:
+        name = str(getattr(call, "name", "") or "")
+        if (
+            content == f"Unknown tool: {name}"
+            and (name in _PROCESS_TOOLS or name.startswith("git_"))
+            and os.environ.get("AGENT_WORKSPACE_MOBILE_OS") == "ios"
+        ):
+            content = (
+                f"{name} is not available: {_NO_PROCESSES}, so commands, scripts and git do "
+                "not run on this device." + computer_hint()
+            )
+        return original(call, content, **options)
+
+    _tool_message._ios_unknown = True  # type: ignore[attr-defined]
+    module._tool_message = _tool_message
+
+
 def _adjust_command_guard(module: ModuleType) -> None:
     """There is nothing to guard: no command can start on iOS. Android probes the guard and, while
     it is off, tells the user to restart the app and the model to try again in a few minutes; here
@@ -362,7 +412,7 @@ def _adjust_command_guard(module: ModuleType) -> None:
         raise module.ToolError(
             f"This command was not run: {_NO_PROCESSES}, so there are no commands, scripts or "
             "package installs on this device. Do the task with the other tools, or tell the user "
-            "it needs a computer."
+            "it needs a computer." + computer_hint()
         )
 
     module.status = status
@@ -702,6 +752,7 @@ ADJUSTMENTS: dict[str, Callable[[ModuleType], None]] = {
     "android_adapter.local_provider": _adjust_local_provider,
     "android_adapter.personal_tools": _adjust_personal_tools,
     "android_adapter.command_guard": _adjust_command_guard,
+    "agent_workspace.application.runner": _adjust_runner,
     "mobile_runtime_controller": _adjust_runtime_controller,
     "mobile_environment": _adjust_environment,
     "android_adapter.android_system": _adjust_android_system,
