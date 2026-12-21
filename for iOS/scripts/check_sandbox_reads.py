@@ -24,7 +24,10 @@ from pathlib import Path
 
 IOS_DIR = Path(__file__).resolve().parents[1]
 ROOT = IOS_DIR.parent
-sys.path.insert(0, str(IOS_DIR))
+# As in the app: the iOS adapter, the phone modules it builds on (mobile_conversation_sync) and the
+# engine's package, whose conversation_sync needs nothing beyond the standard library.
+for path in (ROOT / "src", ROOT / "for Android", IOS_DIR):
+    sys.path.insert(0, str(path))
 
 from ios_adapter import adjustments  # noqa: E402
 
