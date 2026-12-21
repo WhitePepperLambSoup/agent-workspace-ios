@@ -34,9 +34,11 @@ _MAX_STRING = 4096
 _SECRET_ARG = re.compile(r"(?i)(token|secret|password|passwd|api[-_]?key|credential|auth)")
 # The phone has no run_sandbox: YOLO runs its commands in the guarded toolchain without asking, and
 # still asks before operating other apps, sending messages or using Shizuku, and before deleting or
-# replacing what the user kept (memories, app notes, skills: the memory_write effect).
+# replacing what the user kept (memories, app notes, skills: the memory_write effect). Sending mail
+# ("send") is asked every time, as on the computer.
 _YOLO_RULES = YoloRules(
-    host_process=True, ask_effects=frozenset({"external", "destructive", "memory_write"})
+    host_process=True,
+    ask_effects=frozenset({"external", "destructive", "memory_write", "send"}),
 )
 
 

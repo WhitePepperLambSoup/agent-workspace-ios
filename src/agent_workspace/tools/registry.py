@@ -28,6 +28,7 @@ from .host_staged_sandbox import HostStagedSandboxBackend
 from .http_request import HttpRequestTool
 from .image import AttachImageTool
 from .lsp import LspDiagnosticsTool
+from .mail_tools import MailFilesTool, MailSendTool, MailTool
 from .manage import DeletePathTool, MakeDirectoryTool, MovePathTool
 from .memory import MemorySearchTool, MemoryWriteTool
 from .office import CreateDocxTool, CreatePptxTool, CreateXlsxTool, EditDocxTool, UpdateXlsxTool
@@ -142,6 +143,10 @@ class ToolRegistry:
             GitHubTool(),
             GitHubDownloadTool(paths),
             GitHubWriteTool(paths),
+            # Mail over IMAP and SMTP (the standard library, so the phone apps have it too).
+            MailTool(),
+            MailFilesTool(paths),
+            MailSendTool(paths),
             BrowserTool(paths),
             # The terminal runs on Windows' ConPTY and speech on Windows' voices: on macOS the
             # agent runs commands with run_process (kind "sh") and has no speech. The phone apps

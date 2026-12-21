@@ -279,7 +279,7 @@ def elder_refusal(tool: str, arguments: Any) -> str | None:
     if any(personal_numbers(text) for text in mobile_private_numbers.strings(arguments)):
         return _NOT_DONE + "bank card and ID numbers are never typed or sent." + _TELL
     texts = _texts(arguments)
-    if tool in {"notification_reply", "compose_sms"} and any(_carries_code(text) for text in texts):
+    if tool in {"notification_reply", "compose_sms", "mail_send"} and any(_carries_code(text) for text in texts):
         return (_NOT_DONE + "a message with a code in it is not sent: passing on verification codes is how "
                 "many scams work." + _TELL)  # fmt: skip
     return None

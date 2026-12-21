@@ -9,7 +9,7 @@
 
   let approvalFailure = null;
   // mobile_approval._ALWAYS_ASK_TOOLS: the engine approves these once even when "session" is picked.
-  const askEachTools = new Set(["delete_path", "memory_write", "app_note", "save_skill", "android_action", "notification_reply", "manage_app"]);
+  const askEachTools = new Set(["delete_path", "memory_write", "app_note", "save_skill", "android_action", "notification_reply", "manage_app", "mail_send"]);
   // What a memory, app note or skill change removes or replaces (the tool's _confirm_change).
   const confirmChangeLines = {
     delete_memory: (text) => t("删除这条记忆：{0}", text),
@@ -40,7 +40,7 @@
       always.hidden = always.disabled = approval.kind !== "egress";
       if (changed) elements.approvalScopeSelector.value = approval.kind === "egress" ? "always" : "once";
       // A reply sent as the user is approved one at a time (the engine ignores a wider scope too).
-      const onceOnly = approval.details?.tool === "notification_reply";
+      const onceOnly = ["notification_reply", "mail_send"].includes(approval.details?.tool);
       if (onceOnly) elements.approvalScopeSelector.value = "once";
       elements.approvalScopeSelector.disabled = onceOnly;
       // Deleting files, memory, operating other apps, removing an app: never for the whole conversation.
@@ -104,6 +104,26 @@
         if (total > shown) lines.push(t("另有 {0} 个文件未列出", total - shown));
         const skipped = (Array.isArray(listing.not_pushed) ? listing.not_pushed : []).filter((item) => typeof item === "string");
         if (skipped.length) lines.push(t("不推送：{0}", skipped.join(t("、"))));
+        return lines.join("\n");
+      }
+      // Mail sent as the user (or kept as a draft): from, to, subject, the start of the body and
+      // the attachments, as the engine listed them.
+      const mail = argumentsValue.mail_preview;
+      if (details.tool === "mail_send" && mail && typeof mail === "object") {
+        const people = (value) => (Array.isArray(value) ? value : []).filter((item) => typeof item === "string").join(t("、"));
+        if (mail.action === "draft") lines.push(t("存为草稿，不发送"));
+        else if (mail.in_reply_to) lines.push(t("作为回复发送"));
+        if (mail.from) lines.push(t("发件人：{0}", plain(mail.from)));
+        if (people(mail.to)) lines.push(t("收件人：{0}", people(mail.to)));
+        if (people(mail.cc)) lines.push(t("抄送：{0}", people(mail.cc)));
+        if (people(mail.bcc)) lines.push(t("密送：{0}", people(mail.bcc)));
+        lines.push(t("主题：{0}", plain(mail.subject ?? "")));
+        const body = (Array.isArray(mail.body_lines) ? mail.body_lines : []).filter((line) => typeof line === "string");
+        if (body.length) lines.push(t("正文："), ...body.map((line) => `  ${line}`));
+        else lines.push(t("正文为空"));
+        if (Number(mail.body_more_lines) > 0) lines.push(t("（另有 {0} 行未显示）", mail.body_more_lines));
+        const files = (Array.isArray(mail.attachments) ? mail.attachments : []).filter((item) => item && typeof item.name === "string");
+        if (files.length) lines.push(t("附件：{0}", files.map((item) => item.name).join(t("、"))));
         return lines.join("\n");
       }
       const change = argumentsValue._confirm_change;

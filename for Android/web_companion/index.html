@@ -318,6 +318,7 @@
             <button id="btnSkillsPage" class="menu-row" type="button" data-keywords="技能包 导入 github 更新 skill skills pack import update"><span data-icon="sparkles"></span><span>技能</span><span data-icon="chevron-right"></span></button>
             <button id="btnExtensionsPage" class="menu-row" type="button"><span data-icon="puzzle"></span><span>MCP 与扩展</span><span data-icon="chevron-right"></span></button>
             <button id="btnGitHubPage" class="menu-row" type="button" data-keywords="github 令牌 仓库 推送 拉取请求 token repository push pull request actions"><span data-icon="git-branch"></span><span>GitHub</span><span data-icon="chevron-right"></span></button>
+            <button id="btnMailPage" class="menu-row" type="button" data-keywords="邮箱 邮件 授权码 imap smtp email mail"><span data-icon="mail"></span><span>邮箱</span><span data-icon="chevron-right"></span></button>
             <button id="btnConnectionsPage" class="menu-row" type="button" data-keywords="电脑 配对 局域网 远程 pc pair remote"><span data-icon="monitor-smartphone"></span><span>设备连接</span><span data-icon="chevron-right"></span></button>
             <button id="btnOutboxPage" class="menu-row" type="button"><span data-icon="send"></span><span>待发送与接力</span><span data-icon="chevron-right"></span></button>
             <button id="btnNotificationsPage" class="menu-row" type="button" data-keywords="提醒 推送 notification"><span data-icon="bell"></span><span>通知</span><span data-icon="chevron-right"></span></button>
@@ -978,6 +979,33 @@
             <li>Workflows：读写（仅在推送 .github/workflows 下的文件时需要）</li>
           </ul>
           <p class="setting-hint">令牌保存在本机的凭据存储中，不会发送给模型。</p>
+        </form>
+      </div>
+      <div id="settingsMail" class="settings-page" hidden>
+        <p id="mailStatus" class="page-status" role="status"></p>
+        <div id="mailList" class="management-list"></div>
+        <form id="mailForm" class="management-form">
+          <strong class="form-title">添加邮箱</strong>
+          <p class="setting-hint">AI 通过 IMAP 读取邮件，通过 SMTP 发送邮件。每封邮件发送前都会请你确认。</p>
+          <label for="mailAddress">邮箱地址</label><input id="mailAddress" type="email" maxlength="254" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="name@example.com">
+          <label for="mailPreset">服务商</label><select id="mailPreset"><option value="qq">QQ 邮箱</option><option value="163">网易 163 邮箱</option><option value="126">网易 126 邮箱</option><option value="gmail">Gmail</option><option value="icloud">iCloud 邮箱</option><option value="outlook">Outlook / Microsoft 365</option><option value="other" selected>其他</option></select>
+          <p id="mailHelp" class="setting-hint"></p>
+          <div id="mailCredentials">
+            <label for="mailPassword" id="mailPasswordLabel">密码或授权码</label><input id="mailPassword" type="password" maxlength="256" autocomplete="off" spellcheck="false" autocapitalize="off">
+            <label for="mailName">发件人名称（可选）</label><input id="mailName" type="text" maxlength="80" autocomplete="off">
+            <details id="mailServers" class="management-section">
+              <summary>服务器设置</summary>
+              <label for="mailImapHost">IMAP 服务器</label><input id="mailImapHost" type="text" maxlength="253" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="imap.example.com">
+              <label for="mailImapPort">IMAP 端口</label><input id="mailImapPort" type="text" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="993">
+              <label for="mailImapSecurity">IMAP 加密</label><select id="mailImapSecurity"><option value="ssl">SSL/TLS</option><option value="starttls">STARTTLS</option><option value="none">不加密（仅限本机服务器）</option></select>
+              <label for="mailSmtpHost">SMTP 服务器</label><input id="mailSmtpHost" type="text" maxlength="253" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="smtp.example.com">
+              <label for="mailSmtpPort">SMTP 端口</label><input id="mailSmtpPort" type="text" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="465">
+              <label for="mailSmtpSecurity">SMTP 加密</label><select id="mailSmtpSecurity"><option value="ssl">SSL/TLS</option><option value="starttls">STARTTLS</option><option value="none">不加密（仅限本机服务器）</option></select>
+              <label for="mailUsername">登录用户名（默认为邮箱地址）</label><input id="mailUsername" type="text" maxlength="254" autocomplete="off" spellcheck="false" autocapitalize="off">
+            </details>
+          </div>
+          <button id="btnMailAdd" class="button-primary apply-button" type="submit"><span data-icon="check"></span>添加并检查</button>
+          <p class="setting-hint">授权码保存在本机的凭据存储中，不会发送给模型，也不会再显示。</p>
         </form>
       </div>
       <div id="settingsSchedules" class="settings-page" hidden>

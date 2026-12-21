@@ -164,6 +164,7 @@ _OUTSIDE_TOOLS = frozenset(
         "check_page",
         "github",
         "http_request",
+        "mail",
         "paper_lookup",
         "paper_search",
         "query_table",

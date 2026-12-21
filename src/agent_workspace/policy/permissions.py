@@ -59,8 +59,9 @@ class YoloRules:
 
     # No run_sandbox on this platform, so YOLO's commands run as host processes.
     host_process: bool = False
-    # Effects asked about as in workspace mode. Any other unknown effect is refused.
-    ask_effects: frozenset[str] = frozenset()
+    # Effects asked about as in workspace mode. Any other unknown effect is refused. Sending a
+    # message as the user ("send": mail_send) is asked every time on every platform.
+    ask_effects: frozenset[str] = frozenset({"send"})
 
 
 DEFAULT_YOLO_RULES = YoloRules()
@@ -404,6 +405,9 @@ class WorkspacePolicy:
                 effect = "write"
             elif action in {"click", "type", "fill", "evaluate"}:
                 effect = "network"
+        elif tool.name == "mail_send" and arguments.get("action") in {"draft", "mark", "move"}:
+            # Only sending goes out as the user; a draft, a flag or a move stays in the mailbox.
+            effect = "network"
         if effect in {"none", ""}:
             return ApprovalResult(True, "tool has no side effects")
         if effect == "read_state":
@@ -575,6 +579,7 @@ class WorkspacePolicy:
             "move",
             "network",
             "process",
+            "send",
         }:
             return await self._request_approval(
                 tool,

@@ -228,8 +228,8 @@ _PLAN_NOTE = (
 
 
 # Reading the web is looking too, though its effect is "network" (each fetch still asks); so is
-# reading GitHub (the github tool only reads).
-_LOOKUP_TOOLS = frozenset({"web_search", "web_fetch", "github"})
+# reading GitHub (the github tool only reads) and reading mail (the mail tool).
+_LOOKUP_TOOLS = frozenset({"web_search", "web_fetch", "github", "mail"})
 
 
 def _readonly_tools(registry: Any) -> frozenset[str]:
@@ -413,7 +413,7 @@ def _leaves_phone(registry: Any, tool_name: str, arguments: dict[str, Any]) -> b
     """Whether a call sends its arguments off the phone: a network tool, or a page opened in another
     app (a web address or a search)."""
     tool = (getattr(registry, "_tools", None) or {}).get(tool_name)
-    if getattr(getattr(tool, "spec", None), "side_effect", None) == "network":
+    if getattr(getattr(tool, "spec", None), "side_effect", None) in ("network", "send"):
         return True
     steps = [arguments, *(step for step in arguments.get("steps") or [] if isinstance(step, dict))]
     return tool_name == "android_action" and any(step.get("action") == "open_page" for step in steps)

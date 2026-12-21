@@ -57,12 +57,14 @@ _ALWAYS_ASK_TOOLS = frozenset(
     {"delete_path", "memory_write", "app_note", "save_skill", "android_action",
      "notification_reply", "manage_app",
      # Sends the task's words to the paired computer, each call (android_adapter.computer_tools).
-     "ask_computer"}
+     "ask_computer",
+     # Mail sent as the user (and its drafts, flags and moves).
+     "mail_send"}
 )
 _PHONE_CONTROL_TOOLS = frozenset({"android_action"})
 # A message sent as the user: approved one at a time, whatever scope is picked (a "session" grant
 # would let later replies in the conversation go out unasked).
-_ONCE_ONLY_TOOLS = frozenset({"notification_reply"})
+_ONCE_ONLY_TOOLS = frozenset({"notification_reply", "mail_send"})
 # 长辈模式: a step after the task read outside content that talks to the agent is refused.
 _ELDER_REFUSAL = (
     "Not done: in elder mode nothing is carried out after the task read outside content that tries "

@@ -94,6 +94,8 @@ _NO_FOLDER_CHANGES: Final = frozenset(
         "web_search",
         "http_request",
         "github",
+        "mail",
+        "mail_send",
         "memory_search",
         "memory_write",
         "session_history",

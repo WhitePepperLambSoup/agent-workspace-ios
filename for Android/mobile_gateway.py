@@ -1040,6 +1040,8 @@ class _Handler(BaseHTTPRequestHandler):
                 "/mobile/skills/",
                 # The GitHub token the agent pushes and opens pull requests with.
                 "/mobile/github/",
+                # The mailboxes the agent reads and sends mail with.
+                "/mobile/mail/",
                 # A provider trusted is sent to without asking.
                 "/mobile/approvals/trust-provider",
                 "/mobile/approvals/distrust-provider",

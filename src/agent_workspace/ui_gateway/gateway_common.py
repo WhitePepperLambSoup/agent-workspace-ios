@@ -309,6 +309,7 @@ _APPROVAL_DISPLAY_FIELDS = frozenset(
         "planTotal",
         "note",
         "extension",
+        "mail",
     }
 )
 # Why an approval asks, said by the window in the user's language: a write to a file every later
@@ -434,6 +435,113 @@ def _approval_extension(data: Mapping[str, object]) -> dict[str, object] | None:
     }
 
 
+_MAIL_LINE_CHARS = 200
+_MAIL_LIST_ITEMS = 20
+
+
+def _mail_text(value: object, limit: int = _MAIL_LINE_CHARS) -> str | None:
+    """A line of a message for its approval card, with what looks like a secret masked."""
+    if not isinstance(value, str):
+        return None
+    text = " ".join(value.split())[:limit]
+    return Redactor().redact(text)
+
+
+def _approval_mail(data: Mapping[str, object]) -> dict[str, object] | None:
+    """A message mail_send would send (or keep as a draft), as the tool listed it for its
+    approval: from, to, cc, bcc, subject, the start of the body and the attachments."""
+    tool = data.get("tool") or data.get("toolName") or data.get("name")
+    arguments = data.get("arguments")
+    if tool != "mail_send" or not isinstance(arguments, Mapping):
+        return None
+    preview = arguments.get("mail_preview")
+    if not isinstance(preview, Mapping):
+        return None
+
+    def addresses(key: str) -> tuple[list[str], int]:
+        raw = preview.get(key)
+        items = raw if isinstance(raw, list) else []
+        listed = [
+            text for item in items[:_MAIL_LIST_ITEMS] if (text := _mail_text(item)) is not None
+        ]
+        return listed, max(_listed_count(items), len(listed))
+
+    mail: dict[str, object] = {"action": "draft" if preview.get("action") == "draft" else "send"}
+    sender = _mail_text(preview.get("from"))
+    if sender:
+        mail["from"] = sender
+    for key in ("to", "cc", "bcc"):
+        listed, total = addresses(key)
+        mail[key] = listed
+        if total > len(listed):
+            mail[f"{key}Total"] = total
+    mail["subject"] = _mail_text(preview.get("subject"), 300) or ""
+    raw_lines = preview.get("body_lines")
+    lines = raw_lines if isinstance(raw_lines, list) else []
+    mail["body"] = [text for item in lines[:12] if (text := _mail_text(item)) is not None]
+    more = preview.get("body_more_lines")
+    if isinstance(more, int) and not isinstance(more, bool) and more > 0:
+        mail["bodyMoreLines"] = more
+    files: list[dict[str, object]] = []
+    raw_files = preview.get("attachments")
+    for item in raw_files if isinstance(raw_files, list) else []:
+        if isinstance(item, Mapping) and (name := _mail_text(item.get("name"))):
+            size = item.get("bytes")
+            files.append(
+                {"name": name, "bytes": size if isinstance(size, int) and size >= 0 else 0}
+            )
+    mail["attachments"] = files[:_MAIL_LIST_ITEMS]
+    if isinstance(preview.get("in_reply_to"), int):
+        mail["reply"] = True
+    return mail
+
+
+def _mail_summary(tool: str, args: Mapping[str, object]) -> str | None:
+    action = args.get("action")
+    if tool == "mail_send":
+        raw_preview = args.get("mail_preview")
+        preview: Mapping[str, object] = raw_preview if isinstance(raw_preview, Mapping) else {}
+        if action in {"send", "draft"}:
+            raw_to = preview.get("to")
+            listed = raw_to if isinstance(raw_to, list) else []
+            to = [item for item in listed if isinstance(item, str)]
+            subject = _approval_display_text(preview.get("subject"))
+            verb = "send" if action == "send" else "save a draft"
+            others = _listed_count(listed) - 1
+            target = f" to {to[0]}" + (f" and {others} more" if others > 0 else "") if to else ""
+            text = f'Mail: {verb} "{subject}"{target}' if subject else None
+            return _approval_display_text(text) or f"Mail: {verb}"
+        uids = args.get("uids")
+        count = _listed_count(uids) if isinstance(uids, list) else 0
+        if action == "mark":
+            flag = _approval_display_text(args.get("flag")) or "changed"
+            return f"Mail: mark {count} message{'' if count == 1 else 's'} {flag}"
+        if action == "move":
+            folder = _approval_display_text(args.get("to_folder"))
+            text = f"Mail: move {count} message{'' if count == 1 else 's'} to {folder}"
+            return (_approval_display_text(text) if folder else None) or "Mail: move messages"
+        return None
+    if tool == "mail_files":
+        folder = _approval_display_text(args.get("save_to"))
+        what = "the message" if args.get("what") == "message" else "attachments"
+        text = f"Mail: save {what} into {folder}" if folder else None
+        return _approval_display_text(text) or f"Mail: save {what}"
+    labels = {
+        "accounts": "list the mailboxes",
+        "folders": "list the folders",
+        "search": "search messages",
+        "read": "read a message",
+        "thread": "read a conversation",
+    }
+    label = labels.get(action) if isinstance(action, str) else None
+    if label is None:
+        return None
+    account = _approval_display_text(args.get("account"))
+    return _approval_display_text(f"Mail: {label}" + (f" in {account}" if account else "")) or (
+        f"Mail: {label}"
+    )
+
+
 _GITHUB_WRITE_ACTIONS = {
     "create_branch": "create a branch",
     "create_pull": "open a pull request",
@@ -526,6 +634,8 @@ def _approval_summary(data: Mapping[str, object]) -> str | None:
             return _approval_display_text(text) or "Ask the phone to do something"
     if tool == "github_write":
         return _github_write_summary(args)
+    if tool in {"mail", "mail_files", "mail_send"}:
+        return _mail_summary(tool, args)
     if tool == "github_download":
         repository = _approval_display_text(args.get("repository"))
         folder = _approval_display_text(args.get("folder"))

@@ -881,7 +881,48 @@ class MobileManagement:
             from agent_workspace.tools import github
 
             return 200, {"github": await asyncio.to_thread(github.account_status)}
+        if path == "/mobile/mail":
+            # Settings > Mail: the mailboxes set up (no authorization code) and the providers.
+            from agent_workspace.tools import mail_tools
+
+            return 200, {"mail": await asyncio.to_thread(mail_tools.account_list)}
         return None
+
+    async def _mail_post(self, path, payload):
+        """Settings > Mail: a mailbox is checked (both servers signed in to, off the event loop)
+        and kept, its authorization code going from the page into the credential store and never
+        sent back."""
+        from agent_workspace.tools import mail_tools
+
+        statuses = {"rejected": 400, "unsupported": 400, "invalid": 400, "missing": 404}
+        try:
+            if path == "/mobile/mail/add":
+                fields = payload.get("account")
+                if not isinstance(fields, dict):
+                    return 400, {"error": "The mailbox settings are missing", "code": "invalid"}
+                result = await asyncio.to_thread(
+                    mail_tools.add_account, fields, payload.get("password")
+                )
+            elif path == "/mobile/mail/check":
+                result = await asyncio.to_thread(mail_tools.check_account, payload.get("id"))
+            elif path == "/mobile/mail/remove":
+                result = await asyncio.to_thread(mail_tools.remove_account, payload.get("id"))
+            else:
+                return 404, {"error": "unknown mail route"}
+        except mail_tools.MailError as error:
+            # The reason is said in English for the log; the page shows its own text by code.
+            return statuses.get(error.code, 500), {"error": str(error), "code": error.code}
+        except OSError:
+            return 500, {"error": "The mailbox could not be kept in this device's credential store",
+                         "code": "storage"}
+        check = result.pop("check", None)
+        account = result.pop("account", None)
+        reply = {"mail": result}
+        if check is not None:
+            reply["check"] = check
+        if account is not None:
+            reply["account"] = account
+        return 200, reply
 
     async def _github_post(self, path, payload):
         """Settings > GitHub: the token goes from the page into the credential store and is never
@@ -1166,6 +1207,8 @@ class MobileManagement:
             return await self._shortcuts_post(path, payload)
         if path.startswith("/mobile/github/"):
             return await self._github_post(path, payload)
+        if path.startswith("/mobile/mail/"):
+            return await self._mail_post(path, payload)
         if path == "/mobile/hosted-limits":
             import mobile_hosted_limits
 

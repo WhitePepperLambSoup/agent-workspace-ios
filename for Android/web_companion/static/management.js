@@ -728,6 +728,135 @@
     showGitHub(await post("/mobile/github/remove", {}));
     status("gitHubStatus", t("已移除令牌"));
   }, "gitHubStatus");
+  // ---- Mail: the mailboxes the AI's mail tools use. The authorization code goes from this field
+  // to the device's credential store and is never sent back. ----
+  let mailPresets = [];
+  let mailPresetChosen = false;
+  const mailChecks = new Map();
+  function mailHelp(preset) {
+    if (preset === "qq") return t("在 QQ 邮箱网页版“设置 > 账号”中开启 IMAP/SMTP 服务，生成授权码。");
+    if (preset === "163") return t("在 163 邮箱网页版“设置 > POP3/SMTP/IMAP”中开启 IMAP/SMTP 服务，设置客户端授权密码。");
+    if (preset === "126") return t("在 126 邮箱网页版“设置 > POP3/SMTP/IMAP”中开启 IMAP/SMTP 服务，设置客户端授权密码。");
+    if (preset === "gmail") return t("Google 账号需开启两步验证，再在“应用专用密码”中生成密码；Gmail 设置中需启用 IMAP。");
+    if (preset === "icloud") return t("在 account.apple.com 的“登录与安全”中生成 App 专用密码。");
+    if (preset === "outlook") return t("Outlook.com 和 Microsoft 365 邮箱只支持 OAuth 登录，暂不支持。");
+    return t("填写服务商提供的 IMAP 和 SMTP 服务器。常见端口：IMAP 993（SSL），SMTP 465（SSL）或 587（STARTTLS）。");
+  }
+  function mailPasswordLabel(preset) {
+    if (preset === "qq") return t("授权码");
+    if (preset === "163" || preset === "126") return t("客户端授权密码");
+    if (preset === "gmail" || preset === "icloud") return t("应用专用密码");
+    return t("密码或授权码");
+  }
+  function mailCheckLine(server, check) {
+    const state = check?.status;
+    if (state === "ok") return t("{0}：可以登录", server);
+    if (state === "rejected") return t("{0}：用户名或授权码不对", server);
+    if (state === "offline") return t("{0}：连不上服务器", server);
+    if (state === "tls") return t("{0}：加密连接失败，请检查端口和加密方式", server);
+    return t("{0}：服务器返回错误", server);
+  }
+  function mailError(error) {
+    const code = error?.code;
+    if (code === "rejected") return t("邮箱服务器不接受这个用户名和授权码，未保存。请确认使用的是授权码或应用专用密码，而不是网页登录密码。");
+    if (code === "unsupported") return mailHelp("outlook");
+    if (code === "invalid") return t("邮箱地址或服务器设置不正确。");
+    if (code === "storage") return t("无法把邮箱保存到本机的凭据存储");
+    if (code === "missing") return t("这个邮箱已不存在。");
+    return error?.message || t("操作失败");
+  }
+  function mailShowPreset() {
+    const preset = $("mailPreset").value;
+    const info = mailPresets.find((item) => item.id === preset) || {};
+    const unsupported = preset === "outlook" || info.unsupported === true;
+    $("mailHelp").textContent = mailHelp(preset);
+    $("mailHelp").classList.toggle("error", unsupported);
+    $("mailCredentials").hidden = unsupported;
+    $("btnMailAdd").disabled = unsupported;
+    $("mailPasswordLabel").textContent = mailPasswordLabel(preset);
+    $("mailImapHost").placeholder = info.imap?.host || "imap.example.com";
+    $("mailImapPort").placeholder = String(info.imap?.port || 993);
+    $("mailSmtpHost").placeholder = info.smtp?.host || "smtp.example.com";
+    $("mailSmtpPort").placeholder = String(info.smtp?.port || 465);
+    if (preset === "other") $("mailServers").open = true;
+  }
+  function showMail(value) {
+    const mail = value?.mail && typeof value.mail === "object" ? value.mail : {};
+    if (Array.isArray(mail.presets) && mail.presets.length) mailPresets = mail.presets;
+    $("mailList").replaceChildren();
+    for (const account of mail.accounts || []) {
+      const check = mailChecks.get(account.id);
+      const lines = [`IMAP ${account.imap?.host}:${account.imap?.port} · SMTP ${account.smtp?.host}:${account.smtp?.port}`];
+      if (check) lines.push(mailCheckLine("IMAP", check.imap), mailCheckLine("SMTP", check.smtp));
+      const item = row(account.name ? `${account.name} <${account.address}>` : account.address, lines.join("\n"));
+      item.dataset.mailAccount = account.id;
+      action(item, "refresh-cw", t("检查 {0}", account.address), async () => {
+        status("mailStatus", t("正在登录检查..."));
+        let result;
+        try { result = await post("/mobile/mail/check", { id: account.id }); }
+        catch (error) { throw new Error(mailError(error)); }
+        if (result.check) mailChecks.set(account.id, result.check);
+        showMail(result);
+        status("mailStatus", result.check?.ok ? t("IMAP 和 SMTP 均可登录。") : t("有服务器未通过检查，见邮箱下方的结果。"), !result.check?.ok);
+      });
+      action(item, "trash-2", t("移除 {0}", account.address), async () => {
+        if (!window.confirm(t("移除邮箱 {0}？保存的授权码会一并删除。", account.address))) return;
+        let result;
+        try { result = await post("/mobile/mail/remove", { id: account.id }); }
+        catch (error) { throw new Error(mailError(error)); }
+        mailChecks.delete(account.id);
+        showMail(result);
+        status("mailStatus", t("已移除邮箱"));
+      });
+      $("mailList").append(item);
+    }
+    if (mail.unavailable) status("mailStatus", t("无法读取本机的凭据存储"), true);
+    else if (!(mail.accounts || []).length) status("mailStatus", t("还没有添加邮箱。"));
+    mailShowPreset();
+    return mail;
+  }
+  async function mail(isCurrent = () => true) {
+    const value = await ui.apiJson("/mobile/mail");
+    if (!isCurrent()) return;
+    status("mailStatus", "");
+    showMail(value);
+  }
+  $("mailPreset").addEventListener("change", () => { mailPresetChosen = true; mailShowPreset(); });
+  $("mailAddress").addEventListener("input", () => {
+    const address = $("mailAddress").value.trim().toLowerCase();
+    const domain = address.includes("@") ? address.split("@").pop() : "";
+    const found = domain && mailPresets.find((preset) => (preset.domains || []).includes(domain));
+    if (found && !mailPresetChosen) { $("mailPreset").value = found.id; mailShowPreset(); }
+  });
+  function mailServer(prefix) {
+    const host = $(`mail${prefix}Host`).value.trim();
+    if (!host) return {};
+    const server = { host, security: $(`mail${prefix}Security`).value };
+    const port = Number.parseInt($(`mail${prefix}Port`).value, 10);
+    if (Number.isFinite(port)) server.port = port;
+    return server;
+  }
+  on("mailForm", "submit", async () => {
+    const address = $("mailAddress").value.trim();
+    const password = $("mailPassword").value.trim();
+    if ($("mailPreset").value === "outlook") throw new Error(mailHelp("outlook"));
+    if (!address || !password) throw new Error(t("请填写邮箱地址和授权码"));
+    const account = {
+      address, preset: $("mailPreset").value, name: $("mailName").value.trim(), username: $("mailUsername").value.trim(),
+      imap: mailServer("Imap"), smtp: mailServer("Smtp"),
+    };
+    status("mailStatus", t("正在登录检查..."));
+    let result;
+    // The field is emptied whatever the answer: the code stays in the page no longer than needed.
+    try { result = await post("/mobile/mail/add", { account, password }); }
+    catch (error) { throw new Error(mailError(error)); }
+    finally { $("mailPassword").value = ""; }
+    if (result.account?.id && result.check) mailChecks.set(result.account.id, result.check);
+    for (const id of ["mailAddress", "mailName", "mailUsername", "mailImapHost", "mailImapPort", "mailSmtpHost", "mailSmtpPort"]) $(id).value = "";
+    mailPresetChosen = false;
+    showMail(result);
+    status("mailStatus", result.check?.ok ? t("已添加，IMAP 和 SMTP 均可登录。") : t("已添加，但有服务器未连上，见邮箱下方的检查结果。"), !result.check?.ok);
+  }, "mailStatus");
   // ---- Memory: short notes about the user shared by every conversation ----
   let memoryEditing = null;
   let memoryLimits = { max_items: 30, max_chars: 200, prompt_budget_chars: 2000, auto_saves_per_task: 3 };
@@ -2752,7 +2881,7 @@
     catch (error) { status("offlineVoiceStatus", error.message || t("操作失败"), true); }
   });
   const pages = {
-    About: ["about", about, "updateStatus"], Memory: ["memory", memory, "memoryStatus"], Knowledge: ["knowledge", knowledge, "knowledgeStatus"], Services: ["services", services, "servicesStatus"], GlobalEntry: ["globalEntry", globalEntry, "globalEntryStatus"], NotificationRules: ["notificationRules", notificationRules, "notificationRulesStatus"], Backup: ["backup", backup, "backupStatus"], Doctor: ["doctor", doctor, "doctorStatus"], Extensions: ["extensions", extensions, "extensionsStatus"], Skills: ["skills", skills, "skillsStatus"], Schedules: ["schedules", schedules, "schedulesStatus"], Connections: ["connections", connections, "connectionsStatus"], Outbox: ["outbox", outbox, "outboxStatus"], Workflows: ["workflows", workflows, "workflowsStatus"], Evaluations: ["evaluations", evaluations, "evaluationsStatus"], LocalModels: ["localModels", localModels, "localModelsStatus"], Voice: ["voice", voiceSettings, "voiceSettingsStatus"], GitHub: ["gitHub", gitHub, "gitHubStatus"],
+    About: ["about", about, "updateStatus"], Memory: ["memory", memory, "memoryStatus"], Knowledge: ["knowledge", knowledge, "knowledgeStatus"], Services: ["services", services, "servicesStatus"], GlobalEntry: ["globalEntry", globalEntry, "globalEntryStatus"], NotificationRules: ["notificationRules", notificationRules, "notificationRulesStatus"], Backup: ["backup", backup, "backupStatus"], Doctor: ["doctor", doctor, "doctorStatus"], Extensions: ["extensions", extensions, "extensionsStatus"], Skills: ["skills", skills, "skillsStatus"], Schedules: ["schedules", schedules, "schedulesStatus"], Connections: ["connections", connections, "connectionsStatus"], Outbox: ["outbox", outbox, "outboxStatus"], Workflows: ["workflows", workflows, "workflowsStatus"], Evaluations: ["evaluations", evaluations, "evaluationsStatus"], LocalModels: ["localModels", localModels, "localModelsStatus"], Voice: ["voice", voiceSettings, "voiceSettingsStatus"], GitHub: ["gitHub", gitHub, "gitHubStatus"], Mail: ["mail", mail, "mailStatus"],
   };
   for (const [name, [route, loader, statusId]] of Object.entries(pages)) on(`btn${name}Page`, "click", () => page(route, loader, statusId), statusId);
 

@@ -103,6 +103,7 @@ from agent_workspace.ui_gateway.gateway_common import (
     Host,
     _approval_display_text,
     _approval_extension,
+    _approval_mail,
     _approval_plan,
     _approval_summary,
     _ApprovalEntry,
@@ -128,6 +129,7 @@ from agent_workspace.ui_gateway.gateway_git import GIT_COMMANDS, GitCommands
 from agent_workspace.ui_gateway.gateway_github import GITHUB_COMMANDS, GitHubCommands
 from agent_workspace.ui_gateway.gateway_knowledge import KnowledgeCommands
 from agent_workspace.ui_gateway.gateway_latex import LATEX_COMMANDS, LatexCommands
+from agent_workspace.ui_gateway.gateway_mail import MAIL_COMMANDS, MailCommands
 from agent_workspace.ui_gateway.gateway_office import OFFICE_COMMANDS, OfficeCommands
 from agent_workspace.ui_gateway.gateway_project import PROJECT_COMMANDS, ProjectCommands
 from agent_workspace.ui_gateway.gateway_providers import ProviderCommands
@@ -241,6 +243,7 @@ _UNLOCKED_HANDLERS: Final = _handler_table(
     (SHELL_COMMANDS, "_shell_command"),
     (GIT_COMMANDS, "_git_command"),
     (GITHUB_COMMANDS, "_github_command"),
+    (MAIL_COMMANDS, "_mail_command"),
     (SPEC_COMMANDS, "_spec_command"),
     (DEBUG_COMMANDS, "_debug_command"),
     (TOUR_COMMANDS, "_tour_command"),
@@ -359,6 +362,7 @@ class GatewayRuntime(
     ShellCommands,
     GitCommands,
     GitHubCommands,
+    MailCommands,
     SpecCommands,
     DebugCommands,
     TourCommands,
@@ -3579,6 +3583,9 @@ class GatewayRuntime(
             extension = _approval_extension(event.data)
             if extension is not None:
                 payload["extension"] = extension
+            mail = _approval_mail(event.data)
+            if mail is not None:
+                payload["mail"] = mail
         elif event.type in _COMPACT_CHANGE_EVENTS or event.type.startswith("background.job."):
             fields = (
                 (("changeset_id", "changesetId"),)
