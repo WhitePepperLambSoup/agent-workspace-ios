@@ -143,6 +143,7 @@ from agent_workspace.ui_gateway.gateway_sessions import BROWSER_LIVE_COMMANDS, S
 from agent_workspace.ui_gateway.gateway_shell import SHELL_COMMANDS, ShellCommands
 from agent_workspace.ui_gateway.gateway_specs import SPEC_COMMANDS, SpecCommands
 from agent_workspace.ui_gateway.gateway_state import GatewayState
+from agent_workspace.ui_gateway.gateway_task_queue import TASK_QUEUE_COMMANDS, TaskQueueCommands
 from agent_workspace.ui_gateway.gateway_tour import TOUR_COMMANDS, TourCommands
 from agent_workspace.ui_gateway.gateway_usage import UsageCommands
 from agent_workspace.ui_gateway.gateway_workspace import WorkspaceCommands
@@ -160,6 +161,7 @@ from agent_workspace.ui_gateway.research import ResearchTools
 from agent_workspace.ui_gateway.schedules import (
     ScheduleBook,
 )
+from agent_workspace.ui_gateway.task_queue import HostState, QueueBook
 from agent_workspace.ui_gateway.science_desk import ScienceDesk, refresh_science_helpers
 from agent_workspace.ui_gateway.skills import (
     SkillLibrary,
@@ -196,6 +198,7 @@ _UNLOCKED_HANDLERS: Final = _handler_table(
     (["session.reply.read"], "_session_reply_read"),
     (["events.replay"], "_events_replay"),
     (_SCHEDULE_COMMANDS, "_schedules_command"),
+    (TASK_QUEUE_COMMANDS, "_task_queue_command"),
     (["workspace.queue.list", "workspace.queue.get"], "_queue_command"),
     (
         [
@@ -382,6 +385,7 @@ class GatewayRuntime(
     ReviewCommands,
     RunCommands,
     ScheduleCommands,
+    TaskQueueCommands,
     GatewayState,
 ):
     """Owns session runtimes, the sidecar epoch, wire order, and projections."""
@@ -539,6 +543,13 @@ class GatewayRuntime(
         self._schedules = ScheduleBook(self._database.with_name("schedules"))
         self._schedules_checked = float("-inf")
         self._schedule_pass_thread: threading.Thread | None = None
+        # Messages queued to start later, one at a time (gateway_task_queue.py).
+        self._task_queue = QueueBook(self._database.with_name("task-queue.json"))
+        self._task_queue_host: HostState | None = None
+        self._task_queue_checked = float("-inf")
+        self._task_queue_thread: threading.Thread | None = None
+        self._task_queue_pass_lock = threading.Lock()
+        self._task_queue_attempts: dict[str, int] = {}
         # Skills every conversation can use: the official pack that ships with the app and the
         # ones the user copies into the skills folder; the agent reads one with use_skill.
         self._skills = SkillLibrary(
@@ -602,6 +613,7 @@ class GatewayRuntime(
                     entry.path for entry in self._workspace_catalog.entries()
                 )
         self._settle_schedule_runs_after_restart()
+        self._settle_task_queue_after_restart()
         with suppress(Exception):  # a busy port is reported in the status, never at startup
             self._device_link.start_if_enabled()
 
@@ -3410,6 +3422,7 @@ class GatewayRuntime(
                 self._session_hosts.pop(session_id, None)
         self._retire_idle_device_hosts()
         self._tick_schedules()
+        self._tick_task_queue()
         self._tick_backup()
 
     def _tick_backup(self) -> None:

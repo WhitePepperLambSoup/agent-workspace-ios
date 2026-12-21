@@ -106,7 +106,8 @@
       const meta = document.createElement("div");
       meta.className = "task-center-meta";
       const state = document.createElement("span");
-      state.textContent = taskStateLabels[task.state] || task.state;
+      // Queued to start later (app/76-queue.js): what it still waits for.
+      state.textContent = task.state === "queued" && task.waiting ? queueWaitText({ waitingFor: task.waiting.missing || [], waitConditions: task.waiting.conditions }) : taskStateLabels[task.state] || task.state;
       const time = document.createElement("time");
       time.textContent = displayTime(task.updated_at || task.created_at);
       if (task.updated_at || task.created_at) time.dateTime = task.updated_at || task.created_at;
@@ -156,6 +157,7 @@
   async function loadTaskCenter() {
     const generation = ++taskCenterGeneration;
     pageStatus(elements.taskCenterStatus, t("加载中..."));
+    void loadTaskQueue(generation);
     try {
       const data = await apiJson("/mobile/tasks");
       if (generation !== taskCenterGeneration || settingsPage !== "tasks") return;

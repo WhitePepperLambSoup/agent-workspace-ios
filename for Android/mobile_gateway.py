@@ -786,7 +786,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self._reply(404, {"error": "unknown workspace or session"})
                 return
             if watched:
-                tasks = _watched_tasks(tasks, datetime.now(UTC))
+                tasks = _watched_tasks(_unqueued(tasks), datetime.now(UTC))
             documents = [
                 summarize(task) if callable(summarize := getattr(self._api.controller, "task_summary", None))
                 else task.to_dict()
@@ -2825,6 +2825,22 @@ class MobileGateway:
         except BaseException:
             future.cancel()
             raise
+
+
+def _unqueued(tasks: list[Any]) -> list[Any]:
+    """Leaves out tasks queued to start later (mobile_task_queue) while they wait, which is not
+    work under way (no wake lock, no ongoing notice), and once they finished: one notice tells of
+    the whole run. At work they stay, so an approval they wait for is still told."""
+    import mobile_task_queue
+
+    quiet = mobile_task_queue.current().quiet_ids()
+    if not quiet:
+        return tasks
+    return [
+        task
+        for task in tasks
+        if task.task_id not in quiet or str(task.state) in {"running", "waiting_approval"}
+    ]
 
 
 def _watched_tasks(tasks: list[Any], now: datetime) -> list[Any]:

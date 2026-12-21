@@ -2,7 +2,9 @@
     if (disposed) return false;
     // 长辈模式 stays on the back key: it only stops the reading (leaving needs the exit button).
     if (elderOn() && !$("elderScreen").hidden) { void stopReading(); return true; }
-    if (closeAttachMenu()) return true;
+    if (closeAttachMenu() || closeSendMenu()) return true;
+    const queueSheet = document.querySelector(".queue-sheet");
+    if (queueSheet) { queueSheet.remove(); return true; }
     if (!$("sessionSheet").hidden) { closeSessionSheet(); return true; }
     if (hideStudioPerson() || hidePlacePanel() || closeStudio()) return true;
     if (closeSetup()) return true;

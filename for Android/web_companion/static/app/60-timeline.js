@@ -1113,7 +1113,8 @@
       if (task.onDevice) markOnDevice(task.card);
     }
     const body = task.card.querySelector(".message-body");
-    const text = task.text || (task.done ? t("执行完成") : t("正在执行..."));
+    // Queued to start later (app/76-queue.js): the card says what it waits for.
+    const text = task.text || (task.done ? t("执行完成") : task.waitingFor ? queueWaitText(task) : t("正在执行..."));
     // Diagrams are drawn once the reply is complete, not on every streamed chunk.
     setMarkdown(body, text, task.done || !!task.messageFinal);
     task.card.dataset.messageText = task.text;

@@ -594,6 +594,8 @@
     sendPrompt();
   });
   elements.btnSend.addEventListener("click", () => {
+    // A long press opened the send menu (app/76-queue.js): the release sends nothing.
+    if (sendLongPressed()) return;
     // The arrow lifts off and comes back from below, as the message leaves.
     const arrow = elements.btnSend.querySelector("svg");
     if (arrow && !elements.btnSend.disabled && motionApi()?.level() === "full") motionApi().play(arrow, [

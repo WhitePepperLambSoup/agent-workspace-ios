@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import mobile_private_numbers
+import mobile_task_queue
 from mobile_approval import MobileApprovalBroker
 from mobile_artifacts import (
     background_job_fingerprint,
@@ -785,8 +786,23 @@ class MobileRuntimeController:
                 })
             if on_device:
                 self.tasks.append_event(task.task_id, "task.on_device", {"model": model})
-            elif request.wait_for_network and not self._local_endpoint():
+            elif (
+                request.wait_for_network
+                and not request.wait_conditions
+                and not self._local_endpoint()
+            ):
                 self.tasks.append_event(task.task_id, "task.wait_network", {})
+            if request.wait_conditions:
+                # Queued to run later: waits for its conditions and its turn (a queued task also
+                # waits for a connection when a cloud model answers it).
+                self.tasks.append_event(
+                    task.task_id,
+                    "task.wait_conditions",
+                    {"conditions": dict(request.wait_conditions)},
+                )
+                mobile_task_queue.current().add(
+                    task.task_id, task.session_id, request.wait_conditions
+                )
             if execution is not None:
                 self.tasks.append_event(
                     task.task_id, "task.execution.bound", {"execution_kind": execution_kind}
@@ -898,11 +914,14 @@ class MobileRuntimeController:
         if job is not None and not job.done():
             job.cancel()
         elif task.state in {TaskState.INTERRUPTED, TaskState.WAITING_APPROVAL}:
-            return self.tasks.transition(
+            cancelled = self.tasks.transition(
                 task_id,
                 TaskState.CANCELLED,
                 reason="cancelled by client",
             )
+            # No job to tell the queue: a queued task stopped after an interruption leaves it here.
+            self._queue_finished(task_id)
+            return cancelled
         return task
 
     async def wait(self, task_id: str) -> MobileTask:
@@ -1112,6 +1131,11 @@ class MobileRuntimeController:
         """A task for the list (GET /mobile/tasks); a team task at work says what its experts do,
         for the engine's ongoing notification."""
         summary = task.to_dict()
+        if summary.get("state") in {"queued", "interrupted"}:
+            # Queued to start later: its conditions, what it still waits for, its place.
+            waiting = mobile_task_queue.current().waiting(task.task_id)
+            if waiting is not None:
+                summary["waiting"] = waiting
         if summary.get("state") == "running":
             # Asked every 2 s while a task runs; the reply as it was written is not needed here.
             events = self.tasks.events(task.task_id, stream=False)
@@ -1300,13 +1324,16 @@ class MobileRuntimeController:
         codes_token = None
         person_token = None
         hosted_token = None
+        queued = None
         try:
-            # A task sent with no network waits outside the lock, so the tasks behind it (an
-            # on-device answer, a schedule) are not held up until the phone is online.
-            if any(
-                event.event_type == "task.wait_network"
-                for event in self.tasks.events(task_id, stream=False)
-            ):
+            # A task sent with no network, or queued to start later, waits outside the lock, so
+            # the tasks behind it (an on-device answer, a schedule) are not held up meanwhile.
+            waits = self.tasks.events(task_id, stream=False)
+            queued = mobile_task_queue.conditions_of(waits)
+            if queued is not None:
+                if not await self._wait_for_turn(task_id, queued, waits):
+                    return
+            elif any(event.event_type == "task.wait_network" for event in waits):
                 await self._wait_for_network(task_id)
             async with self._artifact_execution_lock(task_id):
                 task = self.tasks.get(task_id)
@@ -1670,6 +1697,76 @@ class MobileRuntimeController:
             self._cancel_reasons.pop(task_id, None)
             self._execution_checks.pop(task_id, None)
             self._executions.pop(task_id, None)
+            if queued is not None:
+                # The next queued task may start; the last one of a run sums the run up.
+                self._queue_finished(task_id, stopping=self._closing)
+
+    def _queue_finished(self, task_id: str, *, stopping: bool = False) -> None:
+        """A queued task ended (or was removed): the queue lets the next one go, and when this was
+        the last of a run it keeps and announces the run's summary (mobile_task_queue)."""
+        queue = mobile_task_queue.current()
+        if not queue.knows(task_id):
+            return
+        try:
+            task = self.tasks.get(task_id)
+            entry = (
+                mobile_task_queue.task_entry(task, self.tasks.events(task_id, stream=False))
+                if task.state in _TERMINAL_STATES
+                else None
+            )
+        except KeyError:
+            entry = None
+        summary = queue.finished(task_id, entry, stopping=stopping)
+        if summary is not None:
+            with suppress(RuntimeError):
+                asyncio.get_running_loop().run_in_executor(
+                    None, mobile_task_queue.announce, summary
+                )
+
+    async def _wait_for_turn(
+        self, task_id: str, conditions: dict[str, Any], events: list[MobileEvent]
+    ) -> bool:
+        """A queued task (task.wait_conditions) waits until its conditions hold and its turn comes
+        (mobile_task_queue); it stays queued meanwhile, and can be started now or removed. False:
+        it left the queue (cancelled) before its turn."""
+        queue = mobile_task_queue.current()
+        task = self.tasks.get(task_id)
+        if any(event.event_type == "mobile.task.running" for event in events):
+            # Started before and resumed after an interruption: it goes on now.
+            queue.resumed(task_id, task.session_id)
+            return True
+        # A cloud model needs a connection too; the phone's own model does not.
+        network = not self._local_endpoint() and not any(
+            event.event_type == "task.on_device" for event in events
+        )
+        said: list[str] | None = None
+        with queue.listening(task_id) as wake:
+            while True:
+                if self.tasks.get(task_id).state is not TaskState.QUEUED:
+                    return False
+                lacking = (
+                    []
+                    if queue.forced(task_id)
+                    else await asyncio.to_thread(
+                        mobile_task_queue.missing, conditions, network=network
+                    )
+                )
+                if not lacking and queue.claim(task_id, task.session_id):
+                    break
+                # Nothing lacking: another queued task goes first.
+                reasons = lacking or ["turn"]
+                queue.note_missing(task_id, reasons)
+                if reasons != said:
+                    self.tasks.append_event(
+                        task_id, "task.waiting_conditions", {"missing": reasons}
+                    )
+                    said = reasons
+                wake.clear()
+                with suppress(asyncio.TimeoutError):
+                    await asyncio.wait_for(wake.wait(), mobile_task_queue.RECHECK_SECONDS)
+        if said is not None:
+            self.tasks.append_event(task_id, "task.conditions_met", {})
+        return True
 
     def _local_endpoint(self) -> bool:
         return (self.base_url or "").rstrip("/") == _EMBEDDED_BASE_URL

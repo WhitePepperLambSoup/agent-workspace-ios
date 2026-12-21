@@ -199,6 +199,9 @@ final class TriggerEvents {
     private var onWifi: Bool?
     private var batteryState = UIDevice.BatteryState.unknown
     private var batteryLevel = -1
+    // For tasks queued to start later (mobile_task_queue); read from the engine's thread.
+    private var plugged = false
+    private var unmetered = false
 
     static func register(_ registry: NativeRegistry) {
         shared.start()
@@ -206,6 +209,8 @@ final class TriggerEvents {
             // Android rereads the apps to watch; iOS sees app openings only through Shortcuts.
             "invalidate": { _ in nil },
             "online": { _ in shared.isOnline },
+            "charging": { _ in shared.isCharging },
+            "unmetered": { _ in shared.isUnmetered },
         ])
     }
 
@@ -215,6 +220,27 @@ final class TriggerEvents {
         return online
     }
 
+    /// Plugged in (charging or full).
+    var isCharging: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return plugged
+    }
+
+    /// Online through a network that is neither expensive (cellular, a hotspot) nor constrained
+    /// (Low Data Mode): Wi-Fi as a rule.
+    var isUnmetered: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return unmetered
+    }
+
+    private func notePlugged(_ state: UIDevice.BatteryState) {
+        lock.lock()
+        plugged = state == .charging || state == .full
+        lock.unlock()
+    }
+
     /// Main queue (UIDevice).
     private func start() {
         monitor.pathUpdateHandler = { [weak self] path in self?.pathChanged(path) }
@@ -222,6 +248,7 @@ final class TriggerEvents {
         let device = UIDevice.current
         device.isBatteryMonitoringEnabled = true
         batteryState = device.batteryState
+        notePlugged(device.batteryState)
         batteryLevel = Self.percent(device.batteryLevel)
         let center = NotificationCenter.default
         center.addObserver(forName: UIDevice.batteryStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -243,6 +270,7 @@ final class TriggerEvents {
         let wifi = path.status == .satisfied && path.usesInterfaceType(.wifi)
         lock.lock()
         online = path.status == .satisfied
+        unmetered = path.status == .satisfied && !path.isExpensive && !path.isConstrained
         let joined = onWifi == false && wifi  // not on start-up, only a change while running
         onWifi = wifi
         lock.unlock()
@@ -255,6 +283,7 @@ final class TriggerEvents {
         let state = UIDevice.current.batteryState
         let plugged = (state == .charging || state == .full) && batteryState == .unplugged
         batteryState = state
+        notePlugged(state)
         if plugged { Self.fire(kind: "charging") }
     }
 

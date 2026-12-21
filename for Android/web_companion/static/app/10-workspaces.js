@@ -22,7 +22,7 @@
     saveQuickTasks(next.slice(0, maxQuickTasks));
   }
 
-  function updateTaskStatus(text = "", { resume = false, retry = false, reconnect = false, idle = false } = {}) {
+  function updateTaskStatus(text = "", { resume = false, retry = false, reconnect = false, idle = false, queued = false } = {}) {
     elements.taskStatusBar.hidden = !text;
     // The plan's bar and the activity show only while a running task's line is up (renderProgress
     // and renderActivity in 70-tasks.js).
@@ -37,6 +37,8 @@
     elements.btnResumeTask.disabled = !resume;
     elements.btnRetryTask.hidden = !retry;
     elements.btnReconnect.hidden = !reconnect;
+    // A task queued to start later waits for its conditions (app/76-queue.js).
+    $("btnStartQueued").hidden = !queued;
   }
 
   function hasBackgroundTasks() { return [...backgroundTasks.values()].some(task => !task.done); }

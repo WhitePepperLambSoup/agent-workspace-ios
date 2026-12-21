@@ -39,9 +39,49 @@ enum DeviceLinkNotices {
             return JSON.ok()
         case "notify", "approval", "turn", "run", "file", "text", "conversation", "job", "online", "moved":
             return notify(action, request)
+        case "queue":
+            return queue(request)
         default:
             return fail("invalid_arguments", "Unknown action")
         }
+    }
+
+    /// Tasks queued to start later are all done (mobile_task_queue): one quiet notice for the run,
+    /// with each task's first line and the start of its result. Tapping it opens the conversation
+    /// when the run had one, else the task center.
+    private static func queue(_ request: [String: Any]) -> String {
+        let done = request.int("done") ?? 0
+        let failed = request.int("failed") ?? 0
+        let stopped = request.int("stopped") ?? 0
+        let heading = UiText.of(
+            "队列完成：\(done) 个完成" + (failed > 0 ? "，\(failed) 个失败" : "") + (stopped > 0 ? "，\(stopped) 个已停止" : ""),
+            "Queue finished: \(done) done" + (failed > 0 ? ", \(failed) failed" : "") + (stopped > 0 ? ", \(stopped) stopped" : ""))
+        let tasks = (request["tasks"] as? [[String: Any]]) ?? []
+        let body = tasks.map { task -> String in
+            var outcome = String((task.string("result") ?? "").prefix(160))
+            if outcome.trimmingCharacters(in: .whitespaces).isEmpty {
+                switch task.string("state") {
+                case "succeeded": outcome = UiText.of("已完成", "Done")
+                case "failed": outcome = UiText.of("失败", "Failed")
+                default: outcome = UiText.of("已停止", "Stopped")
+                }
+            }
+            return "\(String((task.string("title") ?? "").prefix(80)))：\(outcome)"
+        }.joined(separator: "\n")
+        let content = UNMutableNotificationContent()
+        content.title = heading
+        content.body = body
+        content.sound = nil
+        content.threadIdentifier = "agent-task-queue"
+        content.interruptionLevel = .passive
+        let session = String((request.string("session_id") ?? "").prefix(256))
+        content.userInfo = session.isEmpty
+            ? ["device_link": "queue", "page": "btnTasksPage"]
+            : ["device_link": "queue", "session_id": session]
+        let id = String((request.string("id") ?? "").prefix(64))
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: "agent-task-queue:\(id)", content: content, trigger: nil))
+        return JSON.ok(["posted": true])
     }
 
     private static func fail(_ code: String, _ message: String) -> String {

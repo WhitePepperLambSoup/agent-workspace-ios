@@ -685,6 +685,14 @@ def _adjust_privacy_route(module: ModuleType) -> None:
     apple_model.adjust_privacy_route(module)
 
 
+def _adjust_task_queue(module: ModuleType) -> None:
+    """Tasks queued to start later: iOS tells charging and Wi-Fi (Automation.swift TriggerEvents)
+    but not whether the phone is idle, and the engine runs only while the app does or iOS gives it
+    background time, so a queued task waits until then (the queue sheet says so)."""
+    module.AVAILABLE = tuple(name for name in module.CONDITIONS if name != "idle")
+    module.SUSPENDS = True
+
+
 ADJUSTMENTS: dict[str, Callable[[ModuleType], None]] = {
     "agent_workspace.core.session": _adjust_session,
     "mobile_workspaces": _adjust_workspaces,
@@ -703,6 +711,7 @@ ADJUSTMENTS: dict[str, Callable[[ModuleType], None]] = {
     "mobile_semantic": _adjust_semantic,
     "mobile_skills": _adjust_skills,
     "mobile_privacy_route": _adjust_privacy_route,
+    "mobile_task_queue": _adjust_task_queue,
     # Qwen3.5 4B and 9B and Gemma 4 E4B where the device has the memory (larger_models).
     "mobile_model_catalog": larger_models.adjust_catalog,
     "agent_workspace.office.pdf": _adjust_office_pdf,

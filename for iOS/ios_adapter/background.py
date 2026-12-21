@@ -326,6 +326,10 @@ def _cut_off(controller: Any, module: ModuleType, recovered: list[Any]) -> list[
             continue
         if age(task.created_at) > TAKE_UP_WITHIN or controller._sent_offline(task):
             continue
+        # Queued to start later and never started: queued again with its conditions instead.
+        waiting = getattr(controller, "_waiting_in_queue", None)
+        if callable(waiting) and waiting(task):
+            continue
         store = module.MobileTaskStore(controller.store, session_id=task.session_id)
         kinds = [event.event_type for event in store.events(task.task_id, stream=False)]
         if kinds.count("mobile.task.interrupted") <= MAX_INTERRUPTIONS:

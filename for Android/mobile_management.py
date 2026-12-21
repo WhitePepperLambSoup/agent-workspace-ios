@@ -457,9 +457,61 @@ class MobileManagement:
             return 400, {"error": str(error)}
         if path != "/mobile/triggers/fire":
             return 404, {"error": "unknown trigger route"}
+        # Charging, a Wi-Fi network, the screen going off: tasks queued for these look again now.
+        import mobile_task_queue
+
+        mobile_task_queue.current().nudge()
         fired = mobile_triggers.fire(str(payload.get("kind") or ""), str(payload.get("value") or ""),
                                      previous=str(payload.get("previous") or ""))
         return 200, {"started": await self._start_triggered(fired)}
+
+    def _queue_snapshot(self) -> dict:
+        """排队的任务 (GET /mobile/queue): those waiting, in order, with their conditions and what
+        they still wait for; the conditions this device can wait for; the runs' summaries."""
+        import mobile_task_queue
+
+        snapshot = mobile_task_queue.current().snapshot()
+        for item in snapshot["waiting"]:
+            try:
+                task = self.controller.get(item["task_id"])
+            except KeyError:
+                item["state"] = "missing"
+                continue
+            item["state"] = getattr(task.state, "value", str(task.state))
+            item["prompt_preview"] = task.prompt_preview
+            item["model"] = task.model
+        return snapshot
+
+    async def _queue_post(self, action: str, payload: dict) -> dict:
+        """Start a queued task now, remove it, move it up or down, or put a summary away."""
+        import mobile_task_queue
+
+        queue = mobile_task_queue.current()
+        if action == "dismiss":
+            queue.dismiss(str(payload.get("summary_id") or ""))
+            return self._queue_snapshot()
+        task_id = payload.get("task_id")
+        if not isinstance(task_id, str) or not task_id:
+            raise ValueError("a task_id is required")
+        if action == "start":
+            task = self.controller.get(task_id)
+            queue.start_now(task_id)
+            # Interrupted while it waited (the engine stopped and it was not queued again).
+            state = str(getattr(task.state, "value", task.state))
+            if state == "interrupted" and task.resume_available:
+                await self.controller.resume(task_id)
+        elif action == "remove":
+            self.controller.get(task_id)
+            await self.controller.cancel(task_id)
+            # Its job tells the queue too once it has stopped; the queue view changes now.
+            summary = queue.finished(task_id) if queue.knows(task_id) else None
+            if summary is not None:
+                await asyncio.to_thread(mobile_task_queue.announce, summary)
+        elif action == "move":
+            queue.move(task_id, str(payload.get("direction") or ""))
+        else:
+            raise KeyError(action)
+        return self._queue_snapshot()
 
     async def _start_triggered(self, items):
         from mobile_protocol import parse_mobile_task_request
@@ -618,6 +670,8 @@ class MobileManagement:
             }
         if path == "/mobile/schedules":
             return 200, self.schedules.snapshot()
+        if path == "/mobile/queue":
+            return 200, self._queue_snapshot()
         if path == "/mobile/connections":
             status = self.link.summary()
             return 200, {
@@ -1563,6 +1617,8 @@ class MobileManagement:
             dispatched = await self.schedules.dispatch_due()
             self.mirror_schedules()
             return 200, {**self.schedules.snapshot(), "dispatched": dispatched}
+        if path.startswith("/mobile/queue/"):
+            return 200, await self._queue_post(path.removeprefix("/mobile/queue/"), payload)
         if path == "/mobile/connections":
             return 201, await self.connections.pair(payload)
         if path == "/mobile/connections/link":

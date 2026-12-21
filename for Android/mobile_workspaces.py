@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+import mobile_task_queue
 from mobile_protocol import MobileEvent, MobileTask, MobileTaskRequest, TaskState
 from mobile_runtime_controller import _decode_sync_cursor, _encode_sync_cursor
 from mobile_task_store import MobileTaskStore
@@ -708,12 +709,17 @@ class MobileWorkspaceController:
                 )
             elif task.state is not TaskState.INTERRUPTED or not task.resume_available:
                 continue
-            if self._sent_offline(task):
+            if self._sent_offline(task) or self._waiting_in_queue(task):
                 offline.append(task.task_id)
         self._recovered_tasks = len(recovered)
+        # Queued tasks keep their order; those that are not queued again leave the queue.
+        queue = mobile_task_queue.current()
+        queue.keep_only(offline)
+        offline = queue.in_order(offline)
         if offline:
             # A message sent with no network still goes out once the phone is online after the
-            # engine stopped or restarted meanwhile (each waits for the network again).
+            # engine stopped or restarted meanwhile (each waits for the network again), and a task
+            # queued to start later waits for its conditions again.
             self._requeue = asyncio.create_task(self._resume_all(offline))
         return recovered
 
@@ -733,6 +739,17 @@ class MobileWorkspaceController:
             )
         }
         return "task.wait_network" in kinds and "mobile.task.running" not in kinds
+
+    def _waiting_in_queue(self, task: MobileTask) -> bool:
+        """A task queued to start later (mobile_task_queue) that never started: it waits again
+        however long ago it was queued, since the user chose when it runs."""
+        kinds = {
+            event.event_type
+            for event in MobileTaskStore(self.store, session_id=task.session_id).events(
+                task.task_id, stream=False
+            )
+        }
+        return "task.wait_conditions" in kinds and "mobile.task.running" not in kinds
 
     async def _resume_all(self, task_ids: list[str]) -> None:
         for task_id in task_ids:

@@ -213,6 +213,17 @@
     } else if (event.event_type === "task.waiting_network" || event.event_type === "task.network_ready") {
       task.waitingNetwork = event.event_type === "task.waiting_network";
       updateTaskStatus(task.waitingNetwork ? t("没有网络：联网后自动开始") : t("任务执行中"));
+    } else if (event.event_type === "task.wait_conditions") {
+      // Queued to start later (app/76-queue.js): it waits until what it waits for is there.
+      task.waitConditions = payload.conditions || {};
+    } else if (event.event_type === "task.waiting_conditions") {
+      task.waitingFor = Array.isArray(payload.missing) ? payload.missing : [];
+      updateTaskStatus(queueWaitText(task), { queued: true });
+      updateAssistantCard(task);
+    } else if (event.event_type === "task.conditions_met") {
+      task.waitingFor = null;
+      updateTaskStatus(t("任务执行中"));
+      updateAssistantCard(task);
     } else if (event.event_type === "task.untrusted_content") {
       notice(t("AI 读到的内容（{0}）里有像是写给 AI 的指令。为了安全，这个任务接下来的每一步都会先问你。", toolTitles[payload.tool] || payload.tool || ""));
     } else if (event.event_type === "runtime.message.created" && payload.role === "assistant" && !isInterruptedReply(payload)) {
@@ -491,6 +502,11 @@
         const state = snapshot.task?.state;
         const previousState = task.state;
         task.state = state || task.state;
+        if (task.state !== "queued") task.waitingFor = null;
+        else if (snapshot.task?.waiting && !task.stopping) {
+          task.waitingFor = Array.isArray(snapshot.task.waiting.missing) ? snapshot.task.waiting.missing : [];
+          task.waitConditions = snapshot.task.waiting.conditions || task.waitConditions;
+        }
         task.paused = snapshot.task?.paused === true;
         if (task.state !== previousState) syncControls(); // steering opens once the turn is running
         if (state === "succeeded") {
@@ -502,8 +518,9 @@
         const context = task.contextPercent >= 30 ? t(" · 上下文 {0}%", task.contextPercent) : "";
         if (!task.startedAt && snapshot.task?.created_at) task.startedAt = Date.parse(snapshot.task.created_at) || Date.now();
         const local = ["running", "queued"].includes(state) && (task.onDevice || isLocalModel()) ? await localProgress(task) : "";
+        const waitingInQueue = state === "queued" && !!task.waitingFor && !task.stopping;
         updateTaskStatus(task.stopping ? t("正在停止任务...") : (state === "waiting_approval" ? t("等待审批")
-          : (state === "queued" ? (task.waitingNetwork ? t("没有网络：联网后自动开始") : local || t("任务排队中")) : local || t("任务执行中") + progressText(task) + context)));
+          : (state === "queued" ? (task.waitingNetwork ? t("没有网络：联网后自动开始") : task.waitingFor ? queueWaitText(task) : local || t("任务排队中")) : local || t("任务执行中") + progressText(task) + context)), { queued: waitingInQueue });
         renderProgress(task, state === "running" && !task.stopping);
         renderPlan(task, ["running", "waiting_approval"].includes(state) && !task.stopping);
         renderActivity(task, ["running", "waiting_approval"].includes(state) && !task.stopping);
@@ -548,7 +565,8 @@
           updateTaskStatus(t("引擎暂时没有响应，正在重试..."));
         }
       }
-      if (!task.done) await pollPause(failures ? Math.min(500 * 2 ** Math.min(failures, 4), 8000) : 500);
+      // A task queued to start later can wait for hours: looked at less often meanwhile.
+      if (!task.done) await pollPause(failures ? Math.min(500 * 2 ** Math.min(failures, 4), 8000) : task.waitingFor ? 3000 : 500);
     }
     task.watching = false;
     if (disposed) return;
@@ -854,6 +872,9 @@
   }
 
   async function sendPrompt(customText = null, attachmentOverride = [], earlierRoute = null) {
+    // 排队，稍后运行 (app/76-queue.js): the conditions chosen for this message, taken once; a retry
+    // of a queued message keeps them (its route carries them).
+    const waitConditions = customText === null ? takeQueuedSend() : (earlierRoute?.waitConditions || null);
     flushQuickEffort();
     // No model can answer yet: choose one first; what was typed stays in the composer.
     if (!activeTask && setupNeeded() && openSetup("send")) return;
@@ -906,7 +927,8 @@
       reasoning_effort: settings.reasoning_effort, ...(imageRefs.length ? { image_refs: imageRefs } : {}),
       ...(rewind ? { rewind_from_event_id: rewind.eventId, rewind_reason: rewind.reason } : {}),
       ...(planMode ? { plan_mode: true } : {}), ...teamRequest(route.onDevice),
-      ...(route.onDevice ? { on_device: true } : {}), ...(route.waitForNetwork ? { wait_for_network: true } : {}) };
+      ...(route.onDevice ? { on_device: true } : {}), ...(route.waitForNetwork ? { wait_for_network: true } : {}),
+      ...(waitConditions ? { wait_conditions: waitConditions } : {}) };
     // The replaced turns disappear while the new one is submitted, and come back if it fails.
     const replacedCards = rewind ? cardsFrom(rewind.card) : [];
     replacedCards.forEach((card) => { card.hidden = true; });
@@ -935,7 +957,11 @@
     task.requestId = requestId;
     task.planMode = payload.plan_mode === true;
     task.onDevice = payload.on_device === true;
-    task.route = route; // A retry goes the way the user chose for this message.
+    // A retry goes the way the user chose for this message, and waits for the same conditions.
+    task.route = waitConditions ? { ...route, waitConditions } : route;
+    // Queued: what it waits for shows until the engine says (task.waiting_conditions).
+    task.waitConditions = waitConditions;
+    task.waitingFor = waitConditions ? [] : null;
     task.voiceTurn = voiceTurnPending;
     voiceTurnPending = false;
     retryTask = null;
@@ -963,7 +989,7 @@
       writeStorage(submissionsKey, submissions);
       clearPendingRequest(sessionId, requestId);
       titleUntitledSession(sessionId, plainText);
-      updateTaskStatus(t("任务执行中"));
+      updateTaskStatus(waitConditions ? queueWaitText(task) : t("任务执行中"), { queued: !!waitConditions });
       syncControls();
       updateAssistantCard(task);
       await watchTask(task);

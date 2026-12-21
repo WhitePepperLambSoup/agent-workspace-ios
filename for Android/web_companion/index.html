@@ -58,7 +58,7 @@
     <div id="quickChipsBar" role="group" aria-label="快捷任务"></div>
     <footer id="inputFooter">
       <div id="noticeText" role="status" hidden></div>
-      <div id="taskStatusBar" hidden><span id="taskStateLabel"></span><button id="btnTaskPlan" class="task-plan-toggle" type="button" aria-expanded="false" aria-controls="taskPlan" hidden>任务步骤</button><span id="taskProgress" class="task-progress" role="progressbar" aria-label="计划进度" aria-valuemin="0" hidden><span></span></span><button id="btnResumeTask" class="text-action" type="button" hidden><span data-icon="play"></span>恢复任务</button><button id="btnRetryTask" class="text-action" type="button" hidden><span data-icon="refresh-cw"></span>重试任务</button><button id="btnReconnect" class="text-action" type="button" hidden><span data-icon="refresh-cw"></span>重新连接</button></div>
+      <div id="taskStatusBar" hidden><span id="taskStateLabel"></span><button id="btnTaskPlan" class="task-plan-toggle" type="button" aria-expanded="false" aria-controls="taskPlan" hidden>任务步骤</button><span id="taskProgress" class="task-progress" role="progressbar" aria-label="计划进度" aria-valuemin="0" hidden><span></span></span><button id="btnResumeTask" class="text-action" type="button" hidden><span data-icon="play"></span>恢复任务</button><button id="btnRetryTask" class="text-action" type="button" hidden><span data-icon="refresh-cw"></span>重试任务</button><button id="btnReconnect" class="text-action" type="button" hidden><span data-icon="refresh-cw"></span>重新连接</button><button id="btnStartQueued" class="text-action" type="button" hidden><span data-icon="play"></span>立即开始</button></div>
       <ol id="taskPlan" class="task-plan" aria-label="任务步骤" hidden></ol>
     <div id="taskActivity" class="task-activity" role="status" aria-live="polite" hidden><span id="taskActivityNow"></span><div id="taskActivityFiles" class="task-activity-files" hidden></div><button id="btnWatchBrowser" class="text-action" type="button" hidden><span data-icon="globe"></span><span>查看浏览器</span></button></div>
       <div id="editBanner" class="edit-banner" role="status" hidden><span data-icon="pencil"></span><span>正在编辑之前的消息：发送后会替换它和之后的对话（已改动的文件不会撤销）</span><button id="btnCancelEdit" class="text-action" type="button">取消</button></div>
@@ -94,6 +94,10 @@
           <button id="btnVoiceInput" class="icon-button" type="button" title="语音输入" aria-label="语音输入" hidden><span data-icon="mic"></span></button>
           <button id="btnSend" class="send-button" type="button" title="发送" aria-label="发送" disabled><span data-icon="arrow-up"></span></button>
           <button id="btnStop" class="stop-button" type="button" title="停止任务" aria-label="停止任务" hidden><span data-icon="square"></span></button>
+          <!-- A long press on Send (app/76-queue.js). -->
+          <div id="sendMenu" class="attach-menu send-menu" role="menu" hidden>
+            <button id="btnQueueSend" class="menu-row" type="button" role="menuitem"><span data-icon="clock"></span><span>排队，稍后运行…</span></button>
+          </div>
         </div>
       </div>
     </footer>
@@ -724,6 +728,12 @@
       <div id="settingsTasks" class="settings-page" hidden>
         <button id="btnTasksRefresh" data-header-action class="icon-button" type="button" title="刷新任务" aria-label="刷新任务"><span data-icon="refresh-cw"></span></button>
         <p id="taskCenterStatus" class="page-status" role="status"></p>
+        <section id="taskQueueSection" class="task-queue-section" aria-labelledby="taskQueueTitle" hidden>
+          <h3 id="taskQueueTitle">队列</h3>
+          <div id="taskQueueSummaries" class="task-queue-summaries"></div>
+          <div id="taskQueueList" class="task-center-list"></div>
+          <p id="taskQueueNote" class="setting-hint" hidden>iOS 上要等应用在运行或系统给后台时间时才会开始</p>
+        </section>
         <div id="taskCenterList" class="task-center-list"></div>
       </div>
       <div id="settingsWorkspaces" class="settings-page" hidden>
